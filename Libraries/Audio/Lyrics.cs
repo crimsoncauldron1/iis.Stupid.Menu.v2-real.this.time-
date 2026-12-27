@@ -311,10 +311,16 @@ namespace iiMenu.Libraries.Audio
             nameLine = line;
 
             string[] words = line.Words.Count > 0 ? line.Words.Select(word => word.Text).ToArray() : line.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+            // No word timing, so spread them until the next line, with a longer wait after a comma. The cap is for long instrumental parts
+            float Weight(string word) => word.TrimEnd('"', '\'', ')').EndsWith(",") ? 1.5f : 1f;
+            float pace = Mathf.Min((end - line.Start) / Mathf.Max(words.Sum(Weight), 1f), 1f);
+            float spread = line.Start;
+
             for (int i = 0; i < words.Length; i++)
             {
-                // No word timing, so pace them like singing. A line's end includes any pause after it, which would drag them out
-                float due = line.Words.Count > 0 ? line.Words[i].Start : line.Start + Mathf.Min((end - line.Start) / words.Length, 0.3f) * i;
+                float due = line.Words.Count > 0 ? line.Words[i].Start : spread;
+                spread += pace * Weight(words[i]);
                 if (!joined || due >= position - 0.3f)
                     nameWords.Enqueue((words[i], due));
             }
