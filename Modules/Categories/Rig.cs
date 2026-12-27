@@ -1955,7 +1955,7 @@ namespace iiMenu.Modules.Categories
                 if (session != shapeshiftSession || sound == null)
                     return;
 
-                iiMenu.Libraries.Audio.Voices.Clip clip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound, true);
+                iiMenu.Libraries.Audio.Voices.Clip clip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound);
                 if (clip == null)
                     return;
 
@@ -3083,7 +3083,7 @@ namespace iiMenu.Modules.Categories
                 source.volume = 0.5f;
                 source.Play();
                 StopRagdollVoice();
-                ragdollVoiceClip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound, true);
+                ragdollVoiceClip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound);
                 ragdollSoundEnd = Time.time + sound.length;
             }
         }

@@ -6147,7 +6147,7 @@ namespace iiMenu.Modules.Categories
                 StopVoice();
                 if (sound != null)
                 {
-                    voiceClip = Voices.Get().AudioClip(sound, true);
+                    voiceClip = Voices.Get().AudioClip(sound);
                     if (voiceClip != null)
                     {
                         voiceClip.Looping = emote.loop;
