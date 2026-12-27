@@ -3036,20 +3036,37 @@ namespace iiMenu.Modules.Categories
             NameCycle(new[] { RandomString(8) });
         public static void EnableCustomNameCycle()
         {
-            var path = $"{PluginInfo.BaseDirectory}/iiMenu_CustomNameCycle.txt";
-            if (File.Exists(path))
-            {
-                names = File.ReadAllText(path)
-                    .Split('\n')
-                    .Select(n => n.Trim())
-                    .Where(n => !string.IsNullOrEmpty(n))
-                    .ToArray();
-            }
-            else
-            {
+            string path = $"{PluginInfo.BaseDirectory}/iiMenu_CustomNameCycle.txt";
+            if (!File.Exists(path))
                 File.WriteAllText(path, "YOUR\nTEXT\nHERE");
+
+            string[] saved = SplitNames(File.ReadAllText(path), '\n');
+            nameCycleIndex = -1;
+
+            if (!Manager.enabledDirectly)
+            {
+                names = saved;
+                return;
             }
+
+            names = Array.Empty<string>();
+            Frontend.Prompts.Prompt("Would you like to change the words it cycles through?", ("Yes", () =>
+                Frontend.Prompts.Prompt("What words should it cycle through? Separate them with spaces, or with commas to use more than one word at a time.", true, ("Done", () =>
+                {
+                    string input = Frontend.Keyboard.keyboardInput.ToUpper();
+                    names = SplitNames(input, input.Contains(",") ? ',' : ' ').Select(word => word.Length > 12 ? word[..12] : word).ToArray();
+                    if (names.Length == 0)
+                        names = saved;
+                    else
+                        File.WriteAllText(path, string.Join("\n", names));
+                }
+                ), ("Cancel", () => names = saved))
+            ), ("No", () => names = saved));
         }
+
+        private static string[] SplitNames(string text, char separator) =>
+            text.Split(separator).Select(word => word.Trim()).Where(word => word.Length > 0).ToArray();
+
         public static void AnimatedName()
         {
             if (!Networking.InRoom)
