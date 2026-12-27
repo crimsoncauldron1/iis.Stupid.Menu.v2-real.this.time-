@@ -163,7 +163,9 @@ namespace iiMenu.Libraries.Audio
             set => clipSpeed = Mathf.Max(0.1f, value);
         }
 
-        public readonly Dictionary<string, Action<float[]>> PostProcessors = new Dictionary<string, Action<float[]>>();
+        // Photon disposes this source on leaving a room, and the effects have to outlive it
+        private static readonly Dictionary<string, Action<float[]>> postProcessors = new Dictionary<string, Action<float[]>>();
+        public Dictionary<string, Action<float[]>> PostProcessors => postProcessors;
 
         public bool PostProcessClip { get; set; }
 

@@ -480,14 +480,12 @@ namespace iiMenu.Frontend
                          || Voices.Get().PostProcessors.Any()
                          || Voices.Get().Pitch != 1f;
 
-                        if (toggleDebugEchoMode != enabled)
+                        // Checked against the recorder, since other mods turn echo off behind our back
+                        var primaryRecorder = ManagerRegistry.NetworkSystem.VoiceConnection?.PrimaryRecorder;
+                        if (primaryRecorder != null && (enabled ? !primaryRecorder.DebugEchoMode : toggleDebugEchoMode))
                         {
-                            var primaryRecorder = ManagerRegistry.NetworkSystem.VoiceConnection?.PrimaryRecorder;
-                            if (primaryRecorder != null)
-                            {
-                                primaryRecorder.DebugEchoMode = enabled;
-                                toggleDebugEchoMode = enabled;
-                            }
+                            primaryRecorder.DebugEchoMode = enabled;
+                            toggleDebugEchoMode = enabled;
                         }
                     }
                 }
