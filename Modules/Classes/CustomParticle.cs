@@ -33,6 +33,7 @@ namespace iiMenu.Modules.Classes
 
         public Renderer renderer;
         public Vector3 velocity;
+        public Color? color;
 
         public void Awake()
         {
@@ -49,7 +50,7 @@ namespace iiMenu.Modules.Classes
         public void Update()
         {
             if (renderer != null)
-                renderer.material.color = buttonColors[1].GetCurrentColor();
+                renderer.material.color = color ?? buttonColors[1].GetCurrentColor();
 
             if (Time.time > spawnTime + 1f)
             {

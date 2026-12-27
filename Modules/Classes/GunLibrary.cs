@@ -148,7 +148,6 @@ namespace iiMenu.Modules.Classes
             }, new GunLibrary.GunSettings { onIdle = () => { settings?.onIdle?.Invoke(); }, layerMask = settings?.layerMask });
         }
 
-        private static readonly List<float> volumeArchive = new List<float>();
         private static Vector3 GunPositionSmoothed = Vector3.zero;
 
         public static GameObject GunPointer;
@@ -249,22 +248,20 @@ namespace iiMenu.Modules.Classes
                 builtPointerShape = gunPointerShape;
             }
 
-            GunPointer.SetActive(true);
-            GunPointer.transform.localScale = (gunPointerShape >= 2 ? new Vector3(1f, 0.5f, 1f) : Vector3.one) * gunPointerSize * (scaleWithPlayer ? References.Player.scale : 1f);
-            GunPointer.transform.position = EndPosition;
-            GunPointer.transform.rotation = gunPointerShape == 0
-                ? Quaternion.identity
-                : Quaternion.AngleAxis(Time.time * 38f, new Vector3(0.3f, 1f, 0.2f)) * Quaternion.AngleAxis(Time.time * 21f, new Vector3(1f, 0.1f, 0.6f)) * Quaternion.AngleAxis(Mathf.Sin(Time.time * 0.8f) * 25f, Vector3.right);
-
-            Renderer PointerRenderer = GunPointer.GetComponent<Renderer>();
-
-            if (PointerRenderer.sharedMaterial.shader.name != "GUI/Text Shader")
-                PointerRenderer.material.shader = GameObj.FindShader("GUI/Text Shader");
-
             Color pointerColor = gunLocked || GetGunInput(true) ? buttonColors[1].GetCurrentColor() : buttonColors[0].GetCurrentColor();
             pointerColor.a = gunAlpha;
-            PointerRenderer.material.color = pointerColor;
 
+            GunPointer.SetActive(true);
+            PosePointer(GunPointer, gunPointerShape, gunPointerSize * (scaleWithPlayer ? References.Player.scale : 1f), EndPosition, pointerColor);
+
+            Color lineStart = backgroundColor.GetCurrentColor();
+            Color lineEnd = backgroundColor.GetCurrentColor(0.5f);
+            lineStart.a = gunAlpha;
+            lineEnd.a = gunAlpha;
+
+            iiMenu.Libraries.Networking.Friends.GunRendered(StartPosition, EndPosition, Up, Right, pointerColor, lineStart, lineEnd);
+
+            Renderer PointerRenderer = GunPointer.GetComponent<Renderer>();
             if (disableGunPointer)
                 PointerRenderer.enabled = false;
 
@@ -293,10 +290,6 @@ namespace iiMenu.Modules.Classes
             if (GunLine.material.shader.name != "GUI/Text Shader")
                 GunLine.material.shader = GameObj.FindShader("GUI/Text Shader");
             OwnedAssets.Track(GunLine.gameObject, GunLine.material);
-            Color lineStart = backgroundColor.GetCurrentColor();
-            Color lineEnd = backgroundColor.GetCurrentColor(0.5f);
-            lineStart.a = gunAlpha;
-            lineEnd.a = gunAlpha;
             GunLine.startColor = lineStart;
             GunLine.endColor = lineEnd;
             GunLine.startWidth = gunLineWidth * (scaleWithPlayer ? References.Player.scale : 1f);
@@ -307,140 +300,180 @@ namespace iiMenu.Modules.Classes
                 GunLine.numCapVertices = 10;
                 GunLine.numCornerVertices = 5;
             }
-            if (gunVariation != 9)
+            DrawLine(GunLine, localLine, gunVariation, GunLineQuality, StartPosition, EndPosition, Up, Right, GetGunInput(true) || gunLocked, References.LocalRig, gunLocked ? lockTarget : null);
+
+            return (Ray, GunPointer);
+        }
+
+        /// <summary>What a gun line remembers between frames. Every gun that is drawn needs its own.</summary>
+        public sealed class GunLineState
+        {
+            public readonly List<float> volumeArchive = new List<float>();
+            public Vector3 MidPosition;
+            public Vector3 MidVelocity;
+        }
+
+        private static readonly GunLineState localLine = new GunLineState();
+
+        public static GameObject CreatePointer(int shape)
+        {
+            GameObject pointer = GameObject.CreatePrimitive(GunPointerShapes[Mathf.Clamp(shape, 0, GunPointerShapes.Length - 1)]);
+            UnityEngine.Object.Destroy(pointer.GetComponent<Collider>());
+            return pointer;
+        }
+
+        public static void PosePointer(GameObject pointer, int shape, float size, Vector3 position, Color color)
+        {
+            pointer.transform.localScale = (shape >= 2 ? new Vector3(1f, 0.5f, 1f) : Vector3.one) * size;
+            pointer.transform.position = position;
+            pointer.transform.rotation = shape == 0
+                ? Quaternion.identity
+                : Quaternion.AngleAxis(Time.time * 38f, new Vector3(0.3f, 1f, 0.2f)) * Quaternion.AngleAxis(Time.time * 21f, new Vector3(1f, 0.1f, 0.6f)) * Quaternion.AngleAxis(Mathf.Sin(Time.time * 0.8f) * 25f, Vector3.right);
+
+            Renderer renderer = pointer.GetComponent<Renderer>();
+            if (renderer.sharedMaterial.shader.name != "GUI/Text Shader")
+                renderer.material.shader = GameObj.FindShader("GUI/Text Shader");
+
+            renderer.material.color = color;
+        }
+
+        public static void DrawLine(LineRenderer line, GunLineState state, int variation, int quality, Vector3 StartPosition, Vector3 EndPosition, Vector3 Up, Vector3 Right, bool active, VRRig shooter, VRRig lockedRig)
+        {
+            if (variation != 9)
             {
-                GunLine.positionCount = 2;
-                GunLine.SetPosition(0, StartPosition);
-                GunLine.SetPosition(1, EndPosition);
+                line.positionCount = 2;
+                line.SetPosition(0, StartPosition);
+                line.SetPosition(1, EndPosition);
             }
-            int Step = GunLineQuality;
-            switch (gunVariation)
+            int Step = quality;
+            switch (variation)
             {
                 case 1:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position + (Random.Range(0f, 1f) > 0.75f ? new Vector3(Random.Range(-0.1f, 0.1f), Random.Range(-0.1f, 0.1f), Random.Range(-0.1f, 0.1f)) : Vector3.zero));
+                            line.SetPosition(i, Position + (Random.Range(0f, 1f) > 0.75f ? new Vector3(Random.Range(-0.1f, 0.1f), Random.Range(-0.1f, 0.1f), Random.Range(-0.1f, 0.1f)) : Vector3.zero));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 2:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             float value = i / (float)Step * 50f;
 
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position + Up * (Mathf.Sin(Time.time * -10f + value) * 0.1f));
+                            line.SetPosition(i, Position + Up * (Mathf.Sin(Time.time * -10f + value) * 0.1f));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 3:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, new Vector3(Mathf.Round(Position.x * 25f) / 25f, Mathf.Round(Position.y * 25f) / 25f, Mathf.Round(Position.z * 25f) / 25f));
+                            line.SetPosition(i, new Vector3(Mathf.Round(Position.x * 25f) / 25f, Mathf.Round(Position.y * 25f) / 25f, Mathf.Round(Position.z * 25f) / 25f));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 4:
-                    Step = GunLineQuality / 2;
+                    Step = quality / 2;
 
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position + Up * (Mathf.Sin(Time.time * 10f) * (i % 2 == 0 ? 0.1f : -0.1f)));
+                            line.SetPosition(i, Position + Up * (Mathf.Sin(Time.time * 10f) * (i % 2 == 0 ? 0.1f : -0.1f)));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 5:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             float value = i / (float)Step * 50f;
 
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position + Right * (Mathf.Cos(Time.time * -10f + value) * 0.1f) + Up * (Mathf.Sin(Time.time * -10f + value) * 0.1f));
+                            line.SetPosition(i, Position + Right * (Mathf.Cos(Time.time * -10f + value) * 0.1f) + Up * (Mathf.Sin(Time.time * -10f + value) * 0.1f));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 6:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             float value = i / (float)Step * 15f;
-                            GunLine.SetPosition(i, Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f)) + Up * (Mathf.Abs(Mathf.Sin(Time.time * -10f + value)) * 0.3f));
+                            line.SetPosition(i, Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f)) + Up * (Mathf.Abs(Mathf.Sin(Time.time * -10f + value)) * 0.3f));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 7:
-                    if (GetGunInput(true) || gunLocked)
+                    if (active)
                     {
                         float audioSize = 0f;
 
-                        if (gunLocked)
+                        if (lockedRig != null)
                         {
-                            GorillaSpeakerLoudness targetRecorder = lockTarget.GetComponent<GorillaSpeakerLoudness>();
+                            GorillaSpeakerLoudness targetRecorder = lockedRig.GetComponent<GorillaSpeakerLoudness>();
                             if (targetRecorder != null)
                                 audioSize += targetRecorder.Loudness * 3f;
                         }
 
-                        GorillaSpeakerLoudness localRecorder = References.LocalRig.GetComponent<GorillaSpeakerLoudness>();
+                        GorillaSpeakerLoudness localRecorder = shooter.GetComponent<GorillaSpeakerLoudness>();
                         if (localRecorder != null)
                             audioSize += localRecorder.Loudness * 3f;
 
-                        if (volumeArchive.Count > Step)
-                            volumeArchive.RemoveAt(volumeArchive.Count - 1);
+                        state.volumeArchive.Insert(0, audioSize);
+                        if (state.volumeArchive.Count > Step)
+                            state.volumeArchive.RemoveAt(state.volumeArchive.Count - 1);
 
-                        GunLine.positionCount = Step;
-                        GunLine.SetPosition(0, StartPosition);
+                        line.positionCount = Step;
+                        line.SetPosition(0, StartPosition);
 
                         for (int i = 1; i < Step - 1; i++)
                         {
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position + Up * ((i >= volumeArchive.Count ? 0 : volumeArchive[i]) * (i % 2 == 0 ? 1f : -1f)));
+                            line.SetPosition(i, Position + Up * ((i >= state.volumeArchive.Count ? 0 : state.volumeArchive[i]) * (i % 2 == 0 ? 1f : -1f)));
                         }
 
-                        GunLine.SetPosition(Step - 1, EndPosition);
+                        line.SetPosition(Step - 1, EndPosition);
                     }
                     break;
                 case 8:
@@ -450,50 +483,48 @@ namespace iiMenu.Modules.Classes
                     Vector3 wobbleOffset = Up * (Mathf.Sin(angle) * 0.15f) + Right * (Mathf.Cos(angle * 1.3f) * 0.15f);
                     Vector3 targetMid = BaseMid + wobbleOffset;
 
-                    if (MidPosition == Vector3.zero) MidPosition = targetMid;
+                    if (state.MidPosition == Vector3.zero) state.MidPosition = targetMid;
 
-                    Vector3 force = (targetMid - MidPosition) * 40f;
-                    MidVelocity += force * Time.deltaTime;
-                    MidVelocity *= Mathf.Exp(-6f * Time.deltaTime);
-                    MidPosition += MidVelocity * Time.deltaTime;
+                    Vector3 force = (targetMid - state.MidPosition) * 40f;
+                    state.MidVelocity += force * Time.deltaTime;
+                    state.MidVelocity *= Mathf.Exp(-6f * Time.deltaTime);
+                    state.MidPosition += state.MidVelocity * Time.deltaTime;
 
-                    GunLine.positionCount = Step;
-                    GunLine.SetPosition(0, StartPosition);
+                    line.positionCount = Step;
+                    line.SetPosition(0, StartPosition);
 
                     Vector3[] points = new Vector3[Step];
                     for (int i = 0; i < Step; i++)
                     {
                         float t = (float)i / (Step - 1);
                         points[i] = Mathf.Pow(1 - t, 2) * StartPosition +
-                                    2 * (1 - t) * t * MidPosition +
+                                    2 * (1 - t) * t * state.MidPosition +
                                     Mathf.Pow(t, 2) * EndPosition;
                     }
 
-                    GunLine.positionCount = Step;
-                    GunLine.SetPositions(points);
+                    line.positionCount = Step;
+                    line.SetPositions(points);
                     break;
                 case 9:
-                    GunLine.positionCount = Step;
+                    line.positionCount = Step;
 
-                    RopePhysics physics = GunLine.gameObject.GetComponent<RopePhysics>();
+                    RopePhysics physics = line.gameObject.GetComponent<RopePhysics>();
                     if (physics == null)
                     {
                         for (int i = 0; i < Step; i++)
                         {
                             Vector3 Position = Vector3.Lerp(StartPosition, EndPosition, i / (Step - 1f));
-                            GunLine.SetPosition(i, Position);
+                            line.SetPosition(i, Position);
                         }
 
-                        physics = GunLine.gameObject.AddComponent<RopePhysics>();
+                        physics = line.gameObject.AddComponent<RopePhysics>();
                     }
 
-                    physics.segmentLength = Vector3.Distance(StartPosition, EndPosition) / (Step - 1) * (GetGunInput(true) || gunLocked ? 1.1f : 1.2f);
+                    physics.segmentLength = Vector3.Distance(StartPosition, EndPosition) / (Step - 1) * (active ? 1.1f : 1.2f);
                     physics.SetStartPosition(StartPosition);
                     physics.SetEndPosition(EndPosition);
                     break;
             }
-
-            return (Ray, GunPointer);
         }
 
         public static int gunAssistIndex;
@@ -585,9 +616,6 @@ namespace iiMenu.Modules.Classes
                 _ => transform.forward
             };
         }
-
-        public static Vector3 MidPosition;
-        public static Vector3 MidVelocity;
 
         public static bool SmoothGunPointer;
         // Set by the Change Gun Pointer Size, Change Gun Line Width and Change Gun Transparency settings

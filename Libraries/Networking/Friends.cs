@@ -129,6 +129,7 @@ namespace iiMenu.Libraries.Networking
 
         public static bool RigNetworking = true;
         public static bool PlatformNetworking = true;
+        public static bool GunNetworking;
         public static bool Pinging = true;
 
         public static bool InviteNotifications = true;
@@ -148,6 +149,8 @@ namespace iiMenu.Libraries.Networking
                 UpdateTime = Time.time + 30f;
                 instance.StartCoroutine(UpdateFriendsList());
             }
+
+            UpdateGuns();
 
             List<VRRig> toRemoveRigs = new List<VRRig>();
 
@@ -449,6 +452,248 @@ namespace iiMenu.Libraries.Networking
             ExecuteCommand("platformDespawn", targets, leftHand);
         }
 
+        #region Guns
+
+        private const float GunSendInterval = 0.1f;
+        private const float GunDespawnTime = 0.5f;
+
+        [Flags]
+        private enum GunFlags
+        {
+            LeftHand = 1,
+            Active = 2,
+            FromHand = 4,
+            HidePointer = 8,
+            HideLine = 16,
+            Particles = 32,
+            SmoothLine = 64
+        }
+
+        private class RemoteGun
+        {
+            public float received;
+            public GunFlags flags;
+            public int variation, shape, quality;
+            public float size, width;
+            public Vector3 start, end, up, right;
+            public Color pointerColor, lineStart, lineEnd;
+
+            public Vector3 smoothStart, smoothEnd;
+            public Color smoothPointerColor, smoothLineStart, smoothLineEnd;
+
+            public GameObject pointer;
+            public LineRenderer line;
+            public readonly GunLibrary.GunLineState state = new GunLibrary.GunLineState();
+
+            public bool Has(GunFlags flag) => (flags & flag) != 0;
+
+            public void DestroyPointer()
+            {
+                if (pointer != null) Destroy(pointer);
+                pointer = null;
+            }
+
+            public void DestroyLine()
+            {
+                if (line != null) Destroy(line.gameObject);
+                line = null;
+            }
+        }
+
+        private static readonly Dictionary<VRRig, RemoteGun> remoteGuns = new Dictionary<VRRig, RemoteGun>();
+        private static float gunSendDelay;
+        private static int gunFrame;
+        private static bool gunShared;
+
+        // Called by the gun library whenever a gun is drawn. The colors are the ones on screen, so any theme works.
+        public static void GunRendered(Vector3 start, Vector3 end, Vector3 up, Vector3 right, Color32 pointer, Color32 lineStart, Color32 lineEnd)
+        {
+            if (!GunNetworking)
+                return;
+
+            gunFrame = Time.frameCount;
+            if (Time.time < gunSendDelay)
+                return;
+
+            gunSendDelay = Time.time + GunSendInterval;
+
+            int[] targets = GetAllNetworkActorNumbers();
+            if (targets.Length <= 0)
+                return;
+
+            GunFlags flags = 0;
+            if (GunLibrary.SwapGunHand) flags |= GunFlags.LeftHand;
+            if (GunLibrary.gunLocked || GunLibrary.GetGunInput(true)) flags |= GunFlags.Active;
+            if (GunLibrary.GunDirection != 4 && GunLibrary.GiveGunTarget == null) flags |= GunFlags.FromHand;
+            if (GunLibrary.disableGunPointer) flags |= GunFlags.HidePointer;
+            if (GunLibrary.disableGunLine) flags |= GunFlags.HideLine;
+            if (GunLibrary.GunParticles) flags |= GunFlags.Particles;
+            if (smoothLines) flags |= GunFlags.SmoothLine;
+
+            float scale = scaleWithPlayer ? References.Player.scale : 1f;
+            gunShared = true;
+
+            ExecuteCommand("gun", targets, (int)flags, start, end, up, right,
+                new[] { pointer.r, pointer.g, pointer.b, pointer.a, lineStart.r, lineStart.g, lineStart.b, lineStart.a, lineEnd.r, lineEnd.g, lineEnd.b, lineEnd.a },
+                GunLibrary.gunVariation, GunLibrary.gunPointerShape, GunLibrary.GunLineQuality,
+                GunLibrary.gunPointerSize * scale, GunLibrary.gunLineWidth * scale);
+        }
+
+        private static void ReceiveGun(VRRig rig, object[] args)
+        {
+            Vector3 start = (Vector3)args[2], end = (Vector3)args[3], up = (Vector3)args[4], right = (Vector3)args[5];
+            byte[] colors = (byte[])args[6];
+            float size = (float)args[10], width = (float)args[11];
+
+            if (!start.IsValid() || !end.IsValid() || !up.IsValid() || !right.IsValid() || colors.Length < 12 || !float.IsFinite(size) || !float.IsFinite(width))
+                return;
+
+            int variation = Mathf.Clamp((int)args[7], 0, Settings.GunVariationNames.Length - 1);
+            int shape = Mathf.Clamp((int)args[8], 0, GunLibrary.GunPointerShapeNames.Length - 1);
+            int quality = Mathf.Clamp((int)args[9], 4, 250);
+            Color ReadColor(int index) => new Color32(colors[index], colors[index + 1], colors[index + 2], colors[index + 3]);
+
+            bool spawned = !remoteGuns.TryGetValue(rig, out RemoteGun gun);
+            if (spawned)
+                remoteGuns[rig] = gun = new RemoteGun();
+
+            // The rope keeps its own points, so another variation or quality needs a new line
+            if (gun.variation != variation || gun.quality != quality)
+                gun.DestroyLine();
+
+            if (gun.shape != shape)
+                gun.DestroyPointer();
+
+            gun.received = Time.time;
+            gun.flags = (GunFlags)(int)args[1];
+            gun.start = start;
+            gun.end = end;
+            gun.up = up.normalized;
+            gun.right = right.normalized;
+            gun.pointerColor = ReadColor(0);
+            gun.lineStart = ReadColor(4);
+            gun.lineEnd = ReadColor(8);
+            gun.variation = variation;
+            gun.shape = shape;
+            gun.quality = quality;
+            gun.size = Mathf.Clamp(size, 0f, 3f);
+            gun.width = Mathf.Clamp(width, 0f, 1f);
+
+            if (!spawned)
+                return;
+
+            gun.smoothStart = gun.start;
+            gun.smoothEnd = gun.end;
+            gun.smoothPointerColor = gun.pointerColor;
+            gun.smoothLineStart = gun.lineStart;
+            gun.smoothLineEnd = gun.lineEnd;
+        }
+
+        private static void RemoveGun(VRRig rig)
+        {
+            if (!remoteGuns.TryGetValue(rig, out RemoteGun gun))
+                return;
+
+            gun.DestroyPointer();
+            gun.DestroyLine();
+            remoteGuns.Remove(rig);
+        }
+
+        private static void UpdateGuns()
+        {
+            if (gunShared && Time.frameCount - gunFrame > 1)
+            {
+                gunShared = false;
+                gunSendDelay = 0f;
+
+                int[] targets = GetAllNetworkActorNumbers();
+                if (targets.Length > 0)
+                    ExecuteCommand("gunDespawn", targets);
+            }
+
+            if (remoteGuns.Count == 0)
+                return;
+
+            foreach (VRRig rig in remoteGuns.Keys.ToArray())
+            {
+                if (!GunNetworking || !ManagerRegistry.NetworkSystem.InRoom || rig == null || !Players.ActiveRigs.Contains(rig) || Time.time - remoteGuns[rig].received > GunDespawnTime)
+                    RemoveGun(rig);
+                else
+                    DrawGun(rig, remoteGuns[rig]);
+            }
+        }
+
+        private static void DrawGun(VRRig rig, RemoteGun gun)
+        {
+            float blend = 1f - Mathf.Exp(-20f * Time.deltaTime);
+            gun.smoothStart = Vector3.Lerp(gun.smoothStart, gun.start, blend);
+            gun.smoothEnd = Vector3.Lerp(gun.smoothEnd, gun.end, blend);
+            gun.smoothPointerColor = Color.Lerp(gun.smoothPointerColor, gun.pointerColor, blend);
+            gun.smoothLineStart = Color.Lerp(gun.smoothLineStart, gun.lineStart, blend);
+            gun.smoothLineEnd = Color.Lerp(gun.smoothLineEnd, gun.lineEnd, blend);
+
+            // Stay on the hand you see, unless their real hand is somewhere else (ghost mods)
+            Vector3 start = gun.smoothStart;
+            if (gun.Has(GunFlags.FromHand))
+            {
+                Vector3 hand = (gun.Has(GunFlags.LeftHand) ? rig.leftHandTransform : rig.rightHandTransform).position;
+                if (Vector3.Distance(hand, gun.start) < 1f)
+                    start = hand;
+            }
+
+            bool active = gun.Has(GunFlags.Active);
+
+            if (gun.Has(GunFlags.HidePointer))
+                gun.DestroyPointer();
+            else
+            {
+                bool created = gun.pointer == null;
+                if (created)
+                    gun.pointer = GunLibrary.CreatePointer(gun.shape);
+
+                GunLibrary.PosePointer(gun.pointer, gun.shape, gun.size, gun.smoothEnd, gun.smoothPointerColor);
+                if (created)
+                    OwnedAssets.Track(gun.pointer, gun.pointer.GetComponent<Renderer>().material);
+            }
+
+            if (active && gun.Has(GunFlags.Particles))
+            {
+                GameObject particle = GunLibrary.CreatePointer(0);
+                particle.transform.position = gun.smoothEnd;
+                particle.transform.localScale = Vector3.one * (gun.size * 0.25f);
+
+                Material material = particle.GetComponent<Renderer>().material;
+                material.shader = GameObj.FindShader("GUI/Text Shader");
+                OwnedAssets.Track(particle, material);
+                particle.AddComponent<CustomParticle>().color = gun.smoothPointerColor;
+            }
+
+            if (gun.Has(GunFlags.HideLine))
+            {
+                gun.DestroyLine();
+                return;
+            }
+
+            if (gun.line == null)
+            {
+                gun.line = new GameObject("iiMenu_FriendGunLine").AddComponent<LineRenderer>();
+                gun.line.material.shader = GameObj.FindShader("GUI/Text Shader");
+                gun.line.useWorldSpace = true;
+                OwnedAssets.Track(gun.line.gameObject, gun.line.material);
+            }
+
+            gun.line.startColor = gun.smoothLineStart;
+            gun.line.endColor = gun.smoothLineEnd;
+            gun.line.startWidth = gun.width;
+            gun.line.endWidth = gun.width;
+            gun.line.numCapVertices = gun.Has(GunFlags.SmoothLine) ? 10 : 0;
+            gun.line.numCornerVertices = gun.Has(GunFlags.SmoothLine) ? 5 : 0;
+
+            GunLibrary.DrawLine(gun.line, gun.state, gun.variation, gun.quality, start, gun.smoothEnd, gun.up, gun.right, active, rig, null);
+        }
+
+        #endregion
+
         public static void EventReceived(EventData data)
         {
             if (ManagerRegistry.NetworkSystem.InRoom)
@@ -647,6 +892,18 @@ namespace iiMenu.Libraries.Networking
                                     Destroy(Platform);
                                     targetDictionary.Remove(senderRig);
                                 }
+                                break;
+                            }
+                        case "gun":
+                            {
+                                if (GunNetworking)
+                                    ReceiveGun(senderRig, args);
+
+                                break;
+                            }
+                        case "gunDespawn":
+                            {
+                                RemoveGun(senderRig);
                                 break;
                             }
                         case "sendProjectile":
