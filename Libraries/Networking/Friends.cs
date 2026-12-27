@@ -592,6 +592,7 @@ namespace iiMenu.Libraries.Networking
                                 lineRenderer.SetPosition(0, PingPosition);
                                 lineRenderer.SetPosition(1, PingPosition + Vector3.up * 99999f);
                                 lineRenderer.material.shader = GameObj.FindShader("GUI/Text Shader");
+                                OwnedAssets.Track(lineRenderer.gameObject, lineRenderer.material);
 
                                 PlayPositionAudio(References.Player.materialData[29].audio, PingPosition);
                                 instance.StartCoroutine(FadePing(line));

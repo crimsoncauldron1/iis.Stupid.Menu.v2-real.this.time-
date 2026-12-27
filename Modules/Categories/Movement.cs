@@ -1609,6 +1609,10 @@ namespace iiMenu.Modules.Categories
                 StopVoice(ref musicVoice);
                 StopVoice(ref walkVoice);
 
+                foreach (AudioSource source in new[] { sfxSource, walkSource, musicSource })
+                    if (source != null)
+                        Destroy(source.gameObject);
+
                 if (!XRSettings.isDeviceActive)
                 {
                     Cursor.lockState = CursorLockMode.None;
@@ -1860,6 +1864,7 @@ namespace iiMenu.Modules.Categories
                 liner.SetPosition(0, start);
                 liner.SetPosition(1, end);
                 liner.material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 Object.Destroy(line, Time.deltaTime);
                 return;
             }
@@ -1882,6 +1887,7 @@ namespace iiMenu.Modules.Categories
                 web.endWidth = 0.025f;
                 web.useWorldSpace = true;
                 web.material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                OwnedAssets.Track(web.gameObject, web.material);
                 web.positionCount = steps;
 
                 for (int i = 0; i < steps; i++)
@@ -1967,6 +1973,7 @@ namespace iiMenu.Modules.Categories
                     liner.numCornerVertices = 5;
                 }
                 liner.material.shader = GameObj.FindShader("Sprites/Default");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 liner.startColor = backgroundColor.GetCurrentColor() - new Color32(0, 0, 0, 128);
                 liner.endColor = backgroundColor.GetCurrentColor(0.5f) - new Color32(0, 0, 0, 128);
                 liner.startWidth = 0.025f;
@@ -2029,6 +2036,7 @@ namespace iiMenu.Modules.Categories
                     liner.numCornerVertices = 5;
                 }
                 liner.material.shader = GameObj.FindShader("Sprites/Default");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 liner.startColor = backgroundColor.GetCurrentColor() - new Color32(0, 0, 0, 128);
                 liner.endColor = backgroundColor.GetCurrentColor(0.5f) - new Color32(0, 0, 0, 128);
                 liner.startWidth = 0.025f;
@@ -2077,6 +2085,7 @@ namespace iiMenu.Modules.Categories
                 liner.SetPosition(0, References.LeftHand.position);
                 liner.SetPosition(1, leftgrapplePoint);
                 liner.material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 Object.Destroy(line, Time.deltaTime);
             }
             else
@@ -2091,6 +2100,7 @@ namespace iiMenu.Modules.Categories
                     liner.numCornerVertices = 5;
                 }
                 liner.material.shader = GameObj.FindShader("Sprites/Default");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 liner.startColor = backgroundColor.GetCurrentColor() - new Color32(0, 0, 0, 128);
                 liner.endColor = backgroundColor.GetCurrentColor(0.5f) - new Color32(0, 0, 0, 128);
                 liner.startWidth = 0.025f;
@@ -2136,6 +2146,7 @@ namespace iiMenu.Modules.Categories
                 liner.SetPosition(0, References.RightHand.position);
                 liner.SetPosition(1, rightgrapplePoint);
                 liner.material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 Object.Destroy(line, Time.deltaTime);
             }
             else
@@ -2150,6 +2161,7 @@ namespace iiMenu.Modules.Categories
                     liner.numCornerVertices = 5;
                 }
                 liner.material.shader = GameObj.FindShader("Sprites/Default");
+                OwnedAssets.Track(liner.gameObject, liner.material);
                 liner.startColor = backgroundColor.GetCurrentColor() - new Color32(0, 0, 0, 128);
                 liner.endColor = backgroundColor.GetCurrentColor(0.5f) - new Color32(0, 0, 0, 128);
                 liner.startWidth = 0.025f;
@@ -3277,6 +3289,7 @@ namespace iiMenu.Modules.Categories
                     directiveStrafeLine.startWidth = 0.025f;
                     directiveStrafeLine.endWidth = 0.025f;
                     directiveStrafeLine.material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                    OwnedAssets.Track(directiveStrafeLine.gameObject, directiveStrafeLine.material);
                 }
 
                 float scale = References.Player.scale;
@@ -4051,8 +4064,8 @@ namespace iiMenu.Modules.Categories
             if (stickpart == null)
             {
                 stickpart = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                FixStickyColliders(stickpart);
                 stickpart.transform.localScale = new Vector3(0.15f, 0.15f, 0.15f);
+                FixStickyColliders(stickpart);
                 stickpart.GetComponent<Renderer>().enabled = false;
             }
             if (References.Player.IsHandTouching(true))

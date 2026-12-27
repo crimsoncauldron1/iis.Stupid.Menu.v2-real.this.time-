@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes;
 using HarmonyLib;
 using iiMenu.Backend;
 using iiMenu.Core;
@@ -267,6 +268,7 @@ namespace iiMenu.Frontend
                             rt.Create();
 
                             videoPlayer.targetTexture = rt;
+                            OwnedAssets.Track(videoPlayer.gameObject, rt);
                         }
 
                         menuBackgroundRenderer.material.shader = GameObj.FindShader("Universal Render Pipeline/Unlit");
@@ -324,6 +326,7 @@ namespace iiMenu.Frontend
                     else if (templateBackdropInner.HasValue)
                         inner.color = templateBackdropInner.Value;
                     backdropRenderer.materials = new[] { backdropRenderer.material, inner };
+                    OwnedAssets.Track(menuBackground, inner);
                 }
             }
 
@@ -335,6 +338,7 @@ namespace iiMenu.Frontend
                 GameObject ornament = new GameObject("MenuOrnament");
                 ornament.AddComponent<MeshFilter>().sharedMesh = ornamentMesh;
                 ornament.AddComponent<MeshRenderer>().material = new Material(menuBackground.GetComponent<Renderer>().material) { color = templateOrnamentColor ?? new Color32(60, 60, 60, 255) };
+                OwnedAssets.Track(ornament, ornament.GetComponent<MeshRenderer>().sharedMaterial);
                 ornament.transform.parent = menuLayout;
                 ornament.transform.localRotation = Quaternion.identity;
                 ornament.transform.localScale = new Vector3(0.1f, menuBackground.transform.localScale.y * 1.05f, 0.4f);
@@ -1093,6 +1097,9 @@ namespace iiMenu.Frontend
                 Vector3 size = menuBackground.transform.localScale;
                 if (ringMesh == null || ringMeshSize != size || ringMeshAmount != menuOutlineAmount)
                 {
+                    if (ringMesh != null)
+                        UnityEngine.Object.Destroy(ringMesh);
+
                     ringMesh = BuildRingMesh(size.x * 0.5125f, size.y * 0.4873f, size.z / 2f - 0.01f, 0.0065f * size.y * menuOutlineAmount, 0.005f * menuOutlineAmount);
                     ringMeshSize = size;
                     ringMeshAmount = menuOutlineAmount;

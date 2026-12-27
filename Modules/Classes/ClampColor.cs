@@ -52,18 +52,30 @@ namespace iiMenu.Modules.Classes
 
             Material sourceMaterial = targetRenderer.sharedMaterial;
             if (gameObjectRenderer.sharedMaterial.shader != sourceMaterial.shader || gameObjectRenderer.sharedMaterial.renderQueue != sourceMaterial.renderQueue)
-                gameObjectRenderer.material = new Material(sourceMaterial);
+            {
+                if (copy != null)
+                    Destroy(copy);
+
+                gameObjectRenderer.sharedMaterial = copy = new Material(sourceMaterial);
+            }
 
             if (targetRenderer.sharedMaterial.mainTexture != null && gameObjectRenderer.sharedMaterial.mainTexture != targetRenderer.sharedMaterial.mainTexture)
-                gameObjectRenderer.material.mainTexture = targetRenderer.sharedMaterial.mainTexture;
+                gameObjectRenderer.sharedMaterial.mainTexture = targetRenderer.sharedMaterial.mainTexture;
 
-            gameObjectRenderer.material.mainTextureOffset = targetRenderer.sharedMaterial.mainTextureOffset;
-            gameObjectRenderer.material.mainTextureScale = targetRenderer.sharedMaterial.mainTextureScale;
+            gameObjectRenderer.sharedMaterial.mainTextureOffset = targetRenderer.sharedMaterial.mainTextureOffset;
+            gameObjectRenderer.sharedMaterial.mainTextureScale = targetRenderer.sharedMaterial.mainTextureScale;
 
-            gameObjectRenderer.material.color = targetRenderer.sharedMaterial.color;
+            gameObjectRenderer.sharedMaterial.color = targetRenderer.sharedMaterial.color;
+        }
+
+        public void OnDestroy()
+        {
+            if (copy != null)
+                Destroy(copy);
         }
 
         private bool readTransparency, themeTransparent;
+        private Material copy;
 
         public Renderer gameObjectRenderer;
         public Renderer targetRenderer;

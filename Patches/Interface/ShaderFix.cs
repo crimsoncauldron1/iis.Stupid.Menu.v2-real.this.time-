@@ -20,6 +20,7 @@
  */
 
 using iiMenu.Extensions;
+using iiMenu.Modules.Classes;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -51,6 +52,7 @@ namespace iiMenu.Patches.Interface
                 __result.GetComponent<Renderer>().material.shader = GameObj.FindShader(shinyMenu ? "Universal Render Pipeline/Lit" : "GorillaTag/UberShader");
 
             __result.GetComponent<Renderer>().material.color = backgroundColor.GetColor(0);
+            OwnedAssets.TrackPrimitive(__result);
         }
     }
 }

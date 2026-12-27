@@ -456,6 +456,9 @@ namespace iiMenu.Frontend
         public static void InitializeScene()
         {
             CrystalMaterial = GameObj.GetObject("LocalObjects_Prefab/ForestToCave/C_Crystal_Chunk")?.GetComponent<Renderer>()?.material;
+            // OwnedAssets destroys materials named (Instance), and this one is shared
+            if (CrystalMaterial != null)
+                CrystalMaterial.name = "iiMenu_Crystal";
             TryOnRoom = GameObj.GetObject("Environment Objects/TriggerZones_Prefab/ZoneTransitions_Prefab/Cosmetics Room Triggers/TryOnRoom");
 
             fullModAmount ??= Manager.modules.Values.SelectMany(list => list).ToArray().Length;

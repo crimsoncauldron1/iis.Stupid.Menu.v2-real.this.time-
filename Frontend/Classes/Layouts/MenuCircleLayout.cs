@@ -155,6 +155,7 @@ namespace iiMenu.Frontend.Classes
             ring.transform.SetParent(menuLayout, false);
             ring.transform.localPosition = new Vector3(0.56f, 0f, centerZ);
             ring.GetComponent<MeshFilter>().sharedMesh = mesh;
+            OwnedAssets.Track(ring, mesh);
             ring.AddComponent<ObjectColors>().colors = buttonColors[1];
         }
 
@@ -178,6 +179,7 @@ namespace iiMenu.Frontend.Classes
             visual.transform.localScale = Vector3.one;
             visual.transform.localPosition = button.transform.localPosition;
             visual.GetComponent<MeshFilter>().sharedMesh = mesh;
+            OwnedAssets.Track(visual, mesh);
             visual.GetComponent<Renderer>().enabled = source.enabled;
             visual.AddComponent<ClampColor>().targetRenderer = source;
 
@@ -373,7 +375,9 @@ namespace iiMenu.Frontend.Classes
             float centerZ = menuBackground.transform.localPosition.z;
             float corner = roundMenu ? 0.02f * roundingAmount : 0f;
 
-            menuBackground.GetComponent<MeshFilter>().sharedMesh = Prism(Rhombus(hx, hz, corner), 0.5f, width, height);
+            Mesh diamond = Prism(Rhombus(hx, hz, corner), 0.5f, width, height);
+            menuBackground.GetComponent<MeshFilter>().sharedMesh = diamond;
+            OwnedAssets.Track(menuBackground, diamond);
 
             if (innerOutline || outlineMenu)
             {

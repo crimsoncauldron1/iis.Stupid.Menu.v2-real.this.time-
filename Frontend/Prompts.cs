@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes;
 using iiMenu.Frontend.Colors;
 using iiMenu.Libraries.Controls;
 using iiMenu.Libraries.Core;
@@ -140,6 +141,7 @@ namespace iiMenu.Frontend
                             rt.Create();
 
                             promptVideoPlayer.targetTexture = rt;
+                            OwnedAssets.Track(promptVideoPlayer.gameObject, rt);
 
                             promptImage.material = promptMat;
                             promptImage.material.color = Color.white;

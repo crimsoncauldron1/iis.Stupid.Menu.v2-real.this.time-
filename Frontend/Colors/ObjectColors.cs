@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes;
 using iiMenu.Extensions;
 using GorillaExtensions;
 using iiMenu.Frontend.Classes;
@@ -100,6 +101,7 @@ namespace iiMenu.Frontend.Colors
             {
                 mainTexture = Extensions.Colors.GetGradientTexture(points)
             };
+            OwnedAssets.Track(gameObject, targetRenderer.sharedMaterial);
 
             if (Frontend.Settings.scrollingGradients)
                 gameObject.GetOrAddComponent<ScrollMaterial>();

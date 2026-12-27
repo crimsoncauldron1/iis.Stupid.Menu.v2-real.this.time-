@@ -308,6 +308,7 @@ namespace iiMenu.Modules.Categories
             liner.SetPosition(0, rig.transform.position + new Vector3(0f, 9999f, 0f));
             liner.SetPosition(1, rig.transform.position - new Vector3(0f, 9999f, 0f));
             liner.material.shader = GameObj.FindShader("GUI/Text Shader");
+            OwnedAssets.Track(liner.gameObject, liner.material);
             Object.Destroy(line, 3f);
         }
 

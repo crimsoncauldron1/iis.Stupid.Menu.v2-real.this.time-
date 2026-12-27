@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Frontend;
@@ -291,6 +292,7 @@ namespace iiMenu.Modules.Classes
             GunLine.gameObject.SetActive(true);
             if (GunLine.material.shader.name != "GUI/Text Shader")
                 GunLine.material.shader = GameObj.FindShader("GUI/Text Shader");
+            OwnedAssets.Track(GunLine.gameObject, GunLine.material);
             Color lineStart = backgroundColor.GetCurrentColor();
             Color lineEnd = backgroundColor.GetCurrentColor(0.5f);
             lineStart.a = gunAlpha;

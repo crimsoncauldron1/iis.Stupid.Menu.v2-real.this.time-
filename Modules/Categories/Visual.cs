@@ -262,6 +262,7 @@ namespace iiMenu.Modules.Categories
             }
 
             line.material.shader = GameObj.FindShader("GUI/Text Shader");
+            OwnedAssets.Track(line.gameObject, line.material);
             line.startWidth = 0.025f;
             line.endWidth = 0.025f;
             line.positionCount = 25;
@@ -2289,6 +2290,7 @@ namespace iiMenu.Modules.Categories
                     trailRenderer.minVertexDistance = 0.05f;
 
                     trailRenderer.material.shader = GameObj.FindShader("GUI/Text Shader");
+                    OwnedAssets.Track(trailRenderer.gameObject, trailRenderer.material);
                     trailRenderer.time = float.PositiveInfinity;
 
                     trailRenderer.startColor = Color.black;
@@ -3055,8 +3057,8 @@ namespace iiMenu.Modules.Categories
             {
                 if (!localTrajectoryLine.gameObject.activeSelf)
                 {
-                    localTrajectoryLine = null;
                     Object.Destroy(localTrajectoryLine.gameObject);
+                    localTrajectoryLine = null;
                 }
                 else
                     localTrajectoryLine.gameObject.SetActive(false);
@@ -3076,6 +3078,7 @@ namespace iiMenu.Modules.Categories
                     localTrajectoryLine.numCornerVertices = 5;
                 }
                 localTrajectoryLine.material.shader = GameObj.FindShader("GUI/Text Shader");
+                OwnedAssets.Track(localTrajectoryLine.gameObject, localTrajectoryLine.material);
                 localTrajectoryLine.startWidth = 0.025f;
                 localTrajectoryLine.endWidth = 0.025f;
                 localTrajectoryLine.positionCount = 25;
@@ -7993,6 +7996,7 @@ namespace iiMenu.Modules.Categories
                     newLine.numCornerVertices = 5;
                 }
                 newLine.material.shader = GameObj.FindShader("GUI/Text Shader");
+                OwnedAssets.Track(newLine.gameObject, newLine.material);
                 newLine.startWidth = 0.025f;
                 newLine.endWidth = 0.025f;
                 newLine.positionCount = 2;

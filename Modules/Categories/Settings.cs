@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes;
 using GorillaExtensions;
 using Photon.Pun;
 using Photon.Realtime;
@@ -3357,6 +3358,7 @@ namespace iiMenu.Modules.Categories
             {
                 TutorialSelector = new GameObject("iiMenu_TutorialSelector").AddComponent<LineRenderer>();
                 TutorialSelector.material.shader = GameObj.FindShader("Sprites/Default");
+                OwnedAssets.Track(TutorialSelector.gameObject, TutorialSelector.material);
 
                 TutorialSelector.startWidth = 0.01f;
                 TutorialSelector.endWidth = 0.01f;
