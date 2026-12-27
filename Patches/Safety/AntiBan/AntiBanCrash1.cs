@@ -81,20 +81,22 @@ namespace iiMenu.Patches.Safety.AntiBan
                 }
 
                 callRequestContainer.ErrorCallback = overrideError;
-                if (!Networking.InRoom)
-                    Task.Run(async () =>
+                async void showFailure()
+                {
+                    // fakeError only exists once a ban response comes back; give up if none does
+                    int waited = 0;
+                    while ((References.Computer == null || fakeError == null) && waited < 60000)
                     {
-                        // fakeError only exists once a ban response comes back; give up if none does
-                        int waited = 0;
-                        while ((References.Computer == null || fakeError == null) && waited < 60000)
-                        {
-                            await Task.Delay(16);
-                            waited += 16;
-                        }
+                        await Task.Delay(16);
+                        waited += 16;
+                    }
 
-                        if (fakeError != null)
-                            References.Computer.GeneralFailureMessage(fakeError.ErrorMessage);
-                    });
+                    if (fakeError != null)
+                        References.Computer.GeneralFailureMessage(fakeError.ErrorMessage);
+                }
+
+                if (!Networking.InRoom)
+                    showFailure();
             }
 
             return true;
