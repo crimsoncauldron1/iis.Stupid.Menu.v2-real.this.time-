@@ -332,7 +332,7 @@ namespace iiMenu.Libraries.Audio
             if (QuickSong.Paused || Time.time < nextNameChange || nameWords.Count == 0 || nameWords.Peek().Due > position)
                 return;
 
-            (string word, float due) = nameWords.Dequeue();
+            string word = nameWords.Dequeue().Text;
 
             // Accents are split off so the plain letter is kept
             string name = new string(word.Normalize(NormalizationForm.FormD).ToUpperInvariant()
@@ -349,7 +349,7 @@ namespace iiMenu.Libraries.Audio
 
             nameBeforeLyrics ??= References.Computer.savedName;
             lastName = name;
-            nextNameChange = Time.time + (nameWords.Count > 0 ? Mathf.Clamp(nameWords.Peek().Due - due, 0.1f, 0.3f) : 0.1f);
+            nextNameChange = Time.time + 0.1f;
             ChangeName(name);
         }
 
