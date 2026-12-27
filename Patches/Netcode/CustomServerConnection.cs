@@ -19,11 +19,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using GorillaNetworking;
 using HarmonyLib;
 using iiMenu.Libraries.Networking;
+using Photon.Pun;
 using Photon.Realtime;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading.Tasks;
 
 namespace iiMenu.Patches.Netcode
 {
@@ -59,6 +62,40 @@ namespace iiMenu.Patches.Netcode
             {
                 if (__instance.ServerAddress != null && customAddresses.Contains(__instance.ServerAddress))
                     authValues = new AuthenticationValues { AuthType = CustomAuthenticationType.Custom, AuthGetParameters = "key=" + CustomServers.Key };
+            }
+        }
+
+        [HarmonyPatch(typeof(GorillaComputer), nameof(GorillaComputer.GeneralFailureMessage))]
+        public class Failure
+        {
+            public static bool Prefix(string failMessage, GorillaComputer.FailureScreen kind) =>
+                CustomServers.ShouldShowFailure(failMessage, kind);
+        }
+
+        [HarmonyPatch(typeof(HowManyMonke), nameof(HowManyMonke.FetchThisMany))]
+        public class PlayerCount
+        {
+            public static bool Prefix(ref Task<int> __result)
+            {
+                if (!CustomServers.Enabled)
+                    return true;
+
+                __result = Task.FromResult(CustomServers.PlayerCount);
+                return false;
+            }
+        }
+
+        // Without a game login there is no ticket to refresh, and the game would wait for one forever
+        [HarmonyPatch(typeof(NetworkSystem), nameof(NetworkSystem.RefreshNonce))]
+        public class Ticket
+        {
+            public static bool Prefix(ref Task __result)
+            {
+                if (!CustomServers.Enabled || PhotonNetwork.AuthValues?.AuthPostData is Dictionary<string, object>)
+                    return true;
+
+                __result = Task.CompletedTask;
+                return false;
             }
         }
     }

@@ -19,16 +19,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using GorillaNetworking;
 using HarmonyLib;
 using iiMenu.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Modules;
 using Photon.Pun;
 using Photon.Realtime;
+using PlayFab;
 using System;
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+using static iiMenu.Frontend.Prompts;
 
 namespace iiMenu.Libraries.Networking
 {
@@ -96,7 +103,16 @@ namespace iiMenu.Libraries.Networking
             }
 
             Enabled = true;
+            offered = true;
             Leave();
+            UpdatePlayerCount();
+
+            GorillaComputer computer = References.Computer;
+            if (computer != null && computer.generalFailureText != null && !menuBlocked)
+            {
+                failure = (computer.generalFailureText, computer.generalFailureScreen);
+                ClearFailure();
+            }
         }
 
         public static void Disable()
@@ -110,6 +126,124 @@ namespace iiMenu.Libraries.Networking
             string realId = ManagerRegistry.PlayFabAuthenticator?.GetPlayFabPlayerId();
             if (PhotonNetwork.AuthValues != null && !string.IsNullOrEmpty(realId))
                 PhotonNetwork.AuthValues.UserId = realId;
+
+            RestorePlayerCount();
+
+            if (failure.text == null)
+                return;
+
+            var (text, screen) = failure;
+            failure = default;
+            References.Computer.GeneralFailureMessage(text, screen);
+        }
+
+        public static int PlayerCount { get; private set; }
+        private static int countRun;
+
+        private static async void UpdatePlayerCount()
+        {
+            int run = ++countRun;
+            while (Enabled && run == countRun)
+            {
+                string server = Address;
+                int? count = await Task.Run(() => AskPlayerCount(server));
+                if (!Enabled || run != countRun)
+                    return;
+
+                if (count.HasValue)
+                    PlayerCount = count.Value;
+
+                ShowPlayerCount(PlayerCount);
+                await Task.Delay(15000);
+            }
+        }
+
+        private static async void RestorePlayerCount()
+        {
+            HowManyMonke counter = UnityEngine.Object.FindFirstObjectByType<HowManyMonke>(FindObjectsInactive.Include);
+            if (counter == null)
+                return;
+
+            int count = await counter.FetchThisMany();
+            if (!Enabled)
+                ShowPlayerCount(count);
+        }
+
+        private static void ShowPlayerCount(int count)
+        {
+            HowManyMonke.ThisMany = count;
+            HowManyMonke.OnCheck?.Invoke(count);
+        }
+
+        private static int? AskPlayerCount(string server)
+        {
+            try
+            {
+                int split = server.LastIndexOf(':');
+                using UdpClient client = new UdpClient(server[..split], int.Parse(server[(split + 1)..]));
+                client.Client.ReceiveTimeout = 3000;
+                client.Send(Encoding.ASCII.GetBytes("LPCOUNT?"), 8);
+
+                System.Net.IPEndPoint from = null;
+                byte[] reply = client.Receive(ref from);
+                if (reply.Length == 8 && Encoding.ASCII.GetString(reply, 0, 4) == "LPUN")
+                    return (reply[4] << 24) | (reply[5] << 16) | (reply[6] << 8) | reply[7];
+            }
+            catch (Exception e) when (e is SocketException || e is FormatException) { }
+
+            return null;
+        }
+
+        private static (string text, GorillaComputer.FailureScreen screen) failure;
+        private static bool menuBlocked;
+        private static bool offered;
+
+        public static bool ShouldShowFailure(string message, GorillaComputer.FailureScreen screen)
+        {
+            if (message.Contains("blocked from joining rooms"))
+                menuBlocked = true;
+
+            if (menuBlocked)
+                return true;
+
+            if (Enabled)
+            {
+                failure = (message, screen);
+                ClearFailure();
+                return false;
+            }
+
+            if (!offered && message.ToLower().Contains("banned"))
+            {
+                offered = true;
+                Prompt("You are banned from Gorilla Tag's servers. Would you like to turn on Custom Servers? You can still play there with other menu users.", ("Yes", () => Manager.Toggle("Custom Servers", true)), ("No", null));
+            }
+
+            return true;
+        }
+
+        private static void ClearFailure()
+        {
+            GorillaComputer computer = References.Computer;
+            computer.generalFailureText = null;
+            computer.isConnectedToMaster = true;
+
+            if (ManagerRegistry.NetworkSystem is NetworkSystemPUN network)
+            {
+                network.isWrongVersion = false;
+                if (network.internalState == NetworkSystemPUN.InternalState.AwaitingAuth)
+                    network.internalState = NetworkSystemPUN.InternalState.Authenticated;
+            }
+
+            // Quits the game an hour in once a failure has been shown
+            foreach (GorillaVRConstraint constraint in UnityEngine.Object.FindObjectsByType<GorillaVRConstraint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                constraint.isConstrained = false;
+
+            if (computer.startupMillis == 0L)
+                computer.OnGetTimeFailure(new PlayFabError());
+
+            computer.RestoreFromFailureState();
+            computer.UpdateScreen();
         }
 
         private static void Leave() =>
