@@ -3628,6 +3628,7 @@ namespace iiMenu.Modules
 
                 ButtonHelper.CreateNumeric("Change Cycle Delay", 1, 4, Fun.cycleSpeedIndex, Fun.ApplyCycleDelay, v => (v / 2f).ToString(), "Changes the delay on name cycle mods.", overlapText: "Change Name Cycle Delay"),
                 ButtonHelper.CreateNumeric("Change Color Delay", 1, 100, Fun.colorDelayIndex, Fun.ApplyColorDelay, v => (v / 100f).ToString("0.00"), "Changes the delay on flash, strobe, and rainbow color mods.", overlapText: "Change Color Delay"),
+                ButtonHelper.CreateNumeric("Change Color Return Frames", 1, 10, 2, v => Libraries.Networking.LocalPlayer.colorReturnFrames = v, v => v.ToString(), "Changes how many frames your rig stays at the wardrobe when changing color before it goes back to you. Raise it if your color doesn't change for others."),
 
             },
 

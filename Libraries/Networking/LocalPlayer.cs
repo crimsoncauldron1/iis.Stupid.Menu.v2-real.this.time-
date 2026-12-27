@@ -120,6 +120,7 @@ namespace iiMenu.Libraries.Networking
 
         private static Coroutine colorChangeCoroutine = null;
         private static Color targetColor;
+        public static int colorReturnFrames = 2;
         public static bool ChangingColor => colorChangeCoroutine != null;
         public static IEnumerator ChangeColorCoroutine(object target = null)
         {
@@ -142,7 +143,8 @@ namespace iiMenu.Libraries.Networking
             }
             catch (System.Exception swallowed) { Logs.Debug(swallowed); }
 
-            yield return null; yield return null;
+            for (int i = 0; i < colorReturnFrames; i++)
+                yield return null;
 
             try
             {
