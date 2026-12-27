@@ -65,6 +65,7 @@ namespace iiMenu.Frontend.Classes
             if (Diamond)
             {
                 ApplyDiamond();
+                FinishRest();
                 return;
             }
 
@@ -112,6 +113,26 @@ namespace iiMenu.Frontend.Classes
                         break;
                 }
             }
+
+            FinishRest();
+        }
+
+        // Objects waiting for the layout to settle before they get their outline and rounding
+        private static readonly Dictionary<GameObject, bool> unfinished = new Dictionary<GameObject, bool>();
+
+        public static void FinishLater(GameObject gameObject, bool shouldBeEnabled)
+        {
+            if (gameObject != menuBackground && gameObject.transform.parent == menuLayout)
+                unfinished[gameObject] = shouldBeEnabled;
+        }
+
+        private static void FinishRest()
+        {
+            foreach (KeyValuePair<GameObject, bool> entry in unfinished)
+                if (entry.Key != null)
+                    Finish(entry.Key, entry.Value);
+
+            unfinished.Clear();
         }
 
         private static void AddRing(float radius, float centerZ, float sy, float sz)
@@ -161,15 +182,22 @@ namespace iiMenu.Frontend.Classes
 
         private static void Finish(ButtonCollider button)
         {
+            unfinished.Remove(button.gameObject);
+            Finish(button.gameObject, !swapButtonColors);
+        }
+
+        private static void Finish(GameObject gameObject, bool shouldBeEnabled)
+        {
             if (outlineMenu)
-                iiMenu.Frontend.Core.OutlineMenuObject(button.gameObject, !swapButtonColors);
+                iiMenu.Frontend.Core.OutlineMenuObject(gameObject, shouldBeEnabled);
 
             if (roundMenu)
-                iiMenu.Frontend.Core.RoundMenuObject(button.gameObject);
+                iiMenu.Frontend.Core.RoundMenuObject(gameObject);
         }
 
         private static void Shape(ButtonCollider button, Mesh mesh)
         {
+            unfinished.Remove(button.gameObject);
             Renderer source = button.GetComponent<Renderer>();
 
             GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -217,6 +245,7 @@ namespace iiMenu.Frontend.Classes
             if (half < height / 2f)
             {
                 button.GetComponent<Renderer>().enabled = false;
+                unfinished.Remove(button.gameObject);
                 return;
             }
 
@@ -467,6 +496,7 @@ namespace iiMenu.Frontend.Classes
             if (half < height / 2f)
             {
                 button.GetComponent<Renderer>().enabled = false;
+                unfinished.Remove(button.gameObject);
                 return;
             }
 

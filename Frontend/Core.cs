@@ -1978,8 +1978,14 @@ result = result.Where(b => b.legal || b.label);
 
         public static void FollowMenuSettings(GameObject gameObject, bool shouldBeEnabled = true)
         {
-            if (MenuRetroTheme.Active != RetroStyle.None || MenuCircleLayout.Active)
+            if (MenuRetroTheme.Active != RetroStyle.None)
                 return;
+
+            if (MenuCircleLayout.Active)
+            {
+                MenuCircleLayout.FinishLater(gameObject, shouldBeEnabled);
+                return;
+            }
 
             if (outlineMenu)
                 OutlineMenuObject(gameObject, shouldBeEnabled);
