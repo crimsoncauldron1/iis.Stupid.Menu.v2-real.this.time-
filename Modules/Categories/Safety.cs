@@ -21,6 +21,8 @@
 
 using ExitGames.Client.Photon;
 using GorillaExtensions;
+using GorillaGameModes;
+using GorillaTagScripts.Builder;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
@@ -1722,11 +1724,73 @@ namespace iiMenu.Modules.Categories
                 public abstract bool Enabled { get; }
                 public abstract bool Test(VRRig rig);
 
-                // Swimming, surfacing and diving in move players in ways these checks read as cheating
-                public virtual bool SkipNearWater => false;
+                // Swimming, surfacing and diving in move players in ways these checks read as cheating, and so do ropes, gliders, wind and launchers
+                public virtual bool SkipAssisted => false;
 
                 private static bool NearWater(VRRig rig) =>
                     Physics.OverlapSphere(rig.syncPos, Mathf.Max(rig.scaleFactor, 0.1f) * 1.5f, References.Player.waterLayer, QueryTriggerInteraction.Collide).Length > 0;
+
+                private static readonly Dictionary<VRRig, (double Checked, double Last)> assists = new Dictionary<VRRig, (double, double)>();
+
+                private static bool IsAssisted(VRRig rig)
+                {
+                    if (rig.grabbedRopeIndex != -1 || rig.mountedMovingSurfaceId != -1 || rig.hoverboardVisual.IsHeld
+                        || rig.leftHandLink.IsLinkActive() || rig.rightHandLink.IsLinkActive())
+                        return true;
+
+                    GameModeType mode = ManagerRegistry.GorillaGameManager.GameType();
+                    if (mode == GameModeType.SuperInfect || mode == GameModeType.SuperCasual || mode == GameModeType.Custom || NearWater(rig))
+                        return true;
+
+                    foreach (Collider collider in Physics.OverlapSphere(rig.syncPos, Mathf.Max(rig.scaleFactor, 0.1f) * 1.5f, Physics.AllLayers, QueryTriggerInteraction.Collide))
+                    {
+                        if (collider.TryGetComponent(out ForceVolume _) || collider.TryGetComponent(out GliderWindVolume _)
+                            || collider.TryGetComponent(out GorillaTag.Gravity.BasicGravityZone _) || collider.TryGetComponent(out GorillaTag.Gravity.GravityZoneProxy _)
+                            || collider.GetComponentInParent<GliderHoldable>() != null || collider.GetComponentInParent<Ballista>() != null
+                            || collider.GetComponentInParent<BuilderPieceBallista>() != null)
+                            return true;
+                    }
+
+                    return false;
+                }
+
+                protected static double LastAssist(VRRig rig)
+                {
+                    double now = rig.velocityHistoryList[0].time;
+                    if (!assists.TryGetValue(rig, out (double Checked, double Last) assist) || assist.Last > now)
+                        assist = (double.MinValue, double.MinValue);
+
+                    if (assist.Checked != now)
+                        assists[rig] = assist = (now, IsAssisted(rig) ? now : assist.Last);
+
+                    return assist.Last;
+                }
+
+                // Speed gained from a rope or launcher is kept until the player lands
+                private static bool CarryingMomentum(VRRig rig)
+                {
+                    if (rig.velocityHistoryList == null || rig.velocityHistoryList.Count == 0)
+                        return false;
+
+                    double last = LastAssist(rig);
+                    return rig.velocityHistoryList[0].time - last < 5d && rig.LastTouchedGroundAtNetworkTime < last + 0.5d;
+                }
+
+                private static readonly Dictionary<VRRig, (float Limit, float Time)> speedLimits = new Dictionary<VRRig, (float, float)>();
+
+                // Players keep the speed of their last jump when their limit drops, so the highest recent limit counts
+                protected static float SpeedLimit(VRRig rig)
+                {
+                    GameModeType mode = ManagerRegistry.GorillaGameManager.GameType();
+                    float limit = mode == GameModeType.HuntDown || mode == GameModeType.Paintbrawl ? 8.5f : rig.GetMaxSpeed();
+                    limit *= rig.scaleFactor * References.Player.nativeScaleMagnitudeAdjustmentFactor.Evaluate(rig.NativeScale);
+
+                    if (speedLimits.TryGetValue(rig, out (float Limit, float Time) recent) && recent.Limit > limit && Time.time - recent.Time < 2f)
+                        return recent.Limit;
+
+                    speedLimits[rig] = (limit, Time.time);
+                    return limit;
+                }
 
                 private static readonly HashSet<string> reportedCheaters = new HashSet<string>();
                 private static readonly HashSet<string> notifiedCheaters = new HashSet<string>();
@@ -1745,9 +1809,18 @@ namespace iiMenu.Modules.Categories
                     return true;
                 }
 
+                protected static Vector3 AverageVelocity(CircularBuffer<VRRig.VelocityTime> history, int newest, int oldest)
+                {
+                    Vector3 travelled = Vector3.zero;
+                    for (int i = newest; i < oldest; i++)
+                        travelled += history[i].vel * (float)(history[i].time - history[i + 1].time);
+
+                    return travelled / (float)(history[newest].time - history[oldest].time);
+                }
+
                 public void Evaluate(VRRig rig, NetPlayer player, string userId)
                 {
-                    if (!Enabled || (SkipNearWater && NearWater(rig)) || !Test(rig))
+                    if (!Enabled || (SkipAssisted && CarryingMomentum(rig)) || !Test(rig))
                         return;
 
                     failures.TryGetValue(userId, out (int Count, float Time) entry);
@@ -1793,6 +1866,8 @@ namespace iiMenu.Modules.Categories
                 {
                     reportedCheaters.Clear();
                     notifiedCheaters.Clear();
+                    assists.Clear();
+                    speedLimits.Clear();
                 }
             }
 
@@ -1814,7 +1889,7 @@ namespace iiMenu.Modules.Categories
             private class AntiCheatFlyUpCheck : AntiCheatCheck
             {
                 public override string Name => "FlyUp";
-                public override bool SkipNearWater => true;
+                public override bool SkipAssisted => true;
                 public override string Label => "flying";
                 public override float DecayTime => 0.5f;
                 public override int FailureCount => 10;
@@ -1829,14 +1904,14 @@ namespace iiMenu.Modules.Categories
                     if (rig.velocityHistoryList.Count < 3 || rig.LastTouchedGroundAtNetworkTime > rig.velocityHistoryList[2].time - 0.5d)
                         return false;
 
-                    return latest.y - previous.y >= 0.2f && Vector3.Distance(latest.X_Z(), previous.X_Z()) < 0.1f;
+                    return latest.y - previous.y >= 0.2f * Mathf.Max(rig.scaleFactor, 1f) && Vector3.Distance(latest.X_Z(), previous.X_Z()) < 0.1f;
                 }
             }
 
             private class AntiCheatFlyFastCheck : AntiCheatCheck
         {
             public override string Name => "FlyFast";
-            public override bool SkipNearWater => true;
+            public override bool SkipAssisted => true;
             public override string Label => "flying";
             public override float DecayTime => 1f;
             public override int FailureCount => 5;
@@ -1847,13 +1922,13 @@ namespace iiMenu.Modules.Categories
                 if (!TryGetVelocities(rig, out Vector3 latest, out _))
                     return false;
 
-                return latest.y > rig.GetMaxSpeed() + 0.2f;
+                return latest.y > SpeedLimit(rig) * 1.1f + 0.5f;
             }
         }
         private class AntiCheatFlyGravityCheck : AntiCheatCheck
             {
                 public override string Name => "FlyGravity";
-                public override bool SkipNearWater => true;
+                public override bool SkipAssisted => true;
                 public override string Label => "flying";
                 public override float DecayTime => 0.5f;
                 public override int FailureCount => 10;
@@ -1864,14 +1939,14 @@ namespace iiMenu.Modules.Categories
                     if (!TryGetVelocities(rig, out Vector3 latest, out Vector3 previous))
                         return false;
 
-                    return latest.y - previous.y < -1.3f;
+                    return latest.y - previous.y < -1.3f * Mathf.Max(rig.scaleFactor, 1f);
                 }
             }
 
             private class AntiCheatFlyAirCheck : AntiCheatCheck
             {
                 public override string Name => "FlyAir";
-                public override bool SkipNearWater => true;
+                public override bool SkipAssisted => true;
                 public override string Label => "flying";
                 public override float DecayTime => 10f;
                 public override int FailureCount => 3;
@@ -1883,18 +1958,20 @@ namespace iiMenu.Modules.Categories
                         return false;
 
                     return latest.y > previous.y &&
-                        Physics.OverlapSphere(rig.syncPos, 1.5f, References.Player.locomotionEnabledLayers).Length == 0;
+                        Physics.OverlapSphere(rig.syncPos, 1.5f * Mathf.Max(rig.scaleFactor, 1f), References.Player.locomotionEnabledLayers).Length == 0;
                 }
             }
 
             private class AntiCheatGravityCheck : AntiCheatCheck
         {
             public override string Name => "Gravity";
-            public override bool SkipNearWater => true;
+            public override bool SkipAssisted => true;
             public override string Label => "gravity manipulation";
             public override float DecayTime => 1.5f;
             public override int FailureCount => 6;
             public override bool Enabled => GravityCheck;
+
+            private readonly Dictionary<VRRig, (double Time, float Scale)> obstructions = new Dictionary<VRRig, (double, float)>();
 
             public override bool Test(VRRig rig)
             {
@@ -1902,23 +1979,41 @@ namespace iiMenu.Modules.Categories
                 if (history == null || history.Count < 6)
                     return false;
 
-                if (rig.leftHandLink.IsLinkActive() || rig.rightHandLink.IsLinkActive() || ManagerRegistry.GreyZoneManager?.GreyZoneActive == true)
+                double now = history[0].time;
+                float scale = Mathf.Max(rig.scaleFactor, 0.1f);
+
+                if (!obstructions.TryGetValue(rig, out (double Time, float Scale) obstruction) || obstruction.Time > now || Mathf.Abs(obstruction.Scale - scale) > 0.01f
+                    || ManagerRegistry.GreyZoneManager?.GreyZoneActive == true
+                    || Physics.OverlapSphere(rig.syncPos, scale * 1.2f, References.Player.locomotionEnabledLayers).Length > 0)
+                {
+                    obstructions[rig] = (now, scale);
+                    return false;
+                }
+
+                // Leaning and ducking change the velocity too, and only even out over a longer stretch of air time
+                int start = 1;
+                while (start < history.Count && now - history[start].time < 0.8d)
+                    start++;
+
+                if (start >= history.Count)
                     return false;
 
-                double newer = history[0].time - history[2].time;
-                double older = history[2].time - history[4].time;
-                if (newer < 0.1d || older < 0.1d || newer + older > 1.2d)
+                double begin = history[start].time;
+                if (now - begin > 1.6d || obstruction.Time >= begin || LastAssist(rig) >= begin || rig.LastTouchedGroundAtNetworkTime > begin - 0.5d)
                     return false;
 
-                if (rig.LastTouchedGroundAtNetworkTime > history[5].time - 0.5d)
-                    return false;
+                int middle = start / 2;
+                float newer = AverageVelocity(history, 0, middle).y;
+                float older = AverageVelocity(history, middle, start).y;
 
-                if (Physics.OverlapSphere(rig.syncPos, Mathf.Max(rig.scaleFactor, 0.1f) * 1.2f, References.Player.locomotionEnabledLayers).Length > 0)
-                    return false;
+                float acceleration = (newer - older) / (float)((now - begin) / 2d);
+                return Mathf.Abs(acceleration - Physics.gravity.y * scale) > Mathf.Max(4f * scale, 1f);
+            }
 
-                float first = (history[0].vel.y - history[2].vel.y) / (float)newer - Physics.gravity.y;
-                float second = (history[2].vel.y - history[4].vel.y) / (float)older - Physics.gravity.y;
-                return Mathf.Abs(first) > 4f && Mathf.Abs(second) > 4f && first > 0f == second > 0f;
+            public override void Reset()
+            {
+                base.Reset();
+                obstructions.Clear();
             }
         }
         private class AntiCheatLongArmsCheck : AntiCheatCheck
@@ -1936,16 +2031,28 @@ namespace iiMenu.Modules.Categories
             private class AntiCheatSpeedCheck : AntiCheatCheck
             {
                 public override string Name => "Speed";
-                public override bool SkipNearWater => true;
+                public override bool SkipAssisted => true;
                 public override string Label => "speed hacks";
-                public override float DecayTime => 10f;
-                public override int FailureCount => 10;
+                public override float DecayTime => 2f;
+                public override int FailureCount => 15;
                 public override bool Enabled => SpeedCheck;
 
                 private readonly Dictionary<VRRig, float> lastSlipTime = new Dictionary<VRRig, float>();
 
-                public override bool Test(VRRig rig) =>
-                    !Slipping(rig) && rig.LatestVelocity().X_Z().magnitude > rig.GetMaxSpeed() + 0.35f;
+                public override bool Test(VRRig rig)
+                {
+                    var history = rig.velocityHistoryList;
+                    if (Slipping(rig) || history == null)
+                        return false;
+
+                    // Arm swings and leaning go over the limit for a moment, so only speed held for half a second counts
+                    int start = 1;
+                    while (start < history.Count && history[0].time - history[start].time < 0.5d)
+                        start++;
+
+                    return start < history.Count &&
+                        AverageVelocity(history, 0, start).X_Z().magnitude > SpeedLimit(rig) * 1.1f + 0.5f;
+                }
 
                 private bool Slipping(VRRig rig)
                 {
@@ -1954,7 +2061,7 @@ namespace iiMenu.Modules.Categories
                         || (rig.rightHandTransform != null && SurfaceSlippery(rig.rightHandTransform.position)))
                         lastSlipTime[rig] = Time.time;
 
-                    return lastSlipTime.TryGetValue(rig, out float time) && Time.time - time < 0.5f;
+                    return lastSlipTime.TryGetValue(rig, out float time) && Time.time - time < 1.5f;
                 }
 
                 private static bool SurfaceSlippery(Vector3 origin)
@@ -1968,6 +2075,9 @@ namespace iiMenu.Modules.Categories
 
                     if (!hit.collider.TryGetComponent(out GorillaSurfaceOverride surface) || surface == null)
                         return false;
+
+                    if (surface.extraVelMaxMultiplier > 1f)
+                        return true;
 
                     if (surface.slidePercentageOverride >= 0f)
                         return surface.slidePercentageOverride > 0.5f;
@@ -2000,7 +2110,7 @@ namespace iiMenu.Modules.Categories
                     bool hadPreviousPosition = previousPositions.TryGetValue(rig, out Vector3 previousPosition);
                     previousPositions[rig] = currentPosition;
 
-                    return hadPreviousPosition && Vector3.Distance(currentPosition, previousPosition) > rig.GetMaxSpeed() / 2f;
+                    return hadPreviousPosition && Vector3.Distance(currentPosition, previousPosition) > Mathf.Max(SpeedLimit(rig), rig.GetMaxSpeed()) / 2f;
                 }
 
                 public override void Reset()
