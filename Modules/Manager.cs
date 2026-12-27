@@ -727,8 +727,6 @@ namespace iiMenu.Modules
                 new Module { name = "Open Gorilla Tag Folder", method = Important.OpenGorillaTagFolder, isTogglable = false, toolTip = "Opens the folder in which your game is located.", legal = true},
 
                 new Module { name = "Discord RPC", aliases = new[] { "Self Tracker" }, method = Important.DiscordRPC, disableMethod = Important.DisableDiscordRPC, toolTip = "Gives you a indicator on Discord that you are using ii's Stupid Menu.", legal = true},
-                new Module { name = "Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyrics"), method = Libraries.Audio.Lyrics.ShowLyrics, disableMethod = Libraries.Audio.Lyrics.HideLyrics, toolTip = "Shows the lyrics of the song you're listening to at the bottom of your screen.", legal = true},
-                new Module { name = "Sky Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Sky Lyrics"), method = Libraries.Audio.Lyrics.ShowSkyLyrics, disableMethod = Libraries.Audio.Lyrics.HideSkyLyrics, toolTip = "Writes the lyrics of the song you're listening to in huge text in the sky around you.", legal = true},
                 new Module { name = "Utility Ring", aliases = new[] { "Sentinel Client", "Sentinel Ring" }, method = Libraries.Interface.UtilityRing.Run, disableMethod = Libraries.Interface.UtilityRing.Disable, toolTip = "A ring of players, room, music and settings controls on your hand. Click the joystick of the menu hand to open it, and point with the other hand." },
                 new Module { name = "Media Integration", aliases = new[] { "Spotify" }, enableMethod =() => Libraries.QuickSongWS.QuickSong.EnsureInstalled("Media Integration"), method = Important.MediaIntegration, disableMethod = Important.DisableMediaIntegration, toolTip = "Shows you what media you are watching/listening to in the top left. To switch media, open the menu and use your left joystick.", legal = true},
 
@@ -1739,6 +1737,8 @@ namespace iiMenu.Modules
             ["Fun Mods"] = new[]
             {
                 new Module { name = "Exit Fun Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+                new Module { name = "Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyrics"), method = Libraries.Audio.Lyrics.ShowLyrics, disableMethod = Libraries.Audio.Lyrics.HideLyrics, toolTip = "Shows the lyrics of the song you're listening to at the bottom of your screen.", legal = true},
+                new Module { name = "Sky Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Sky Lyrics"), method = Libraries.Audio.Lyrics.ShowSkyLyrics, disableMethod = Libraries.Audio.Lyrics.HideSkyLyrics, toolTip = "Writes the lyrics of the song you're listening to in huge text in the sky around you.", legal = true},
 
                 new Module { name = "Echolocation", enableMethod = Echolocation.Enable, method = Echolocation.Update, disableMethod = Echolocation.Disable, toolTip = "Turns your screen black like a bat. Players are highlighted, and the world around sounds or movement lights up for a moment.", settings = "Change Echolocation Mode"},
 
@@ -2530,7 +2530,7 @@ namespace iiMenu.Modules
                 new Module { name = "Text Cycle Gun", enableMethod =() => Fun.EnableTextCycle("Text Cycle Gun"), method = Fun.TextCycleGun, disableMethod = Fun.StopTextCycleGun, toolTip = "Puts your name in front of the face of whoever your hand desires, cycling through your words.", settings = "Change Cycle Delay" },
                 new Module { name = "Text Cycle All", enableMethod =() => Fun.EnableTextCycle("Text Cycle All"), method = Fun.TextCycleAll, disableMethod = Fun.DisableTextCycleAll, toolTip = "Puts your name in front of everyone's face, cycling through your words.", settings = "Change Cycle Delay" },
                 new Module { name = "Text Cycle Lyrics", enableMethod =() => Fun.textCycleLyrics = true, disableMethod =() => Fun.textCycleLyrics = false, toolTip = "Makes the text cycle gun and all use the lyrics of the song you're listening to." },
-                new Module { name = "Lyric Name Cycle", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyric Name Cycle"), method = Libraries.Audio.Lyrics.CycleName, disableMethod = Libraries.Audio.Lyrics.Release, toolTip = "Changes your name to the lyrics of the song you're listening to." },
+                new Module { name = "Lyric Name Cycle", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyric Name Cycle"), method = Libraries.Audio.Lyrics.CycleName, disableMethod = Libraries.Audio.Lyrics.StopNameCycle, toolTip = "Changes your name to the lyrics of the song you're listening to." },
                 new Module { name = "Animated Name", method = Fun.AnimatedName, disableMethod =() => { ChangeName(Fun.name); Fun.name = null;  }, toolTip = "Animates your current username." },
                 new Module { name = "Flash Color", method = Fun.FlashColor, toolTip = "Makes your character flash.", settings = "Change Color Delay" },
                 new Module { name = "Strobe Color", method = Fun.StrobeColor, toolTip = "Makes your character random colors.", settings = "Change Color Delay" },

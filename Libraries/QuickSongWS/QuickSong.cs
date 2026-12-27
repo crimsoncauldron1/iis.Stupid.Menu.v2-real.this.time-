@@ -228,10 +228,49 @@ namespace iiMenu.Libraries.QuickSongWS
                 }
             }
             catch (Exception swallowed) { Logs.Debug(swallowed); }
+
+            try
+            {
+                if (Paused)
+                    ApplyVlc(await Task.Run(VlcTitle));
+            }
+            catch (Exception swallowed) { Logs.Debug(swallowed); }
             finally
             {
                 querying = false;
             }
+        }
+
+        // VLC 3 does not report to Windows, but its window is titled after what it has open
+        private static string VlcTitle()
+        {
+            const string suffix = " - VLC media player";
+            string found = null;
+            foreach (Process process in Process.GetProcessesByName("vlc"))
+                using (process)
+                    if (process.MainWindowTitle.EndsWith(suffix))
+                        found = process.MainWindowTitle[..^suffix.Length];
+
+            return found;
+        }
+
+        private static void ApplyVlc(string name)
+        {
+            if (name == null)
+                return;
+
+            string extension = Path.GetExtension(name).ToLowerInvariant();
+            if (extension is ".mp3" || extension is ".flac" || extension is ".wav" || extension is ".ogg" || extension is ".m4a" || extension is ".opus" || extension is ".mp4" || extension is ".mkv" || extension is ".webm")
+                name = name[..^extension.Length];
+
+            int split = name.IndexOf(" - ", StringComparison.Ordinal);
+            Artist = split < 0 ? "" : name[..split].Trim();
+            Title = split < 0 ? name : name[(split + 3)..].Trim();
+
+            // The title says nothing about position or pausing
+            StartTime = EndTime = ElapsedTime = SampledPosition = 0f;
+            Paused = false;
+            ValidData = true;
         }
 
         public static IEnumerator UpdateDataCoroutine(float delay = 0f)

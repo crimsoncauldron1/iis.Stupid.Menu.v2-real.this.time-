@@ -70,6 +70,8 @@ namespace iiMenu.Libraries.Audio
         private static float nextPoll;
         private static int lastTick = -1;
         private static float nextNameChange;
+        private static string nameBeforeLyrics;
+        private static float lastLyricTime;
         private static string lastName;
         private static Line nameLine;
         private static readonly Queue<(string Text, float Due)> nameWords = new Queue<(string Text, float Due)>();
@@ -123,9 +125,18 @@ namespace iiMenu.Libraries.Audio
             title = Regex.Replace(title, @"\([^)]*\)|\[[^\]]*\]", "").Trim();
             artist = artist.Replace(" - Topic", "").Trim();
 
-            using UnityWebRequest request = UnityWebRequest.Get($"https://lrclib.net/api/search?track_name={Uri.EscapeDataString(title)}&artist_name={Uri.EscapeDataString(artist)}");
+            UnityWebRequest request = UnityWebRequest.Get($"https://lrclib.net/api/search?track_name={Uri.EscapeDataString(title)}&artist_name={Uri.EscapeDataString(artist)}");
             yield return request.SendWebRequest();
 
+            // Videos are often titled "Artist - Song" and credited to the channel, which only a free text search matches
+            if (request.result == UnityWebRequest.Result.Success && title.Contains(" - ") && request.downloadHandler.text.Trim() == "[]")
+            {
+                request.Dispose();
+                request = UnityWebRequest.Get($"https://lrclib.net/api/search?q={Uri.EscapeDataString(title)}");
+                yield return request.SendWebRequest();
+            }
+
+            using UnityWebRequest finished = request;
             if (request.result != UnityWebRequest.Result.Success || key != track)
                 yield break;
 
@@ -306,6 +317,9 @@ namespace iiMenu.Libraries.Audio
 
             QueueNameWords();
 
+            if (Time.time > lastLyricTime + 5f)
+                RestoreName();
+
             if (QuickSong.Paused || Time.time < nextNameChange || nameWords.Count == 0 || nameWords.Peek().Due > position)
                 return;
 
@@ -316,12 +330,34 @@ namespace iiMenu.Libraries.Audio
                 .Where(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9').Take(12).ToArray());
 
             // Lyrics swear, and a banned name gets you banned
-            if (name.Length == 0 || name == lastName || !CheckAutoBanListForName.CheckBanList(name))
+            if (name.Length == 0 || !CheckAutoBanListForName.CheckBanList(name))
                 return;
 
+            // A repeated word still counts as the song going on
+            lastLyricTime = Time.time;
+            if (name == lastName)
+                return;
+
+            nameBeforeLyrics ??= References.Computer.savedName;
             lastName = name;
             nextNameChange = Time.time + (nameWords.Count > 0 ? Mathf.Clamp(nameWords.Peek().Due - due, 0.1f, 0.3f) : 0.1f);
             ChangeName(name);
+        }
+
+        private static void RestoreName()
+        {
+            if (nameBeforeLyrics == null)
+                return;
+
+            ChangeName(nameBeforeLyrics);
+            nameBeforeLyrics = null;
+            lastName = null;
+        }
+
+        public static void StopNameCycle()
+        {
+            RestoreName();
+            Release();
         }
 
         private class SkyText
