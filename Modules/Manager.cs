@@ -672,16 +672,11 @@ namespace iiMenu.Modules
                 new Module { name = "Join Random", method = JoinRandom, isTogglable = false, toolTip = "Joins a random public room.", legal = true},
                 new Module { name = "Lobby Hopper", enableMethod = Room.EnableLobbyHopper, method = Room.LobbyHopper, toolTip = "Joins a random public room every 30 seconds.", legal = true},
 
-
-
                 new Module { name = "Create Public", method =() => CreateRoom(RandomRoomName(), true), isTogglable = false, toolTip = "Creates a public room."},
                 new Module { name = "Create Private", method =() => CreateRoom(RandomRoomName(), false), isTogglable = false, toolTip = "Creates a private room.", legal = true},
 
                 new Module { name = "Fast Disconnect", method =() => SinglePlayer.enabled = true, disableMethod =() =>  SinglePlayer.enabled = false, toolTip = "Uses the fastest method of disconnecting possible.", legal = true},
                 new Module { name = "Join Menu Room", method =() => JoinRoom($"<$iiMenu^2_{PluginInfo.Version}>"), isTogglable = false, toolTip = "Connects you to a room that is exclusive to <b>ii's Stupid Menu²</b> users.", legal = true},
-
-                new Module { name = "Custom Servers", enableMethod = CustomServers.Enable, disableMethod = CustomServers.Disable, toolTip = "Plays on a custom server instead of the game's own servers. Your game login is never sent to it."},
-                new Module { name = "Custom Server Address", method =() => Prompt($"What custom server would you like to use? Currently {CustomServers.Address}", true, ("Done", () => CustomServers.Address = keyboardInput), ("Cancel", null)), isTogglable = false, toolTip = "Sets the server that <color=green>Custom Servers</color> connects to."},
 
                 new Module { name = "Bypass Join Room Type", enableMethod =() => JoinedRoom.enabled = true, disableMethod =() => JoinedRoom.enabled = false, toolTip = "Bypasses the immediate disconnection when trying to join a room that is in another map."},
 
@@ -746,6 +741,9 @@ namespace iiMenu.Modules
 
                 new Module { name = "Accept TOS", enableMethod =() => TermsOfService.enabled = true, method = Important.AcceptTOS, disableMethod =() => TermsOfService.enabled = false, toolTip = "Accepts the Terms of Service for you."},
                 new Module { name = "Bypass K-ID Restrictions", displayName = "Bypass k-ID Restrictions", method =() => Permissions.enabled = true, disableMethod =() => Permissions.enabled = false, toolTip = "Bypasses the permission restrictions held by k-ID for underage users."},
+
+                new Module { name = "Custom Servers", enableMethod = CustomServers.Enable, disableMethod = CustomServers.Disable, toolTip = "Plays on a custom server instead of the game's own servers. Your game login is never sent to it."},
+                new Module { name = "Custom Server Address", method =() => Prompt($"What custom server would you like to use? Currently {CustomServers.Address}", true, ("Done", () => CustomServers.Address = keyboardInput), ("Cancel", null)), isTogglable = false, toolTip = "Sets the server that <color=green>Custom Servers</color> connects to."},
 
                 new Module { name = "Copy Player Position", method = Important.CopyPlayerPosition, isTogglable = false, toolTip = "Copies the current player position to the clipboard.", legal = true },
                 new Module { name = "Copy My Nickname", method = Fun.CopyMyNickname, isTogglable = false, toolTip = "Copies your nickname to the clipboard.", legal = true},
