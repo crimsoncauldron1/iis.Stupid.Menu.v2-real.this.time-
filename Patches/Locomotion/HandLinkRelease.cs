@@ -31,7 +31,7 @@ namespace iiMenu.Patches.Locomotion
     {
         public static bool enabled;
 
-        public static bool Prefix(TakeMyHand_HandLink __instance, bool __result, DropZone zoneReleased, GameObject releasingHand)
+        public static bool Prefix(TakeMyHand_HandLink __instance, ref bool __result, DropZone zoneReleased, GameObject releasingHand)
         {
             if (enabled)
             {
@@ -61,6 +61,7 @@ namespace iiMenu.Patches.Locomotion
                     }
 
                     handLink.BreakLink();
+                    __result = true;
                 }
                 return false;
             }

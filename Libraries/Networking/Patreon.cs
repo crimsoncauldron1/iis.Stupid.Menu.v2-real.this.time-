@@ -197,12 +197,10 @@ namespace iiMenu.Libraries.Networking
                         {
                             if (args.Length > 1 && args[1] is bool enabled)
                             {
-                                if (enabled)
-                                    if (!excludedIndicators.Contains(sender.GetPlayer()))
-                                        excludedIndicators.Add(sender.GetPlayer());
-                                    else
-                                    if (excludedIndicators.Contains(sender.GetPlayer()))
-                                        excludedIndicators.Remove(sender.GetPlayer());
+                                if (!enabled)
+                                    excludedIndicators.Remove(sender.GetPlayer());
+                                else if (!excludedIndicators.Contains(sender.GetPlayer()))
+                                    excludedIndicators.Add(sender.GetPlayer());
                             }
                             break;
                         }
@@ -801,7 +799,7 @@ namespace iiMenu.Libraries.Networking
 
             if (PhotonNetwork.PlayerList.Length != lastPlayerCount && iiMenu.Core.Networking.InRoom)
             {
-                ShowIndicator(false);
+                ShowIndicator(true);
                 lastPlayerCount = PhotonNetwork.PlayerList.Length;
             }
         }

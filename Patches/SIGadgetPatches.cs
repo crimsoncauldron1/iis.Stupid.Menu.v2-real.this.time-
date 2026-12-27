@@ -68,6 +68,7 @@ namespace iiMenu.Patches
         public static int yoyoDistanceMode; // 0 normal, 1 far, 2 super far
         private static readonly float[] YoyoYankSpeeds = { 11f, 18f, 45f };
         private static readonly float[] YoyoThrowMultipliers = { 1.5f, 3f, 6.7f };
+        private static readonly Dictionary<SIGadgetDashYoyo, float[]> yoyoOriginals = new Dictionary<SIGadgetDashYoyo, float[]>();
 
         [HarmonyPatch(typeof(SIGadgetDashYoyo), nameof(SIGadgetDashYoyo.OnUpdateAuthority))]
         private static class YoyoPatch
@@ -77,19 +78,40 @@ namespace iiMenu.Patches
             {
                 if (iiMenu.Core.ManagerRegistry.GorillaGameManager.GameType() != GameModeType.SuperInfect)
                     return;
-                if (noYoyoCooldown)
+                bool modded = noYoyoCooldown || yoyoStrengthMode > 0 || yoyoDistanceMode > 0;
+                if (!yoyoOriginals.TryGetValue(__instance, out float[] og))
                 {
-                    __instance.m_postYankCooldown = 0f;
-                    __instance.m_waitBeforeAutoReturn = 0f;
-                    __instance.m_maxYankRecheckTime = 0f;
-                    __instance.m_yankMinDistance = 0f;
+                    if (!modded)
+                        return;
+
+                    og = new[]
+                    {
+                        __instance.m_postYankCooldown,
+                        __instance.m_waitBeforeAutoReturn,
+                        __instance.m_maxYankRecheckTime,
+                        __instance.m_yankMinDistance,
+                        __instance.m_minThrowSpeed,
+                        __instance.m_yankMinSpeed,
+                        __instance.m_yankMaxSpeed,
+                        __instance.m_throwMultiplierDefault,
+                        __instance.m_throwMultiplierUpgrade
+                    };
+                    yoyoOriginals.Add(__instance, og);
                 }
-                __instance.m_minThrowSpeed = YoyoYankSpeeds[yoyoStrengthMode];
-                __instance.m_yankMinSpeed = YoyoYankSpeeds[yoyoStrengthMode];
-                __instance.m_yankMaxSpeed = YoyoYankSpeeds[yoyoStrengthMode];
-                __instance.m_throwMultiplierDefault = YoyoThrowMultipliers[yoyoDistanceMode];
-                __instance.m_throwMultiplierUpgrade = YoyoThrowMultipliers[yoyoDistanceMode];
-                __instance.m_maxYankRecheckTime = YoyoThrowMultipliers[yoyoDistanceMode];
+
+                bool strong = yoyoStrengthMode > 0, far = yoyoDistanceMode > 0;
+                __instance.m_postYankCooldown = noYoyoCooldown ? 0f : og[0];
+                __instance.m_waitBeforeAutoReturn = noYoyoCooldown ? 0f : og[1];
+                __instance.m_maxYankRecheckTime = far || noYoyoCooldown ? YoyoThrowMultipliers[yoyoDistanceMode] : og[2];
+                __instance.m_yankMinDistance = noYoyoCooldown ? 0f : og[3];
+                __instance.m_minThrowSpeed = strong ? YoyoYankSpeeds[yoyoStrengthMode] : og[4];
+                __instance.m_yankMinSpeed = strong ? YoyoYankSpeeds[yoyoStrengthMode] : og[5];
+                __instance.m_yankMaxSpeed = strong ? YoyoYankSpeeds[yoyoStrengthMode] : og[6];
+                __instance.m_throwMultiplierDefault = far ? YoyoThrowMultipliers[yoyoDistanceMode] : og[7];
+                __instance.m_throwMultiplierUpgrade = far ? YoyoThrowMultipliers[yoyoDistanceMode] : og[8];
+
+                if (!modded)
+                    yoyoOriginals.Remove(__instance);
             }
         }
 
@@ -118,7 +140,8 @@ namespace iiMenu.Patches
                         __instance.maxLengthUpgraded,
                         __instance.extendSpeedUpgraded,
                         __instance.retractSpeedUpgraded,
-                        __instance.rotateSpeedFactor
+                        __instance.rotateSpeedFactor,
+                        __instance.maxArmLength
                     };
                     stiltOriginals.Add(__instance, og);
                 }
@@ -134,7 +157,7 @@ namespace iiMenu.Patches
                 {
                     __instance.maxLengthNormal = og[0];
                     __instance.maxLengthUpgraded = og[3];
-                    __instance.maxArmLength = og[4];
+                    __instance.maxArmLength = og[7];
                 }
 
                 __instance.extendSpeedNormal = fastStiltExtension ? 100f : og[1];
@@ -319,7 +342,7 @@ namespace iiMenu.Patches
         public static int tentacleSpeedMode; // 0 normal, 1 fast, 2 super fast
         private static readonly float[] TentacleLengths = { 1.5f, 5f, 10f, 15f, 20f };
         private static readonly float[] TentacleSpeeds = { 0f, 10f, 20f };
-        private static readonly Dictionary<SIGadgetTentacleArm, float> tentacleOriginals = new Dictionary<SIGadgetTentacleArm, float>();
+        private static readonly Dictionary<SIGadgetTentacleArm, float[]> tentacleOriginals = new Dictionary<SIGadgetTentacleArm, float[]>();
 
         [HarmonyPatch(typeof(SIGadgetTentacleArm), nameof(SIGadgetTentacleArm.OnUpdateAuthority))]
         private static class TentaclePatch
@@ -329,22 +352,33 @@ namespace iiMenu.Patches
             {
                 if (iiMenu.Core.ManagerRegistry.GorillaGameManager.GameType() != GameModeType.SuperInfect)
                     return;
-                if (!tentacleOriginals.TryGetValue(__instance, out float ogSpeed))
+                bool modded = infiniteTentacleFuel || tentacleLengthMode > 0 || tentacleSpeedMode > 0;
+                if (!tentacleOriginals.TryGetValue(__instance, out float[] og))
                 {
-                    ogSpeed = __instance.MaxTentacleJumpSpeed;
-                    tentacleOriginals.Add(__instance, ogSpeed);
+                    if (!modded)
+                        return;
+
+                    og = new[]
+                    {
+                        __instance.MaxTentacleJumpSpeed,
+                        __instance.LengthFactor,
+                        __instance.MaxGrabAngle,
+                        __instance.FuelPerSecond_Holding,
+                        __instance.FuelCost_Grab,
+                        __instance.FuelCost_JumpSpeed
+                    };
+                    tentacleOriginals.Add(__instance, og);
                 }
 
-                if (infiniteTentacleFuel)
-                {
-                    __instance.FuelPerSecond_Holding = 0f;
-                    __instance.FuelCost_Grab = 0f;
-                    __instance.FuelCost_JumpSpeed = 0f;
-                }
+                __instance.MaxTentacleJumpSpeed = tentacleSpeedMode > 0 ? TentacleSpeeds[tentacleSpeedMode] : og[0];
+                __instance.LengthFactor = tentacleLengthMode > 0 ? TentacleLengths[tentacleLengthMode] : og[1];
+                __instance.MaxGrabAngle = tentacleLengthMode > 0 ? 180f : og[2];
+                __instance.FuelPerSecond_Holding = infiniteTentacleFuel ? 0f : og[3];
+                __instance.FuelCost_Grab = infiniteTentacleFuel ? 0f : og[4];
+                __instance.FuelCost_JumpSpeed = infiniteTentacleFuel ? 0f : og[5];
 
-                __instance.LengthFactor = TentacleLengths[tentacleLengthMode];
-                __instance.MaxGrabAngle = 180f;
-                __instance.MaxTentacleJumpSpeed = TentacleSpeeds[tentacleSpeedMode] > 0f ? TentacleSpeeds[tentacleSpeedMode] : ogSpeed;
+                if (!modded)
+                    tentacleOriginals.Remove(__instance);
             }
         }
 

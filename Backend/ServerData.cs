@@ -589,7 +589,7 @@ namespace iiMenu.Backend
 
             try
             {
-                reportData.Clear();
+                Dictionary<string, ReportEntry> loaded = new Dictionary<string, ReportEntry>();
                 JObject json = JObject.Parse(request.downloadHandler.text);
 
                 if (json["report"] is JObject report)
@@ -609,9 +609,14 @@ namespace iiMenu.Backend
                         if (reportData.TryGetValue(item.Name, out var existing))
                             entry.reportedIn = existing.reportedIn;
 
-                        reportData[item.Name] = entry;
+                        loaded[item.Name] = entry;
                     }
                 }
+
+                reportData.Clear();
+                foreach (KeyValuePair<string, ReportEntry> entry in loaded)
+                    reportData[entry.Key] = entry.Value;
+
                 if (Networking.InRoom)
                     ManagerRegistry.NetworkSystem.PlayerListOthers.ForEach(p => ShouldWeReport(p.GetPlayer()));
             }

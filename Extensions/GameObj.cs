@@ -140,8 +140,9 @@ namespace iiMenu.Extensions
                 GameObject side = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 float size = 0.025f * (scaleWithPlayer ? References.Player.scale : 1f);
                 side.transform.SetParent(platform.transform);
-                side.transform.position = localPositions[i] * (size / 2);
-                side.transform.rotation = localRotations[i];
+                Vector3 offset = localPositions[i] * (size / 2), parentScale = platform.transform.lossyScale;
+                side.transform.localPosition = new Vector3(offset.x / parentScale.x, offset.y / parentScale.y, offset.z / parentScale.z);
+                side.transform.localRotation = localRotations[i];
                 WorldScale(side, new Vector3(size, size, 0.01f * (scaleWithPlayer ? References.Player.scale : 1f)));
                 side.GetComponent<Renderer>().enabled = false;
             }

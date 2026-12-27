@@ -2474,7 +2474,7 @@ namespace iiMenu.Modules.Categories
 
                         if (ZaWarudo_EndCoroutineVariable != null)
                         {
-                            Coroutines.instance.StopCoroutine(ZaWarudo_StartCoroutineVariable);
+                            Coroutines.instance.StopCoroutine(ZaWarudo_EndCoroutineVariable);
                             ZaWarudo_EndCoroutineVariable = null;
                         }
 

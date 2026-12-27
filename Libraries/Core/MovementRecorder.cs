@@ -289,7 +289,7 @@ namespace iiMenu.Libraries.Core
             {
                 foreach (string path in Directory.GetFiles(Folder, "*.mv2"))
                 {
-                    using BinaryReader reader = new BinaryReader(File.OpenRead(path));
+                    using BinaryReader reader = new BinaryReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
                     while (reader.BaseStream.Position + 5 <= reader.BaseStream.Length)
                     {
                         bool keep = reader.ReadBoolean();
@@ -328,10 +328,13 @@ namespace iiMenu.Libraries.Core
                     writer.Write(pair.Value.data.ToArray());
                 }
 
+                tracks.Clear();
             }
-            catch (Exception e) { Logs.LogError($"Could not save movement data: {e.Message}"); }
-
-            tracks.Clear();
+            catch (Exception e)
+            {
+                Logs.LogError($"Could not save movement data: {e.Message}");
+                return;
+            }
 
             if (announce)
                 Notifications.SendFormat("green", "MOVEMENT", $"Saved. {Total()} of player data in total.");

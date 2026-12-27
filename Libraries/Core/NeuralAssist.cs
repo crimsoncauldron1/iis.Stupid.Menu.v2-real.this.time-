@@ -334,7 +334,7 @@ namespace iiMenu.Libraries.Core
 
                 try
                 {
-                    using BinaryReader reader = new BinaryReader(File.OpenRead(path));
+                    using BinaryReader reader = new BinaryReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
                     Vector3 Read() => new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
 
                     while (reader.BaseStream.Position < reader.BaseStream.Length)

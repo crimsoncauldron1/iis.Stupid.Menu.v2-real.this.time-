@@ -303,8 +303,8 @@ namespace iiMenu.Modules.Categories.Gamemode
             {
                 if (!Fun.paintbrawlTriggerLine.gameObject.activeSelf)
                 {
-                    Fun.paintbrawlTriggerLine = null;
                     Object.Destroy(Fun.paintbrawlTriggerLine.gameObject);
+                    Fun.paintbrawlTriggerLine = null;
                 }
                 else
                     Fun.paintbrawlTriggerLine.gameObject.SetActive(false);

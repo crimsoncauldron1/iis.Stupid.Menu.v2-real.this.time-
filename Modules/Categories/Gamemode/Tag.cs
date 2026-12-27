@@ -221,7 +221,7 @@ namespace iiMenu.Modules.Categories.Gamemode
 
         public static void TagAuraPlayer(VRRig giving)
         {
-            foreach (var vrrig in from vrrig in Players.ActiveRigs let distance = Vector3.Distance(vrrig.headMesh.transform.position, giving.transform.position) where giving.IsTagged() && !vrrig.IsTagged() && !References.Player.disableMovement && distance < tagAuraDistance && !References.LocalRig.IsLocal() && References.LocalRig.IsTagged() select vrrig)
+            foreach (var vrrig in from vrrig in Players.ActiveRigs let distance = Vector3.Distance(vrrig.headMesh.transform.position, giving.transform.position) where giving.IsTagged() && !vrrig.IsTagged() && !References.Player.disableMovement && distance < tagAuraDistance && References.LocalRig.IsTagged() select vrrig)
                 TagPlayer(GetPlayerFromVRRig(vrrig));
         }
 
