@@ -75,6 +75,7 @@ namespace iiMenu.Libraries.Core
         private static float nextReport;
         private const int SampleBytes = 4 + 1 + 12 + 4 + 12 + 12 + Rays;
         private static bool recording;
+        public static bool excludeSelf;
 
         public static void Start()
         {
@@ -147,7 +148,7 @@ namespace iiMenu.Libraries.Core
                 Notifications.SendLive("Recording", $"{"RECORDING".FormatTag("grey")} {Total()} of player data.");
             }
 
-            if (room == null || Time.time < nextSample)
+            if (excludeSelf || room == null || Time.time < nextSample)
                 return;
             nextSample = Mathf.Max(nextSample + Interval, Time.time);
 
