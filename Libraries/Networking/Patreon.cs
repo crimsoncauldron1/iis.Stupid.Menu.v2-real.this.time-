@@ -290,8 +290,10 @@ namespace iiMenu.Libraries.Networking
 
             // Set the category here, not in the coroutine: the menu redraws once the button's method returns, so a name
             // set after a network round-trip would land on a page that was already drawn.
-            Manager.CurrentCategoryName = "Patreon Mods";
-            instance.StartCoroutine(OpenModsRoutine());
+            if (LoggedIn)
+                Manager.CurrentCategoryName = "Patreon Mods";
+
+            instance.StartCoroutine(OpenModsRoutine(LoggedIn));
         }
 
         /// <summary>Re-reads the login without prompting. Called at startup so saved Patreon mods know if they may run.</summary>
@@ -358,7 +360,13 @@ namespace iiMenu.Libraries.Networking
         }
 
 
-        private static IEnumerator OpenModsRoutine()
+        private static void ShowMods()
+        {
+            Manager.CurrentCategoryName = "Patreon Mods";
+            Frontend.Core.SoftReloadMenu();
+        }
+
+        private static IEnumerator OpenModsRoutine(bool opened)
         {
             loginBusy = true;
             JObject status = null;
@@ -374,8 +382,17 @@ namespace iiMenu.Libraries.Networking
             ApplyStatus(status);
             if (LoggedIn)
             {
+                if (!opened)
+                    ShowMods();
+
                 yield return FetchRooms();
                 yield break;
+            }
+
+            if (opened && Manager.CurrentCategoryName == "Patreon Mods")
+            {
+                Manager.CurrentCategoryName = "Main";
+                Frontend.Core.SoftReloadMenu();
             }
 
             Prompt("Log in with Discord to verify your Patreon membership. You will get tracked rooms and important cosmetic rooms in the menu.", ("Log In", () => instance.StartCoroutine(LoginRoutine())), ("Cancel", null));
@@ -417,7 +434,7 @@ namespace iiMenu.Libraries.Networking
                     if (granted != null)
                         granted();
                     else
-                        Manager.CurrentCategoryName = "Patreon Mods";
+                        ShowMods();
                     yield break;
                 }
 
