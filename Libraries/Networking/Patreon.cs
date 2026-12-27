@@ -103,12 +103,14 @@ namespace iiMenu.Libraries.Networking
         public static bool IsPlayerPatreonMember(NetPlayer player) =>
             instance.PatreonMembers.Any(m => m.UserId == player.UserId);
 
-        public static bool IndicatorsEnabled = true;
+        public static bool PatreonModsEnabled = true;
         public void Update()
         {
+            UpdateSigns();
+
             List<VRRig> toRemoveRigs = new List<VRRig>();
 
-            foreach (var indicator in iconPool.Where(indicator => !IndicatorsEnabled || !indicator.Key.Active() || !IsPlayerPatreonMember(GetPlayerFromVRRig(indicator.Key)) || excludedIndicators.Contains(indicator.Key.GetPhotonPlayer())))
+            foreach (var indicator in iconPool.Where(indicator => !PatreonModsEnabled || !indicator.Key.Active() || !IsPlayerPatreonMember(GetPlayerFromVRRig(indicator.Key)) || excludedIndicators.Contains(indicator.Key.GetPhotonPlayer())))
             {
                 toRemoveRigs.Add(indicator.Key);
                 Destroy(indicator.Value);
@@ -117,7 +119,7 @@ namespace iiMenu.Libraries.Networking
             foreach (VRRig rig in toRemoveRigs)
                 iconPool.Remove(rig);
 
-            if (!IndicatorsEnabled) return;
+            if (!PatreonModsEnabled) return;
 
             if (!iiMenu.Core.Networking.InRoom) return;
             var members = GetAllMembersInRoom();
@@ -201,6 +203,17 @@ namespace iiMenu.Libraries.Networking
                                     excludedIndicators.Remove(sender.GetPlayer());
                                 else if (!excludedIndicators.Contains(sender.GetPlayer()))
                                     excludedIndicators.Add(sender.GetPlayer());
+                            }
+                            break;
+                        }
+                    case "sign":
+                        {
+                            if (args.Length > 1 && args[1] is bool holding)
+                            {
+                                if (holding)
+                                    signOwners.Add(sender.GetPlayer());
+                                else
+                                    signOwners.Remove(sender.GetPlayer());
                             }
                             break;
                         }
@@ -820,6 +833,123 @@ namespace iiMenu.Libraries.Networking
                 lastPlayerCount = PhotonNetwork.PlayerList.Length;
             }
         }
+
+        #region Tier Sign
+        private class TierSign
+        {
+            public GameObject Object;
+            public string Tier, IconURL;
+            public Material ImageMaterial, TextMaterial;
+        }
+
+        private static readonly Dictionary<string, int> tierPrices = new Dictionary<string, int>
+        {
+            { "Donor", 5 },
+            { "Supporter", 10 },
+            { "The Cooler Supporter", 15 },
+            { "The King", 20 }
+        };
+
+        private readonly Dictionary<VRRig, TierSign> signPool = new Dictionary<VRRig, TierSign>();
+        private static readonly HashSet<Player> signOwners = new HashSet<Player>();
+        private static bool holdingSign;
+        private static int lastSignPlayerCount = -1;
+
+        public static void HoldSign()
+        {
+            holdingSign = true;
+
+            int playerCount = iiMenu.Core.Networking.InRoom ? PhotonNetwork.PlayerList.Length : -1;
+            if (playerCount == lastSignPlayerCount)
+                return;
+
+            lastSignPlayerCount = playerCount;
+            ExecuteCommand("sign", ReceiverGroup.Others, true);
+        }
+
+        public static void DropSign()
+        {
+            holdingSign = false;
+            lastSignPlayerCount = -1;
+            ExecuteCommand("sign", ReceiverGroup.Others, false);
+        }
+
+        private void UpdateSigns()
+        {
+            if (!iiMenu.Core.Networking.InRoom)
+                signOwners.Clear();
+
+            if (!holdingSign && signOwners.Count == 0 && signPool.Count == 0)
+                return;
+
+            Dictionary<VRRig, PatreonMembership> holders = new Dictionary<VRRig, PatreonMembership>();
+            if (PatreonModsEnabled)
+            {
+                if (holdingSign && LoggedIn && References.LocalRig != null)
+                {
+                    PatreonMembership membership = PatreonMembers.FirstOrDefault(m => m.UserId == PhotonNetwork.LocalPlayer.UserId);
+                    holders[References.LocalRig] = membership.UserId != null ? membership : new PatreonMembership(null, LoginTier, null, Color.white);
+                }
+
+                if (signOwners.Count > 0)
+                    foreach (var member in GetAllMembersInRoom())
+                    {
+                        VRRig rig = GetVRRigFromPlayer(member.Key);
+                        if (rig.Active() && signOwners.Contains(member.Key.GetPlayer()))
+                            holders[rig] = member.Value;
+                    }
+            }
+
+            foreach (VRRig rig in signPool.Keys.ToArray())
+            {
+                TierSign sign = signPool[rig];
+                if (sign.Object != null && holders.TryGetValue(rig, out PatreonMembership membership) && membership.TierName == sign.Tier && membership.IconURL == sign.IconURL)
+                    continue;
+
+                Destroy(sign.Object);
+                Destroy(sign.ImageMaterial);
+                Destroy(sign.TextMaterial);
+                signPool.Remove(rig);
+            }
+
+            foreach (var holder in holders)
+            {
+                if (signPool.ContainsKey(holder.Key))
+                    continue;
+
+                Transform hand = holder.Key.transform.Find("rig/hand.R");
+                if (hand != null)
+                    signPool.Add(holder.Key, CreateSign(hand, holder.Value));
+            }
+        }
+
+        private static TierSign CreateSign(Transform hand, PatreonMembership membership)
+        {
+            GameObject sign = LoadObject<GameObject>("Sign");
+            sign.transform.SetParent(hand, false);
+
+            string tier = membership.TierName ?? "";
+            TMP_Text text = sign.transform.Find("Canvas/Text").GetComponent<TMP_Text>();
+            text.text = string.Format(text.text, tierPrices.TryGetValue(tier, out int price) ? price : 99, tier);
+            text.outlineWidth = 0.2f;
+            text.outlineColor = Color.black;
+
+            Renderer image = sign.transform.Find("Img").GetComponent<Renderer>();
+            if (string.IsNullOrEmpty(membership.IconURL))
+                image.enabled = false;
+            else
+                image.material.mainTexture = LoadTextureFromURL(membership.IconURL, $"Images/Patreon/{membership.UserId}.{Core.Files.GetFileExtension(membership.IconURL)}");
+
+            return new TierSign
+            {
+                Object = sign,
+                Tier = membership.TierName,
+                IconURL = membership.IconURL,
+                ImageMaterial = image.material,
+                TextMaterial = text.fontMaterial
+            };
+        }
+        #endregion
         #endregion
     }
 }

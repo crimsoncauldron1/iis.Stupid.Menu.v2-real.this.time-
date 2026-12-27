@@ -3833,7 +3833,8 @@ namespace iiMenu.Modules
                 new Module { name = "Tracker Commands", method = Patreon.OpenTrackerMenu, isTogglable = false, toolTip = "Search the player tracker from inside the menu: cosmetics, user IDs, nicknames, rooms, and your personal tracks.", legal = true, patreon = true },
                 new Module { name = "Player History Gun", method = Patreon.TrackerDbGun, toolTip = "Points at a player and pulls their full tracker profile.", legal = true, patreon = true },
                 new Module { name = "No Patreon Indicator", enableMethod =() => Patreon.ShowIndicator(true), method = Patreon.ConstantHideIndicator, disableMethod =() => Patreon.ShowIndicator(false), toolTip = "Disables the membership that appears above your head to others with the menu.", patreon = true},
-                new Module { name = "Disable Patreon Indicators", enableMethod =() => Patreon.IndicatorsEnabled = false, disableMethod =() => Patreon.IndicatorsEnabled = true, toolTip = "Disables the memberships that appear above people's head with the menu.", patreon = true}
+                new Module { name = "Tier Sign", method = Patreon.HoldSign, disableMethod = Patreon.DropSign, toolTip = "Puts a sign in your right hand with your Patreon tier and profile picture. Others with the menu can see it.", patreon = true},
+                new Module { name = "Disable Patreon Mods", enableMethod =() => Patreon.PatreonModsEnabled = false, disableMethod =() => Patreon.PatreonModsEnabled = true, toolTip = "Hides everything Patreon members show with the menu, like the memberships above their heads and their tier signs.", patreon = true}
             },
 
             ["Voice Changers"] = new[]
