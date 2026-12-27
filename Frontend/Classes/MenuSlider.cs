@@ -39,6 +39,8 @@ namespace iiMenu.Frontend.Classes
         private BoxCollider track;
         private bool dragging;
         private bool armed;
+        private bool released;
+        private static int lastDragFrame = -10;
         private int lastValue = int.MinValue;
 
         protected void Awake() =>
@@ -102,14 +104,18 @@ namespace iiMenu.Frontend.Classes
 
             if (ray.HasValue)
             {
-                if (!dragging && !track.Raycast(ray.Value, out _, 512f))
+                // The click that opened this page must be let go first, unless it was already dragging a slider when the menu reloaded
+                bool reloaded = Time.frameCount - lastDragFrame <= 2;
+                if (!dragging && (!released && !reloaded || Time.time <= buttonCooldown || !track.Raycast(ray.Value, out _, 512f)))
                     return null;
 
                 dragging = true;
+                lastDragFrame = Time.frameCount;
                 return new Plane(transform.right, transform.position).Raycast(ray.Value, out float distance) ? ray.Value.GetPoint(distance) : (Vector3?)null;
             }
 
             dragging = false;
+            released = true;
 
             if (buttonCollider != null)
             {
@@ -126,7 +132,7 @@ namespace iiMenu.Frontend.Classes
                 }
 
                 // A hand already on the slider when the menu spawns must leave it before it can move the value
-                return armed ? hand : (Vector3?)null;
+                return armed && Time.time > buttonCooldown ? hand : (Vector3?)null;
             }
 
             return null;
