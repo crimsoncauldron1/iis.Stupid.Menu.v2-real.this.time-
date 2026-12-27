@@ -308,6 +308,7 @@ namespace iiMenu.Frontend
         public static bool disableMasterClientNotifications;
         public static bool disableRoomNotifications;
         public static bool disablePlayerNotifications;
+        public static bool disableTips;
         public static bool clearNotificationsOnDisconnect;
         public static bool showEnabledModsVR = true;
         public static bool advancedArraylist;

@@ -2777,6 +2777,7 @@ namespace iiMenu.Modules.Categories
         public static void Search()
         {
             isSearching = !isSearching;
+            UnlockSearch();
 
             pageNumber = 0;
             keyboardInput = "";
@@ -6047,6 +6048,23 @@ exit 0";
 
                     if (inputField.text != keyboardInput)
                         UpdateSearch();
+                }
+
+                if (isSearching && !imGuiMenu && !xboxGuideMenu && !dropdownMenu)
+                {
+                    TMP_InputField inputField = canvas.transform.Find("Main/ModuleTab/Search").GetComponent<TMP_InputField>();
+
+                    // Clicking places the field's own caret, typing moves ours
+                    if (inputField.isFocused && (Frontend.UI.IsMousePressed() || lastTriggerClick))
+                    {
+                        MoveCaret(inputField.selectionStringAnchorPosition);
+                        MoveCaret(inputField.selectionStringFocusPosition, true);
+                    }
+                    else
+                    {
+                        inputField.selectionStringAnchorPosition = SelectionAnchor;
+                        inputField.selectionStringFocusPosition = Caret;
+                    }
                 }
 
                 if (!XRSettings.isDeviceActive)

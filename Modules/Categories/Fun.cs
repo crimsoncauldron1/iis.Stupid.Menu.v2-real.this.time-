@@ -1197,6 +1197,38 @@ namespace iiMenu.Modules.Categories
                 TPC.GetComponent<Camera>().fieldOfView = 60f;
         }
 
+        private static Camera[] pcCameras = new Camera[8];
+
+        public static bool IsPCCamera(Camera camera) =>
+            camera.cameraType == CameraType.Game && camera.targetTexture == null && (camera == TPC || !camera.stereoEnabled);
+
+        public static void Stretchres()
+        {
+            foreach (Camera camera in FindPCCameras())
+                camera.aspect = 4f / 3f;
+        }
+
+        public static void DisableStretchres()
+        {
+            foreach (Camera camera in FindPCCameras())
+                camera.ResetAspect();
+        }
+
+        private static IEnumerable<Camera> FindPCCameras()
+        {
+            if (pcCameras.Length < Camera.allCamerasCount)
+                pcCameras = new Camera[Camera.allCamerasCount];
+
+            int count = Camera.GetAllCameras(pcCameras);
+            for (int i = 0; i < count; i++)
+                if (IsPCCamera(pcCameras[i]))
+                    yield return pcCameras[i];
+
+            // The PC camera is turned off by some mods, and would keep the stretch when it comes back
+            if (TPC != null && !TPC.isActiveAndEnabled)
+                yield return TPC;
+        }
+
         public static void PrioritizeVoiceGun()
         {
             GunLibrary.Aim(GunData =>

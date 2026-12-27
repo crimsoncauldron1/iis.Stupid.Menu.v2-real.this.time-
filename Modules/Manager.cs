@@ -407,6 +407,7 @@ namespace iiMenu.Modules
                 new Module { name = "Disable Master Client Notifications", enableMethod =() => disableMasterClientNotifications = true, disableMethod =() => disableMasterClientNotifications = false, toolTip = "Disables all notifications regarding master client.", legal = true},
                 new Module { name = "Disable Room Notifications", enableMethod =() => disableRoomNotifications = true, disableMethod =() => disableRoomNotifications = false, toolTip = "Disables all notifications regarding the room.", legal = true},
                 new Module { name = "Disable Player Notifications", enableMethod =() => disablePlayerNotifications = true, disableMethod =() => disablePlayerNotifications = false, toolTip = "Disables all notifications regarding players.", legal = true},
+                new Module { name = "Disable Tip Notifications", enableMethod =() => disableTips = true, disableMethod =() => disableTips = false, toolTip = "Disables the tips that explain confusing parts of the menu.", legal = true},
                 new Module { name = "Notification Background", enableMethod =() => notificationBackground = true, disableMethod =() => notificationBackground = false, toolTip = "Adds a dark background behind notifications.", legal = true},
                 new Module { name = "Flip Notifications", enableMethod =() => flipNotifications = true, disableMethod =() => flipNotifications = false, toolTip = "Moves the notifications to the other side of the screen.", legal = true},
             },
@@ -1802,6 +1803,8 @@ namespace iiMenu.Modules
                 new Module { name = "Third Person Camera", postMethod = Fun.ThirdPersonCamera, disableMethod = Fun.DisableFreecam, toolTip = "Moves your camera to behind your head."},
                 new Module { name = "Flip Camera", postMethod = Fun.FlipCamera, disableMethod = Fun.DisableFreecam, toolTip = "Flips your camera 180 degrees."},
                 new Module { name = "Camera FOV", postMethod = Fun.CameraFOV, disableMethod = Fun.FixCameraFOV, toolTip = "Changes the FOV of your PC camera.", legal = true, settings = "Change Target FOV"},
+                new Module { name = "Stretchres", aliases = new[] { "Stretched Res", "Stretched Resolution", "4:3" }, postMethod = Fun.Stretchres, disableMethod = Fun.DisableStretchres, toolTip = "Stretches a 4:3 view across your PC window without changing the window size.", legal = true},
+                new Module { name = "Low Resolution", aliases = new[] { "800x600", "Low Quality PC" }, enableMethod =() => LowResolution.enabled = true, disableMethod =() => LowResolution.enabled = false, toolTip = "Renders your PC window at a height of 600 pixels, like an 800x600 screen. Your headset is not affected.", legal = true},
                 new Module { name = "Spectate Gun", postMethod = Fun.SpectateGun, disableMethod = Fun.DisableFreecam, toolTip = "Lets you see through the eyes of whoever your hand desires."},
 
                 new Module { name = "Nausea", aliases = new[] { "Sick", "Nautious", "Drunk" }, postMethod = Fun.Nausea, disableMethod = Fun.DisableFreecam, toolTip = "Gives you the Nausea effect from Minecraft."},
@@ -3565,6 +3568,7 @@ namespace iiMenu.Modules
 
                 new Module { name = "Disable Rig Networking", enableMethod =() => Friends.RigNetworking = false, disableMethod =() => Friends.RigNetworking = true, toolTip = "Disables the networking between friends when your rig is disabled.", legal = true},
                 new Module { name = "Disable Platform Networking", enableMethod =() => Friends.PlatformNetworking = false, disableMethod =() => Friends.PlatformNetworking = true, toolTip = "Disables the platform networking between friends.", legal = true},
+                new Module { name = "Gun Networking", enableMethod =() => Friends.GunNetworking = true, disableMethod =() => Friends.GunNetworking = false, toolTip = "Shows your gun mods to your friends and shows you theirs, with their hand, theme, gun variation and pointer. Both of you need this on.", legal = true},
                 new Module { name = "Disable Pinging", enableMethod =() => Friends.Pinging = false, disableMethod =() => Friends.Pinging = true, toolTip = "Disables the pinging feature between friends.", legal = true},
                 new Module { name = "Disable Messaging", enableMethod =() => Friends.Messaging = false, disableMethod =() => Friends.Messaging = true, toolTip = "Disables the message feature between friends.", legal = true},
                 new Module { name = "Disable Friend Sounds", enableMethod =() => Friends.SoundEffects = false, disableMethod =() => Friends.SoundEffects = true, toolTip = "Disables the sound effects in the friend system.", legal = true},
@@ -3984,12 +3988,18 @@ namespace iiMenu.Modules
         private static string _currentCategoryName = "Main";
         public static event Action OnCategoryChanged;
 
+        private static int categoryChanges;
+
+        // These change how the menu opens in VR, the PC menu still opens normally
+        private static readonly HashSet<string> stuckMenuModes = new HashSet<string> { "Joystick Menu", "Watch Menu", "Physical Menu", "Bark Menu", "Wrist Menu" };
+
         public static string CurrentCategoryName
         {
             get => _currentCategoryName;
             set
             {
                 _currentCategoryName = value;
+                categoryChanges++;
                 pageNumber = 0;
                 pageOffset = 0;
 
@@ -4456,6 +4466,9 @@ namespace iiMenu.Modules
                                                         Logs.LogError(
                                                         $"Error with mod enableMethod {target.name} at {exc.StackTrace}: {exc.Message}");
                                                     }
+
+                                                if (enabledDirectly && stuckMenuModes.Contains(target.name))
+                                                    Notifications.SendTip($"If you get stuck with this mod on, press {KeyboardBind} on your keyboard to turn it off.");
                                             }
                                             else
                                             {
@@ -4501,6 +4514,8 @@ namespace iiMenu.Modules
                                             if (fromMenu)
                                                 Notifications.SendFormat("green", "ENABLE", "" + target.toolTip);
 
+                                            int categoryChangesBefore = categoryChanges;
+
                                             if (target.method != null)
                                                 try { target.method.Invoke(); }
                                                 catch (Exception exc)
@@ -4508,6 +4523,9 @@ namespace iiMenu.Modules
                                                     Logs.LogError(
                                                     $"Error with mod {target.name} at {exc.StackTrace}: {exc.Message}");
                                                 }
+
+                                            if (fromMenu && isSearching && !clickGUI && !target.excludeFromSearch && categoryChanges != categoryChangesBefore)
+                                                Notifications.SendTip("If you're trying to search for a category, you must exit searching to view its mods.");
                                         }
 
                                         if (target.warning && !warnedButtons.Contains(target.name))
@@ -4543,6 +4561,9 @@ namespace iiMenu.Modules
             Module target = Manager.GetIndex(buttonText);
             if (target != null)
             {
+                if (isSearching)
+                    LockSearch();
+
                 string newIndicator = $" {Bracket("green", "New")}";
                 if (target.displayName != null && target.displayName.Contains(newIndicator))
                 {
@@ -4864,6 +4885,14 @@ namespace iiMenu.Modules
         /// <summary>Modules matching the current search text, honoring No Global Search, detected and legacy gating.</summary>
         public static List<Module> SearchModules()
         {
+            if (lockedSearch != null)
+            {
+                if (lockedSearchKey == SearchKey)
+                    return lockedSearch;
+
+                lockedSearch = null;
+            }
+
             string query = keyboardInput.Replace(" ", "").ToLower();
             List<Module> results = new List<Module>();
 
@@ -4895,6 +4924,20 @@ namespace iiMenu.Modules
             SortSearchResults(results, query);
             return results;
         }
+
+        private static List<Module> lockedSearch;
+        private static (string, string, bool, bool, bool) lockedSearchKey;
+        private static (string, string, bool, bool, bool) SearchKey =>
+            (keyboardInput, CurrentCategoryName, nonGlobalSearch, allowDetected, allowLegacy);
+
+        /// <summary>Keeps the search results as they are until the search changes, so a button that renames itself stays in place.</summary>
+        private static void LockSearch()
+        {
+            lockedSearch = SearchModules();
+            lockedSearchKey = SearchKey;
+        }
+
+        public static void UnlockSearch() => lockedSearch = null;
 
         private static void SortSearchResults(List<Module> results, string query)
         {

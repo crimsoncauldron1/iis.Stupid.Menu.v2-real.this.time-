@@ -411,6 +411,12 @@ namespace iiMenu.Libraries.Interface
         public static void SendFormat(string color, string tag, string message, int clearTime = -1) =>
             Send($"{tag.FormatTag(color)} {message}", clearTime);
 
+        public static void SendTip(string message)
+        {
+            if (!disableTips)
+                SendFormat("yellow", "TIP", message, Mathf.Max(notificationDecayTime, 8000));
+        }
+
         public static void PlayNotificationSound() =>
             Sounds.Play(Sounds.DefaultSounds["Notification"], action: clip => Sounds.Play2DAudio(clip, buttonClickVolume / 10f), vibrate: false);
 
