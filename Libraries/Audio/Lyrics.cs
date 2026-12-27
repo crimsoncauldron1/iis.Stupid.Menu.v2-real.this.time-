@@ -125,45 +125,54 @@ namespace iiMenu.Libraries.Audio
             title = Regex.Replace(title, @"\([^)]*\)|\[[^\]]*\]", "").Trim();
             artist = artist.Replace(" - Topic", "").Trim();
 
-            UnityWebRequest request = UnityWebRequest.Get($"https://lrclib.net/api/search?track_name={Uri.EscapeDataString(title)}&artist_name={Uri.EscapeDataString(artist)}");
-            yield return request.SendWebRequest();
-
-            // Videos are often titled "Artist - Song" and credited to the channel, which only a free text search matches
-            if (request.result == UnityWebRequest.Result.Success && title.Contains(" - ") && request.downloadHandler.text.Trim() == "[]")
+            // Videos and local files are often titled "Artist - Song", or the other way around, with a useless artist
+            List<(string Track, string Artist)> attempts = new List<(string, string)> { (title, artist) };
+            string[] parts = title.Split(new[] { " - " }, 2, StringSplitOptions.None);
+            if (parts.Length == 2)
             {
-                request.Dispose();
-                request = UnityWebRequest.Get($"https://lrclib.net/api/search?q={Uri.EscapeDataString(title)}");
-                yield return request.SendWebRequest();
+                attempts.Add((parts[1], parts[0]));
+                attempts.Add((parts[0], parts[1]));
             }
+            else if (artist.Length > 0)
+                attempts.Add((artist, title));
 
-            using UnityWebRequest finished = request;
-            if (request.result != UnityWebRequest.Result.Success || key != track)
-                yield break;
+            List<string> queries = attempts.Select(attempt => $"track_name={Uri.EscapeDataString(attempt.Track)}" + (attempt.Artist.Length > 0 ? $"&artist_name={Uri.EscapeDataString(attempt.Artist)}" : "")).ToList();
+            queries.Add($"q={Uri.EscapeDataString(title)}");
 
-            try
+            foreach (string query in queries)
             {
-                float Off(JToken result) => duration > 0f ? Mathf.Abs(((float?)result["duration"] ?? 0f) - duration) : 0f;
+                using UnityWebRequest request = UnityWebRequest.Get($"https://lrclib.net/api/search?{query}");
+                yield return request.SendWebRequest();
 
-                var found = JArray.Parse(request.downloadHandler.text)
-                    .Where(result => Off(result) <= 10f)
-                    .SelectMany(result => new[] { ParseLyricsFile((string)result["lyricsfile"]), ParseSynced((string)result["syncedLyrics"]) }
-                        .Select(parsed => (Result: result, Lines: parsed, Length: parsed.Sum(line => line.Text.Length))))
-                    .Where(candidate => candidate.Length > 0)
-                    .ToList();
-
-                if (found.Count == 0)
+                if (request.result != UnityWebRequest.Result.Success || key != track)
                     yield break;
 
-                // Some word timed copies are missing whole verses, so those lose to a complete line timed one
-                int longest = found.Max(candidate => candidate.Length);
-                lines = found
-                    .Where(candidate => candidate.Length >= longest * 0.85f)
-                    .OrderByDescending(candidate => Off(candidate.Result) <= 3f)
-                    .ThenByDescending(candidate => candidate.Lines.Any(line => line.Words.Count > 0))
-                    .ThenBy(candidate => Off(candidate.Result))
-                    .First().Lines;
+                try
+                {
+                    float Off(JToken result) => duration > 0f ? Mathf.Abs(((float?)result["duration"] ?? 0f) - duration) : 0f;
+
+                    var found = JArray.Parse(request.downloadHandler.text)
+                        .Where(result => Off(result) <= 10f)
+                        .SelectMany(result => new[] { ParseLyricsFile((string)result["lyricsfile"]), ParseSynced((string)result["syncedLyrics"]) }
+                            .Select(parsed => (Result: result, Lines: parsed, Length: parsed.Sum(line => line.Text.Length))))
+                        .Where(candidate => candidate.Length > 0)
+                        .ToList();
+
+                    if (found.Count == 0)
+                        continue;
+
+                    // Some word timed copies are missing whole verses, so those lose to a complete line timed one
+                    int longest = found.Max(candidate => candidate.Length);
+                    lines = found
+                        .Where(candidate => candidate.Length >= longest * 0.85f)
+                        .OrderByDescending(candidate => Off(candidate.Result) <= 3f)
+                        .ThenByDescending(candidate => candidate.Lines.Any(line => line.Words.Count > 0))
+                        .ThenBy(candidate => Off(candidate.Result))
+                        .First().Lines;
+                    yield break;
+                }
+                catch (Exception swallowed) { Logs.Debug(swallowed); }
             }
-            catch (Exception swallowed) { Logs.Debug(swallowed); }
         }
 
         private static List<Line> ParseLyricsFile(string file)
