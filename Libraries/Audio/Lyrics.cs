@@ -304,8 +304,8 @@ namespace iiMenu.Libraries.Audio
             string[] words = line.Words.Count > 0 ? line.Words.Select(word => word.Text).ToArray() : line.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < words.Length; i++)
             {
-                // No word timing, so spread the words evenly over the line
-                float due = line.Words.Count > 0 ? line.Words[i].Start : Mathf.Lerp(line.Start, end, (float)i / words.Length);
+                // No word timing, so pace them like singing. A line's end includes any pause after it, which would drag them out
+                float due = line.Words.Count > 0 ? line.Words[i].Start : line.Start + Mathf.Min((end - line.Start) / words.Length, 0.3f) * i;
                 if (!joined || due >= position - 0.3f)
                     nameWords.Enqueue((words[i], due));
             }

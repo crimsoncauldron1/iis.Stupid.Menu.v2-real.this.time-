@@ -31,6 +31,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -200,6 +201,17 @@ namespace iiMenu.Libraries.QuickSongWS
             {
                 string output = await Query("-all");
 
+                // With no session the reply is a plain sentence instead of JSON
+                Dictionary<string, object> data = output.StartsWith("{") ? JsonConvert.DeserializeObject<Dictionary<string, object>>(output) : null;
+
+                // Nothing is changed until both are known, or lyrics see the song swap for a few frames every poll
+                string vlc = data != null && (string)data["Status"] == "Playing" ? null : await Task.Run(VlcTitle);
+                if (vlc != null)
+                {
+                    ApplyVlc(vlc);
+                    return;
+                }
+
                 Paused = true;
                 Title = "Unknown";
                 Artist = "Unknown";
@@ -208,7 +220,9 @@ namespace iiMenu.Libraries.QuickSongWS
                 EndTime = 0f;
                 ElapsedTime = 0f;
 
-                Dictionary<string, object> data = JsonConvert.DeserializeObject<Dictionary<string, object>>(output);
+                if (data == null)
+                    return;
+
                 Title = (string)data["Title"];
                 Artist = (string)data["Artist"];
 
@@ -228,37 +242,39 @@ namespace iiMenu.Libraries.QuickSongWS
                 }
             }
             catch (Exception swallowed) { Logs.Debug(swallowed); }
-
-            try
-            {
-                if (Paused)
-                    ApplyVlc(await Task.Run(VlcTitle));
-            }
-            catch (Exception swallowed) { Logs.Debug(swallowed); }
             finally
             {
                 querying = false;
             }
         }
 
-        // VLC 3 does not report to Windows, but its window is titled after what it has open
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string className, string windowName);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowTextW(IntPtr window, StringBuilder text, int length);
+
+        // VLC 3 does not report to Windows, but its window is titled after what it has open.
+        // Process.MainWindowTitle always returns "null" on Unity's Mono, so the windows are walked here.
         private static string VlcTitle()
         {
             const string suffix = " - VLC media player";
-            string found = null;
-            foreach (Process process in Process.GetProcessesByName("vlc"))
-                using (process)
-                    if (process.MainWindowTitle.EndsWith(suffix))
-                        found = process.MainWindowTitle[..^suffix.Length];
+            StringBuilder text = new StringBuilder(512);
+            IntPtr window = IntPtr.Zero;
+            while ((window = FindWindowExW(IntPtr.Zero, window, null, null)) != IntPtr.Zero)
+            {
+                text.Clear();
+                GetWindowTextW(window, text, text.Capacity);
+                string title = text.ToString();
+                if (title.EndsWith(suffix))
+                    return title[..^suffix.Length];
+            }
 
-            return found;
+            return null;
         }
 
         private static void ApplyVlc(string name)
         {
-            if (name == null)
-                return;
-
             string extension = Path.GetExtension(name).ToLowerInvariant();
             if (extension is ".mp3" || extension is ".flac" || extension is ".wav" || extension is ".ogg" || extension is ".m4a" || extension is ".opus" || extension is ".mp4" || extension is ".mkv" || extension is ".webm")
                 name = name[..^extension.Length];
