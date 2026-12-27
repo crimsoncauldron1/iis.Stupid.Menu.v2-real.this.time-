@@ -813,7 +813,7 @@ namespace iiMenu.Modules
                 new Module { name = "Connect to US West", aliases = new[] { "Connect to USW", "USW VPN", "US West VPN", "Connect to United States West", "United States West VPN" }, method =() => Important.ConnectToRegion("usw"), toolTip = "Connects you to the western United States servers."},
                 new Module { name = "Connect to EU", aliases = new[] { "EU VPN", "Connect to Europe", "Europe VPN" }, method =() => Important.ConnectToRegion("eu"), toolTip = "Connects you to the Europe servers."},
 
-                new Module { name = "Reauthenticate", method = ManagerRegistry.MothershipAuthenticator.BeginLoginFlow, isTogglable = false, toolTip = "Restarts the login flow that happens at the beginning of the game.", legal = true},
+                new Module { name = "Reauthenticate", method = () => ManagerRegistry.MothershipAuthenticator.BeginLoginFlow(), isTogglable = false, toolTip = "Restarts the login flow that happens at the beginning of the game.", legal = true},
             },
 
             ["Safety Mods"] = new[]
@@ -4920,7 +4920,6 @@ namespace iiMenu.Modules
             return priorities;
         }
 
-        // The most enabled mods of the last 30 days, the built in list stays if the server can't be reached
         public static IEnumerator LoadSearchPriorities()
         {
             using UnityWebRequest request = UnityWebRequest.Get(PluginInfo.ServerAPI + "/popularmods");

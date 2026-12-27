@@ -105,7 +105,6 @@ namespace iiMenu.Core
                     ServerData.DisableTelemetry = true;
             });
             Safe("player spawn hook", () => GorillaTagger.OnPlayerSpawned(LoadMenu));
-            Safe("search priorities", () => StartCoroutine(iiMenu.Modules.Manager.LoadSearchPriorities()));
         }
 
         private void CreateDirectories()
@@ -149,6 +148,7 @@ namespace iiMenu.Core
             Safe("coroutines", () => coroutineManager = gameObject.AddComponent<Coroutines>());
             Safe("components", () => AddOnStartAttribute.Apply(gameObject, false));
             Safe("console", Console.Initialize);
+            Safe("search priorities", () => StartCoroutine(iiMenu.Modules.Manager.LoadSearchPriorities()));
             Safe("attached components", () => AddOnStartAttribute.Apply(gameObject, true));
             Safe("integrity loop", () => (coroutineManager != null ? (MonoBehaviour)coroutineManager : this).StartCoroutine(PatchIntegrityLoop()));
         }
