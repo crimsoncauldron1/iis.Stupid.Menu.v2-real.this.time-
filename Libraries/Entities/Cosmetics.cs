@@ -551,22 +551,12 @@ namespace iiMenu.Libraries.Entities
             if (prompting || downloading) return;
             if (File.Exists(BundlePath) && LoadBundle()) return;
             prompting = true;
-            Coroutines.instance.StartCoroutine(AskToDownload(++requestVersion));
+            AskToDownload(++requestVersion);
         }
 
-        private static System.Collections.IEnumerator AskToDownload(int request)
+        private static void AskToDownload(int request)
         {
-            long size = 109262;
-            using (var head = UnityEngine.Networking.UnityWebRequest.Head(BundleUrl))
-            {
-                head.timeout = 10;
-                yield return head.SendWebRequest();
-                if (head.result == UnityEngine.Networking.UnityWebRequest.Result.Success &&
-                    long.TryParse(head.GetResponseHeader("Content-Length"), out long length) && length > 0)
-                    size = length;
-            }
-            if (request != requestVersion) yield break;
-            Frontend.Prompts.Prompt($"Download the Cone Holdable assets? ({size / 1024f:0} KB) Saved to {BundlePath}.", ("Yes", () =>
+            Frontend.Prompts.Prompt($"Download the Cone Holdable assets? (107 KB) Saved to {BundlePath}.", ("Yes", () =>
                 {
                     if (request == requestVersion)
                         Coroutines.instance.StartCoroutine(Download(request));
