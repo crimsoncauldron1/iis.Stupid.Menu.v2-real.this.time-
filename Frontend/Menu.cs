@@ -732,6 +732,7 @@ namespace iiMenu.Frontend
                 ObjectColors colorChanger = searchBoxObject.AddComponent<ObjectColors>();
                 colorChanger.colors = buttonColors[0];
 
+                searchBoxObject.AddComponent<Classes.MenuTextField>();
                 FollowMenuSettings(searchBoxObject);
 
                 keyboardInputObject = new GameObject
@@ -743,9 +744,9 @@ namespace iiMenu.Frontend
                 }.AddComponent<TextMeshPro>();
 
                 keyboardInputObject.font = activeFont;
-                keyboardInputObject.text = Strings.FollowMenuSettings(keyboardInput, false) + ((Time.time % 1f) > 0.5f ? "|" : "");
-
                 keyboardInputObject.richText = true;
+                keyboardInputObject.parseCtrlCharacters = false;
+                keyboardInputObject.text = InputText();
                 keyboardInputObject.fontSize = 1;
 
                 if (joystickMenu && joystickButtonSelected == 0 && themeType == 29)

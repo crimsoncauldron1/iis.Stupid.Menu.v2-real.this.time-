@@ -272,7 +272,7 @@ namespace iiMenu.Frontend
                         });
 
                 if (keyboardInputObject != null)
-                    keyboardInputObject.text = Strings.FollowMenuSettings(keyboardInput, false) + (Time.frameCount / 45 % 2 == 0 ? "|" : " ");
+                    keyboardInputObject.text = InputText();
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
                 #endregion

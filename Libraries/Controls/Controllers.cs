@@ -158,7 +158,7 @@ namespace iiMenu.Libraries.Controls
                 References.InputPoller.rightControllerDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out rightJoystickClick);
             }
 
-            bool arrowKeysPressed = UnityInput.GetKey(Key.UpArrow) || UnityInput.GetKey(Key.DownArrow) || UnityInput.GetKey(Key.LeftArrow) || UnityInput.GetKey(Key.RightArrow);
+            bool arrowKeysPressed = !(Frontend.Keyboard.inTextInput && Frontend.Keyboard.isKeyboardPc) && (UnityInput.GetKey(Key.UpArrow) || UnityInput.GetKey(Key.DownArrow) || UnityInput.GetKey(Key.LeftArrow) || UnityInput.GetKey(Key.RightArrow));
             bool leftOverride = PcKey(Modules.Categories.Settings.ControllerBinding.LeftOverride);
 
             if (arrowKeysPressed)

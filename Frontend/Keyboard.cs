@@ -26,6 +26,7 @@ using iiMenu.Frontend.Colors;
 using iiMenu.Libraries.Controls;
 using iiMenu.Modules;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -58,10 +59,164 @@ namespace iiMenu.Frontend
 
             Key.Comma, Key.Period, Key.Slash, Key.Backslash,
             Key.Minus, Key.Equals,Key.Semicolon, Key.Quote,
-            Key.LeftBracket, Key.RightBracket,
+            Key.LeftBracket, Key.RightBracket, Key.Backquote,
 
-            Key.Space, Key.Backspace, Key.Enter, Key.Escape
+            Key.Numpad0, Key.Numpad1, Key.Numpad2, Key.Numpad3,
+            Key.Numpad4, Key.Numpad5, Key.Numpad6, Key.Numpad7,
+            Key.Numpad8, Key.Numpad9, Key.NumpadPeriod, Key.NumpadDivide,
+            Key.NumpadMultiply, Key.NumpadMinus, Key.NumpadPlus, Key.NumpadEquals,
+
+            Key.Space, Key.Backspace, Key.Enter, Key.NumpadEnter, Key.Escape,
+            Key.Delete, Key.LeftArrow, Key.RightArrow, Key.Home, Key.End
         };
+
+        private static readonly Dictionary<Key, string> symbolKeys = new Dictionary<Key, string>
+        {
+            { Key.Comma, "," }, { Key.Period, "." }, { Key.Slash, "/" }, { Key.Backslash, "\\" },
+            { Key.Minus, "-" }, { Key.Equals, "=" }, { Key.Semicolon, ";" }, { Key.Quote, "'" },
+            { Key.LeftBracket, "[" }, { Key.RightBracket, "]" }, { Key.Backquote, "`" }
+        };
+
+        private static readonly Dictionary<Key, string> numpadSymbolKeys = new Dictionary<Key, string>
+        {
+            { Key.NumpadPeriod, "." }, { Key.NumpadDivide, "/" }, { Key.NumpadMultiply, "*" },
+            { Key.NumpadMinus, "-" }, { Key.NumpadPlus, "+" }, { Key.NumpadEquals, "=" }
+        };
+
+        private static readonly Dictionary<string, string> shiftMap = new Dictionary<string, string>
+        {
+            { "1", "!" }, { "2", "@" }, { "3", "#" }, { "4", "$" }, { "5", "%" },
+            { "6", "^" }, { "7", "&" }, { "8", "*" }, { "9", "(" }, { "0", ")" },
+            { "-", "_" }, { "=", "+" }, { "[", "{" }, { "]", "}" }, { "\\", "|" },
+            { ";", ":" }, { "'", "\"" }, { ",", "<" }, { ".", ">" }, { "/", "?" },
+            { "`", "~" }
+        };
+
+        [DllImport("user32.dll")]
+        private static extern short GetKeyState(int virtualKey);
+
+        private static bool CapsLockOn => (GetKeyState(0x14) & 1) != 0;
+
+        private static string TypedText(Key key)
+        {
+            bool isShift = UnityInput.GetKey(Key.LeftShift) || UnityInput.GetKey(Key.RightShift);
+            string keyName = key.ToString();
+
+            if (keyName.Length == 1)
+                return isShift ^ CapsLockOn ? keyName : keyName.ToLower();
+
+            if (numpadSymbolKeys.TryGetValue(key, out string numpadSymbol))
+                return numpadSymbol;
+
+            if (keyName.StartsWith("Numpad"))
+                return keyName.Replace("Numpad", "");
+
+            if (!symbolKeys.TryGetValue(key, out string text))
+                text = keyName.Replace("Digit", "");
+
+            return isShift ? shiftMap[text] : text;
+        }
+
+        // Other code clears keyboardInput directly, so both positions are clamped to the text whenever they are read
+        private static int caret;
+        private static int selectionAnchor;
+        private static float caretMovedTime;
+
+        public static int Caret => Mathf.Clamp(caret, 0, keyboardInput?.Length ?? 0);
+        public static int SelectionAnchor => Mathf.Clamp(selectionAnchor, 0, keyboardInput?.Length ?? 0);
+        private static int SelectionStart => Mathf.Min(Caret, SelectionAnchor);
+        private static int SelectionEnd => Mathf.Max(Caret, SelectionAnchor);
+        private static bool HasSelection => Caret != SelectionAnchor;
+
+        public static void MoveCaret(int position, bool select = false)
+        {
+            caret = position;
+            if (!select)
+                selectionAnchor = position;
+
+            caretMovedTime = Time.time;
+        }
+
+        private static void ReplaceRange(int start, int end, string text)
+        {
+            text ??= "";
+            keyboardInput = (keyboardInput ?? "").Remove(start, end - start).Insert(start, text);
+            MoveCaret(start + text.Length);
+        }
+
+        public static void InsertText(string text) => ReplaceRange(SelectionStart, SelectionEnd, text);
+
+        private static void DeleteText(bool forward, bool word)
+        {
+            if (HasSelection)
+                InsertText("");
+            else if (forward)
+                ReplaceRange(Caret, NextPosition(Caret, word), "");
+            else
+                ReplaceRange(PreviousPosition(Caret, word), Caret, "");
+        }
+
+        private static int PreviousPosition(int position, bool word)
+        {
+            string text = keyboardInput ?? "";
+            if (word)
+            {
+                while (position > 0 && char.IsWhiteSpace(text[position - 1])) position--;
+                while (position > 0 && !char.IsWhiteSpace(text[position - 1])) position--;
+                return position;
+            }
+
+            if (position > 0) position--;
+            if (position > 0 && char.IsLowSurrogate(text[position])) position--;
+            return position;
+        }
+
+        private static int NextPosition(int position, bool word)
+        {
+            string text = keyboardInput ?? "";
+            if (word)
+            {
+                while (position < text.Length && !char.IsWhiteSpace(text[position])) position++;
+                while (position < text.Length && char.IsWhiteSpace(text[position])) position++;
+                return position;
+            }
+
+            if (position < text.Length) position++;
+            if (position < text.Length && char.IsLowSurrogate(text[position])) position++;
+            return position;
+        }
+
+        public static void SelectWord(int position)
+        {
+            string text = keyboardInput ?? "";
+            int start = Mathf.Clamp(position, 0, text.Length);
+            int end = start;
+            while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
+            while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+
+            MoveCaret(start);
+            MoveCaret(end, true);
+        }
+
+        private static void CopyText() =>
+            GUIUtility.systemCopyBuffer = HasSelection ? keyboardInput[SelectionStart..SelectionEnd] : keyboardInput;
+
+        /// <summary>The typed text as rich text, with the caret and the selection drawn in it. The caret always takes up space so the text does not shift when it blinks.</summary>
+        public static string InputText(bool blink = true)
+        {
+            string text = Extensions.Strings.FollowMenuSettings(keyboardInput ?? "", false);
+            string Part(int from, int to) => to > from ? $"<noparse>{text[from..to]}</noparse>" : "";
+
+            int start = SelectionStart, end = SelectionEnd;
+            bool visible = !blink || (Time.time - caretMovedTime) % 1f < 0.5f;
+            string caretText = $"<alpha=#{(visible ? "FF" : "00")}>|<alpha=#FF>";
+
+            if (start == end)
+                return Part(0, start) + caretText + Part(start, text.Length);
+
+            string selected = $"<mark=#3390FF80>{Part(start, end)}</mark>";
+            return Part(0, start) + (Caret == start ? caretText + selected : selected + caretText) + Part(end, text.Length);
+        }
 
         public static void UpdateKeyboard()
         {
@@ -114,25 +269,55 @@ namespace iiMenu.Frontend
 
                     keysPressed.Add(key);
 
-                    // Backspace repeats while held (initial 0.5s delay, then decaying interval down to 0.05s); other keys keep edge-trigger behavior.
-                    if (lastPressedKeys.Contains(key) && !(isRepeatFire && key == Key.Backspace)) continue;
+                    // Backspace, Delete and the arrows repeat while held (initial 0.5s delay, then decaying interval down to 0.05s); other keys keep edge-trigger behavior.
+                    if (lastPressedKeys.Contains(key) && !(isRepeatFire && (key == Key.Backspace || key == Key.Delete || key == Key.LeftArrow || key == Key.RightArrow))) continue;
 
-                    if (UnityInput.GetKey(Key.LeftCtrl))
+                    bool ctrl = UnityInput.GetKey(Key.LeftCtrl) || UnityInput.GetKey(Key.RightCtrl);
+                    bool select = UnityInput.GetKey(Key.LeftShift) || UnityInput.GetKey(Key.RightShift);
+                    bool textChanged = true;
+
+                    if (key == Key.LeftArrow || key == Key.RightArrow || key == Key.Home || key == Key.End)
+                    {
+                        textChanged = false;
+                        int position = key switch
+                        {
+                            Key.Home => 0,
+                            Key.End => keyboardInput?.Length ?? 0,
+                            Key.LeftArrow => HasSelection && !select && !ctrl ? SelectionStart : PreviousPosition(Caret, ctrl),
+                            _ => HasSelection && !select && !ctrl ? SelectionEnd : NextPosition(Caret, ctrl)
+                        };
+
+                        if (select)
+                            selectionAnchor = SelectionAnchor;
+
+                        MoveCaret(position, select);
+                    }
+                    else if (ctrl)
                     {
                         switch (key)
                         {
                             case Key.A:
-                                keyboardInput = "";
+                                textChanged = false;
+                                MoveCaret(0);
+                                MoveCaret(keyboardInput?.Length ?? 0, true);
                                 break;
                             case Key.C:
-                                GUIUtility.systemCopyBuffer = keyboardInput;
+                                textChanged = false;
+                                CopyText();
+                                break;
+                            case Key.X:
+                                CopyText();
+                                if (HasSelection)
+                                    InsertText("");
+                                else
+                                    keyboardInput = "";
                                 break;
                             case Key.V:
-                                keyboardInput += GUIUtility.systemCopyBuffer;
+                                InsertText(GUIUtility.systemCopyBuffer);
                                 break;
                             case Key.Backspace:
-                                if (!string.IsNullOrEmpty(keyboardInput))
-                                    keyboardInput = keyboardInput[..^1];
+                            case Key.Delete:
+                                DeleteText(key == Key.Delete, true);
                                 break;
                         }
                     }
@@ -141,36 +326,37 @@ namespace iiMenu.Frontend
                         switch (key)
                         {
                             case Key.Backspace:
-                                if (!string.IsNullOrEmpty(keyboardInput))
-                                    keyboardInput = keyboardInput[..^1];
+                            case Key.Delete:
+                                DeleteText(key == Key.Delete, false);
                                 break;
                             case Key.Escape:
                                 if (!Prompts.EndFieldEdit())
                                     Toggle(CurrentPrompt != null ? "PromptOption" + (CurrentPrompt.Options.Length - 1) : "Search");
                                 break;
                             case Key.Enter:
+                            case Key.NumpadEnter:
                                 HandleSearchOrPrompt();
                                 break;
                             case Key.Space:
-                                keyboardInput += " ";
+                                InsertText(" ");
                                 break;
                             default:
-                                string keyName = key.ToString();
-                                if (keyName.Length == 1)
-                                {
-                                    bool isShift = UnityInput.GetKey(Key.LeftShift) || UnityInput.GetKey(Key.RightShift);
-                                    keyboardInput += isShift ? keyName.ToUpper() : keyName.ToLower();
-                                }
-                                else if (keyName.StartsWith("Digit"))
-                                {
-                                    keyboardInput += keyName.Replace("Digit", "");
-                                }
+                                InsertText(TypedText(key));
                                 break;
                         }
                     }
 
                     if (pcKeyboardSounds)
                         References.LocalRig.PlayHandTapLocal(66, false, buttonClickVolume / 10f);
+
+                    if (!textChanged)
+                    {
+                        // The color fields only draw their text when the menu is built
+                        if (CurrentPrompt?.ColorChanged != null)
+                            ReloadMenu();
+
+                        continue;
+                    }
 
                     pageNumber = 0;
 
@@ -234,11 +420,10 @@ namespace iiMenu.Frontend
                     else { Modules.Categories.Settings.DestroyKeyboard(); ReloadMenu(); }
                     return;
                 case "Space":
-                    keyboardInput += " ";
+                    InsertText(" ");
                     break;
                 case "Backspace":
-                    if (!string.IsNullOrEmpty(keyboardInput))
-                        keyboardInput = keyboardInput[..^1];
+                    DeleteText(false, false);
                     break;
                 case "Shift":
                     shift = !shift;
@@ -251,32 +436,23 @@ namespace iiMenu.Frontend
                     keyboardInput = "";
                     break;
                 case "Copy":
-                    GUIUtility.systemCopyBuffer = keyboardInput;
+                    CopyText();
                     break;
                 case "Paste":
-                    keyboardInput += GUIUtility.systemCopyBuffer;
+                    InsertText(GUIUtility.systemCopyBuffer);
                     break;
                 default:
-                    Dictionary<string, string> shiftMap = new Dictionary<string, string>
-       {
-  { "1", "!" }, { "2", "@" }, { "3", "#" }, { "4", "$" }, { "5", "%" },
-                  { "6", "^" }, { "7", "&" }, { "8", "*" }, { "9", "(" }, { "0", ")" },
-    { "-", "_" }, { "=", "+" }, { "[", "{" }, { "]", "}" }, { "\\", "|" },
- { ";", ":" }, { "'", "\"" }, { ",", "<" }, { ".", ">" }, { "/", "?" },
-
-            { "`", "~" }
-   };
                     bool isShifted = key.Length == 1 && char.IsLetter(key[0]) ? lockShift ^ shift : shift;
                     string keyStr = key.ToLower();
                     if (isShifted)
                     {
                         if (shiftMap.TryGetValue(keyStr, out var value))
-                            keyboardInput += value;
+                            InsertText(value);
                         else
-                            keyboardInput += keyStr.ToUpper();
+                            InsertText(keyStr.ToUpper());
                     }
                     else
-                        keyboardInput += keyStr.ToLower();
+                        InsertText(keyStr.ToLower());
                     shift = false;
                     break;
             }

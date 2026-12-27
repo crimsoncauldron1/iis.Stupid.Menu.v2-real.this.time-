@@ -565,7 +565,7 @@ namespace iiMenu.Frontend
 
                 for (int i = 0; i < fields.Length; i++)
                 {
-                    string value = prompt.Field != i ? FieldValue(PickedColor(prompt), i) : (string.IsNullOrEmpty(keyboardInput) ? "" : keyboardInput) + "_";
+                    string value = prompt.Field != i ? FieldValue(PickedColor(prompt), i) : InputText(false);
                     fields[i].text = $"{FieldNames[i]} {value}";
                 }
             }

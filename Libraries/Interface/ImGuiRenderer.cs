@@ -363,7 +363,7 @@ namespace iiMenu.Libraries.Interface
             ImGui.Begin($"ii's Stupid Menu v{PluginInfo.Version}", ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoBringToFrontOnFocus);
 
             string searchLabel = iiMenu.Frontend.Keyboard.isSearching
-                ? $"Search: {iiMenu.Frontend.Keyboard.keyboardInput}{(Time.frameCount / 45 % 2 == 0 ? "|" : " ")}"
+                ? $"Search: {iiMenu.Frontend.Keyboard.keyboardInput.Insert(iiMenu.Frontend.Keyboard.Caret, Time.frameCount / 45 % 2 == 0 ? "|" : " ")}"
                 : "Search mods...";
 
             if (ImGui.Button(searchLabel, new Vec2(-1f, 0f)))
