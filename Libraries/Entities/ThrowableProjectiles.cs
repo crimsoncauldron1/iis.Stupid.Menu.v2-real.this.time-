@@ -146,7 +146,13 @@ namespace iiMenu.Libraries.Entities
                     _nextCacheAttempt = Time.unscaledTime + 1f;
                     return;
                 }
-                entries.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+                entries = entries.OrderBy(entry => entry.Name, StringComparer.Ordinal).ThenBy(entry => entry.ThrowableIndex).ToList();
+                foreach (var duplicates in entries.GroupBy(entry => entry.Name).Where(group => group.Count() > 1).ToList())
+                {
+                    int number = 1;
+                    foreach (ProjectileEntry entry in duplicates.Skip(1))
+                        entry.Name = $"{entry.Name} {++number}";
+                }
                 _cachedProjectileEntries = entries;
                 Logs.Log($"Loaded {entries.Count} projectile choices");
                 if (Manager.modules != null) Manager.GetIndex("Change Projectile")?.onValueChanged?.Invoke();

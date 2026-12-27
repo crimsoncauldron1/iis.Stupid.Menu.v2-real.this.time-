@@ -683,6 +683,7 @@ namespace iiMenu.Modules.Categories
         }
         public static void GrabProjectile()
         {
+            var entry = GetPreferredProjectileEntry();
             foreach (bool leftHand in new[] { true, false })
             {
                 bool gripHeld = leftHand ? leftGrab : rightGrab;
@@ -695,11 +696,11 @@ namespace iiMenu.Modules.Categories
 
                 if (!justPressed) continue;
 
-                var entry = GetPreferredProjectileEntry();
                 SnowballThrowable throwable = leftHand ? entry?.ThrowableLeft : entry?.ThrowableRight;
                 if (throwable == null)
                 {
-                    Logs.LogError("Throwable is null on " + (leftHand ? "left" : "right") + " hand for projectile: " + entry?.Name);
+                    // Still loading, so the held grip tries again next frame
+                    previousGripHeld[leftHand] = false;
                     continue;
                 }
                 if (!throwable.gameObject.activeSelf)
