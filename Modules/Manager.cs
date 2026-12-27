@@ -2172,6 +2172,7 @@ namespace iiMenu.Modules
                 new Module { name = "Microphone Limiter", enableMethod =() => Microphone.SetMicrophoneLimiter(true), disableMethod =() => Microphone.SetMicrophoneLimiter(false), toolTip = "Levels and limits your microphone so it stays clear and loud without clipping."},
                 new Module { name = "Media Passthrough", enableMethod = Microphone.EnableMediaPassthrough, disableMethod = Microphone.DisableMediaPassthrough, toolTip = "Plays your music and video players (Spotify, browsers, VLC and more) through your microphone."},
                 ButtonHelper.CreateNumeric("Media Passthrough Volume", 1, 50, 10, v => Microphone.SetMediaVolume(v), v => $"{v * 10}%", "Changes how loud Media Passthrough is.", true),
+                ButtonHelper.CreateNumeric("Voice Detection Threshold", 0, 30, 7, v => Microphone.voiceThreshold = v / 100f, v => (v / 100f).ToString("0.00"), "Changes how loud you have to be before your microphone sends. Lower picks up quieter sounds, the game uses 0.07.", true),
 
                 new Module { name = "Mute Microphone", method =() => Microphone.MuteMicrophone(true), disableMethod =() => Microphone.MuteMicrophone(false), toolTip = "Disables your microphone.", legal = true},
                 new Module { name = "Reload Microphone", aliases = new[] { "Restart Microphone" }, method = Microphone.ReloadMicrophone, isTogglable = false,  toolTip = "Restarts / fixes your microphone.", legal = true},

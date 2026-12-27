@@ -323,6 +323,8 @@ namespace iiMenu.Modules.Categories.Sound
                 }
             };
         }
+        // The game's own value, from its VoiceSettings asset
+        public static float voiceThreshold = 0.07f;
         private static float mediaVolume = 1f;
         public static void SetMediaVolume(int value) => mediaVolume = value / 10f;
 

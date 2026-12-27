@@ -464,6 +464,11 @@ namespace iiMenu.Frontend
 
                 try
                 {
+                    // Set every frame since each room brings the game's value back, the setter ignores no change
+                    var recorder = ManagerRegistry.NetworkSystem.VoiceConnection?.PrimaryRecorder;
+                    if (recorder != null)
+                        recorder.VoiceDetectionThreshold = Modules.Categories.Sound.Microphone.voiceThreshold;
+
                     if (!VoiceRecorder.enabled)
                     {
                         if (Audio.AudioIsPlaying)
@@ -486,6 +491,14 @@ namespace iiMenu.Frontend
                         {
                             primaryRecorder.DebugEchoMode = enabled;
                             toggleDebugEchoMode = enabled;
+                        }
+
+                        // Voice detection cuts out the quiet parts of music, and the game turns it back on with every room
+                        bool media = Voices.Get().PostProcessors.ContainsKey("Media");
+                        if (primaryRecorder != null && (media ? primaryRecorder.VoiceDetection : voiceDetectionOff))
+                        {
+                            primaryRecorder.VoiceDetection = !media;
+                            voiceDetectionOff = media;
                         }
                     }
                 }
@@ -2259,6 +2272,7 @@ result = result.Where(b => b.legal || b.label);
         public static Material GhostMaterial;
 
         public static bool toggleDebugEchoMode;
+        private static bool voiceDetectionOff;
         public static readonly string[] facts = {
             "The honeybee is the only insect that produces food eaten by humans.",
             "Bananas are berries, but strawberries aren't.",
