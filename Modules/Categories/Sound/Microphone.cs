@@ -107,54 +107,107 @@ namespace iiMenu.Modules.Categories.Sound
         }
         public static void SetLowQualityMicrophone(bool on)
         {
-            if (VoiceRecorder.enabled)
+            if (!on)
             {
-                if (on)
-                    Voices.Get().PostProcessors["LowQuality"] = CreateLowQualityProcessor();
-                else
-                    Voices.Get().PostProcessors.Remove("LowQuality");
+                Voices.Get().PostProcessors.Remove("LowQuality");
+                return;
             }
 
-            SetMicrophoneQuality(on ? 6000 : 20000, 16000);
-        }
-        private static Action<float[]> CreateLowQualityProcessor()
-        {
-            const float targetRate = 4000f;
-            const float levels = 16f;
-            int channels = Voices.Get().Channels;
-            float[] held = new float[channels];
-            float[] lp = new float[channels];
-            int[] holdCount = new int[channels];
-            float lpCoef = 0f;
-            int lpRate = 0;
-
-            return buffer =>
+            if (!VoiceRecorder.enabled)
             {
-                int rate = Voices.Get().OutputRate;
-                if (rate != lpRate)
-                {
-                    lpRate = rate;
-                    lpCoef = 1f - Mathf.Exp(-2f * Mathf.PI * 1600f / rate);
-                }
+                Notifications.SendFormat("red", "ERROR", "Low Quality Microphone does not work with the Legacy Microphone system.", 4000);
+                Manager.GetIndex("Low Quality Microphone").SetEnabled(false);
+                return;
+            }
 
-                int hold = Mathf.Max(1, Mathf.RoundToInt(rate / targetRate));
+            BadMp3 encoder = new BadMp3(Voices.Get().OutputRate);
+            Voices.Get().PostProcessors["LowQuality"] = buffer => encoder.Process(buffer, Voices.Get().Channels);
+            SetMicrophoneQuality(20000, 16000);
+        }
+        // Same steps as a low bitrate MP3: MDCT, drop the quiet bands, round off what is left
+        public class BadMp3
+        {
+            private const int Frame = 576;
+            private const int BandSize = 6;
+            private const float Cutoff = 4500f;
 
-                for (int i = 0; i < buffer.Length; i += channels)
+            private readonly int bins;
+            private readonly float[] basis;
+            private readonly float[] input = new float[Frame * 2];
+            private readonly float[] output = new float[Frame * 2];
+            private readonly float[] spectrum;
+            private int position;
+
+            public BadMp3(int rate)
+            {
+                bins = Math.Min(Frame, (int)(Cutoff / (rate / 2f) * Frame)) / BandSize * BandSize;
+                spectrum = new float[bins];
+                basis = new float[bins * Frame * 2];
+                double scale = Math.Sqrt(2.0 / Frame);
+                for (int k = 0; k < bins; k++)
+                    for (int n = 0; n < Frame * 2; n++)
+                        basis[k * Frame * 2 + n] = (float)(scale * Math.Sin(Math.PI / (Frame * 2) * (n + 0.5))
+                            * Math.Cos(Math.PI / Frame * (n + 0.5 + Frame / 2.0) * (k + 0.5)));
+            }
+
+            public void Process(float[] buffer, int channels)
+            {
+                for (int i = 0; i + channels <= buffer.Length; i += channels)
                 {
-                    for (int c = 0; c < channels && i + c < buffer.Length; c++)
+                    float mono = 0f;
+                    for (int c = 0; c < channels; c++)
+                        mono += buffer[i + c];
+
+                    input[Frame + position] = mono / channels;
+                    for (int c = 0; c < channels; c++)
+                        buffer[i + c] = output[position];
+
+                    if (++position == Frame)
                     {
-                        lp[c] += lpCoef * (buffer[i + c] - lp[c]);
-
-                        if (holdCount[c]++ >= hold)
-                        {
-                            holdCount[c] = 0;
-                            held[c] = Mathf.Round(lp[c] * (levels * 0.5f)) / (levels * 0.5f);
-                        }
-
-                        buffer[i + c] = held[c];
+                        position = 0;
+                        Encode();
                     }
                 }
-            };
+            }
+
+            private void Encode()
+            {
+                const int size = Frame * 2;
+                float peak = 0f;
+                for (int k = 0; k < bins; k++)
+                {
+                    float sum = 0f;
+                    for (int n = 0, b = k * size; n < size; n++, b++)
+                        sum += input[n] * basis[b];
+                    spectrum[k] = sum;
+                    peak = Math.Max(peak, Math.Abs(sum));
+                }
+
+                Array.Copy(input, Frame, input, 0, Frame);
+                Array.Copy(output, Frame, output, 0, Frame);
+                Array.Clear(output, Frame, Frame);
+
+                for (int band = 0; band < bins; band += BandSize)
+                {
+                    float loudest = 0f;
+                    for (int k = band; k < band + BandSize; k++)
+                        loudest = Math.Max(loudest, Math.Abs(spectrum[k]));
+
+                    if (loudest <= peak * 0.08f)
+                        continue;
+
+                    float step = loudest;
+                    for (int k = band; k < band + BandSize; k++)
+                    {
+                        float value = (float)Math.Round(spectrum[k] / step) * step;
+                        if (value == 0f)
+                            continue;
+
+                        for (int n = 0, b = k * size; n < size; n++, b++)
+                            output[n] += value * basis[b];
+                    }
+                }
+            }
         }
         public static void SetMicrophoneAmplification(float gain)
         {
