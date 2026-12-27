@@ -769,7 +769,6 @@ namespace iiMenu.Modules
                 new Module { name = "Rejoin Room", method = Fun.RejoinRoom, isTogglable = false, toolTip = "Leaves the current room and rejoins it instantly.", legal = true},
 
                 new Module { name = "Anti AFK", enableMethod =() => ManagerRegistry.PhotonNetworkController.disableAFKKick = true, disableMethod =() => ManagerRegistry.PhotonNetworkController.disableAFKKick = false, toolTip = "Doesn't let you get kicked for being AFK."},
-                new Module { name = "Anti Deafen", method = Safety.AntiDeafen, toolTip = "Automatically unmutes you whenever someone mutes you."},
                 new Module { name = "Disable Network Triggers", enableMethod =() => JoinTriggers.enabled = true, disableMethod =() => JoinTriggers.enabled = false, toolTip = "Disables the network triggers, so you can change maps without disconnecting."},
                 new Module { name = "Disable Map Triggers", enableMethod =() => GetObject("Environment Objects/TriggerZones_Prefab/ZoneTransitions_Prefab").SetActive(false), disableMethod =() => GetObject("Environment Objects/TriggerZones_Prefab/ZoneTransitions_Prefab").SetActive(true), toolTip = "Disables the map triggers, so you can change maps without loading them."},
                 new Module { name = "Remove Ads", enableMethod =() => GetObject("Networking Scripts/BundleManager").SetActive(false), disableMethod =() => GetObject("Networking Scripts/BundleManager").SetActive(true), toolTip = "Disables the BundleManager object, which removes the game's ads."},
