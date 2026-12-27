@@ -60,7 +60,7 @@ namespace iiMenu.Libraries.Networking
         public static int BotCount = 1;
         public static int Region;
 
-        public static string Room = "MOD";
+        public static string Room = "";
         public static string Nickname = "gorilla{RAND(4)}";
         public static bool JoinMyRoom = true;
 
@@ -157,6 +157,7 @@ namespace iiMenu.Libraries.Networking
             public string mothershipEnvId;
             public string mothershipDeploymentId;
             public string steamAppId;
+            public string unityVersion;
             public string[] regions;
         }
 
@@ -201,6 +202,7 @@ namespace iiMenu.Libraries.Networking
                 mothershipEnvId = MothershipClientApiUnity.EnvironmentId,
                 mothershipDeploymentId = MothershipClientApiUnity.DeploymentId,
                 steamAppId = SteamAppId,
+                unityVersion = Application.unityVersion,
                 regions = GetLiveRegions()
             };
         }
@@ -249,10 +251,9 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "23";
+        private const string EngineVersion = "24";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
-        private static string ConfigPath => Path.Combine(ExternalDir, "config.json");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
         private static string EngineScript => Path.Combine(ExternalDir, "BotEngine.exe");
         private static string EngineZipPath => Path.Combine(ExternalDir, "engine.zip");
@@ -265,13 +266,6 @@ namespace iiMenu.Libraries.Networking
             {
                 Directory.CreateDirectory(ExternalDir);
                 Directory.CreateDirectory(AccountsDir);
-
-                if (!File.Exists(ConfigPath))
-                {
-                    EngineConfig cfg = BuildConfig();
-                    File.WriteAllText(ConfigPath, JsonUtility.ToJson(cfg, true));
-                    Logs.Log($"External Photon Bots: wrote runtime config to {ConfigPath}");
-                }
 
                 string readme = $"{AccountsDir}/readme.txt";
                 if (!File.Exists(readme))
@@ -456,11 +450,13 @@ namespace iiMenu.Libraries.Networking
             Vector3 forward = References.HeadCollider.transform.forward;
             forward.y = 0f;
 
-string room = Room;
+            // A room that was typed in wins over following the player
+            bool follow = JoinMyRoom && string.IsNullOrEmpty(Room);
+            string room = string.IsNullOrEmpty(Room) ? "MOD" : Room;
             string regionName = null;
             bool roomPublic = false;
             bool hold = false;
-            if (JoinMyRoom)
+            if (follow)
             {
                 if (Photon.Pun.PhotonNetwork.InRoom)
                 {
@@ -557,7 +553,7 @@ string room = Room;
                 slotRotations = BuildRotArray(SlotRotations),
                 config = BuildConfig(),
                 hold = hold,
-                joinOnly = JoinMyRoom,
+                joinOnly = follow,
                 roomPublic = roomPublic,
                 poseValid = poseValid,
                 bodyPos = bodyPos,
@@ -646,7 +642,7 @@ string room = Room;
 
         private static string ResolveRoom()
         {
-            if (JoinMyRoom && Photon.Pun.PhotonNetwork.InRoom)
+            if (JoinMyRoom && string.IsNullOrEmpty(Room) && Photon.Pun.PhotonNetwork.InRoom)
                 return Photon.Pun.PhotonNetwork.CurrentRoom.Name;
             return string.IsNullOrEmpty(Room) ? "MOD" : Room;
         }
@@ -825,9 +821,6 @@ string room = Room;
                 return;
             }
 
-            // refresh config with live game values before every launch
-            try { File.WriteAllText(ConfigPath, JsonUtility.ToJson(BuildConfig(), true)); } catch { }
-
             engineExitPending = false;
 
             try
@@ -837,7 +830,7 @@ string room = Room;
                     StartInfo = new ProcessStartInfo
                     {
                         FileName = EngineScript,
-                        Arguments = $"--external {Port} --config \"{ConfigPath}\" --accounts \"{AccountsDir}\"",
+                        Arguments = $"--external {Port} --accounts \"{AccountsDir}\"",
                         WorkingDirectory = ExternalDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
