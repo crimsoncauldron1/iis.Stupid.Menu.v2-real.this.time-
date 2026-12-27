@@ -24,6 +24,9 @@ using HarmonyLib;
 using iiMenu.Libraries.Networking;
 using Photon.Pun;
 using Photon.Realtime;
+using PlayFab;
+using PlayFab.CloudScriptModels;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -140,6 +143,85 @@ namespace iiMenu.Patches.Netcode
                 __result = Task.CompletedTask;
                 return false;
             }
+        }
+
+        // Banned players have no PlayFab login, and the game throws or waits forever when it asks for anything
+        private static readonly PlayFabError unavailable = new PlayFabError { Error = PlayFabErrorCode.ServiceUnavailable, ErrorMessage = "Not available on custom servers" };
+
+        [HarmonyPatch(typeof(PlayFabCloudScriptAPI), nameof(PlayFabCloudScriptAPI.ExecuteFunction))]
+        public class CloudFunction
+        {
+            public static bool Prefix(ExecuteFunctionRequest request, Action<ExecuteFunctionResult> resultCallback, Action<PlayFabError> errorCallback)
+            {
+                if (!CustomServers.Enabled)
+                    return true;
+
+                switch (request.FunctionName)
+                {
+                    // These send custom server rooms and user ids, which mean nothing to PlayFab
+                    case "ShouldUserAutomutePlayer":
+                    case "BroadcastMyRoomV2":
+                    case "Gorillanalytics":
+                        resultCallback?.Invoke(new ExecuteFunctionResult { FunctionName = request.FunctionName, FunctionResult = "{}" });
+                        return false;
+                }
+
+                if (PlayFabCloudScriptAPI.IsEntityLoggedIn())
+                    return true;
+
+                errorCallback?.Invoke(unavailable);
+                return false;
+            }
+        }
+
+        [HarmonyPatch]
+        public class PlayerData
+        {
+            public static IEnumerable<MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(PlayFabClientAPI), nameof(PlayFabClientAPI.GetUserData));
+                yield return AccessTools.Method(typeof(PlayFabClientAPI), nameof(PlayFabClientAPI.GetSharedGroupData));
+            }
+
+            public static bool Prefix(Action<PlayFabError> errorCallback)
+            {
+                if (!CustomServers.Enabled || PlayFabClientAPI.IsClientLoggedIn())
+                    return true;
+
+                errorCallback?.Invoke(unavailable);
+                return false;
+            }
+        }
+
+        // Searches PlayFab for a friend's room for 15 seconds, and custom server rooms are never there
+        [HarmonyPatch(typeof(NetworkSystemPUN), nameof(NetworkSystemPUN.JoinFriendsRoom))]
+        public class FollowFriend
+        {
+            public static bool Prefix(ref Task __result)
+            {
+                if (!CustomServers.Enabled)
+                    return true;
+
+                __result = Task.CompletedTask;
+                return false;
+            }
+        }
+
+        // Keeps custom server matches off the real ranked servers, which can also kick you when they don't know the match
+        [HarmonyPatch]
+        public class RankedMatch
+        {
+            public static IEnumerable<MethodBase> TargetMethods()
+            {
+                Type api = typeof(GorillaTagCompetitiveServerApi);
+                yield return AccessTools.Method(api, nameof(GorillaTagCompetitiveServerApi.RequestCreateMatchId));
+                yield return AccessTools.Method(api, nameof(GorillaTagCompetitiveServerApi.RequestValidateMatchJoin));
+                yield return AccessTools.Method(api, nameof(GorillaTagCompetitiveServerApi.RequestPingRoom));
+                yield return AccessTools.Method(api, nameof(GorillaTagCompetitiveServerApi.RequestSubmitMatchScores), new[] { typeof(string), typeof(List<RankedMultiplayerScore.PlayerScore>) });
+            }
+
+            public static bool Prefix() =>
+                !CustomServers.Enabled;
         }
     }
 }

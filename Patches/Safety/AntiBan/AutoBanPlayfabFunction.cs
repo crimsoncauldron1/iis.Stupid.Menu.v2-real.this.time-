@@ -21,6 +21,7 @@
 
 using GorillaNetworking;
 using HarmonyLib;
+using iiMenu.Libraries.Networking;
 using PlayFab;
 using PlayFab.CloudScriptModels;
 using System;
@@ -32,7 +33,8 @@ namespace iiMenu.Patches.Safety.AntiBan
     {
         public static bool Prefix(CheckForBadNameRequest request, Action<ExecuteFunctionResult> successCallback, Action<PlayFabError> errorCallback)
         {
-            if (BanPatches.enabled)
+            // Without a PlayFab login the game never answers this, which leaves the computer loading forever
+            if (BanPatches.enabled || CustomServers.Enabled)
             {
                 successCallback?.Invoke(new ExecuteFunctionResult { FunctionResult = new PlayFab.Json.JsonObject { { "result", 0 } } });
                 return false;
