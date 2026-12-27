@@ -20,6 +20,7 @@
  */
 
 using HarmonyLib;
+using iiMenu.Libraries.Networking;
 
 namespace iiMenu.Patches.Rigs
 {
@@ -28,9 +29,10 @@ namespace iiMenu.Patches.Rigs
     {
         public static bool enabled;
 
-        public static void Postfix(VRRig __instance, ref bool __result)
+        public static void Postfix(string itemName, ref bool __result)
         {
-            if (enabled)
+            // Custom servers have no record of who owns what, and the slingshot is part of a gamemode
+            if (enabled || CustomServers.Enabled && itemName != "Slingshot")
                 __result = true;
         }
     }

@@ -20,14 +20,17 @@
  */
 
 using GorillaNetworking;
+using GorillaTag.CosmeticSystem;
 using HarmonyLib;
 using iiMenu.Core;
+using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Modules;
 using Photon.Pun;
 using Photon.Realtime;
 using PlayFab;
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
@@ -244,6 +247,60 @@ namespace iiMenu.Libraries.Networking
 
             computer.RestoreFromFailureState();
             computer.UpdateScreen();
+
+            cosmeticsLoad ??= Coroutines.instance.StartCoroutine(LoadCosmetics());
+        }
+
+        private static Coroutine cosmeticsLoad;
+
+        // The game only fills its cosmetic list after a PlayFab login, which banned players never get
+        private static IEnumerator LoadCosmetics()
+        {
+            while (!CosmeticsController.hasInstance || !CosmeticsController.instance.v2_allCosmeticsInfoAssetRef_isLoaded)
+                yield return new WaitForSeconds(1f);
+
+            cosmeticsLoad = null;
+
+            CosmeticsController controller = CosmeticsController.instance;
+            if (!Enabled || controller.allCosmeticsDict_isInitialized || PlayFabClientAPI.IsClientLoggedIn())
+                yield break;
+
+            for (int i = 0; i < controller._allCosmetics.Count; i++)
+            {
+                CosmeticsController.CosmeticItem item = controller._allCosmetics[i];
+                CosmeticInfoV2 info = controller.v2_allCosmetics[i];
+                item.isThrowable = item.itemCategory == CosmeticsController.CosmeticCategory.Paw && info.isThrowable && !info.hasWardrobeParts;
+                if (item.itemCategory == CosmeticsController.CosmeticCategory.Set)
+                    item.bundledItems = info.setCosmetics?.Select(part => part.info.playFabID).ToArray() ?? Array.Empty<string>();
+
+                controller._allCosmetics[i] = item;
+                controller._allCosmeticsDict[item.itemName] = item;
+                controller._allCosmeticsItemIDsfromDisplayNamesDict[item.displayName] = item.itemName;
+                if (!string.IsNullOrEmpty(item.overrideDisplayName))
+                    controller._allCosmeticsItemIDsfromDisplayNamesDict[item.overrideDisplayName] = item.itemName;
+            }
+
+            controller.allCosmeticsDict_isInitialized = true;
+            controller.allCosmeticsItemIDsfromDisplayNamesDict_isInitialized = true;
+
+            var inventory = PlayFabCache.LoadInventory()?.Inventory;
+            if (inventory != null)
+            {
+                foreach (string id in inventory.Select(owned => owned.ItemId).Distinct())
+                    controller.UnlockItem(id);
+            }
+
+            controller.currentWornSet.LoadFromPlayerPreferences(controller);
+            controller.v2_isCosmeticPlayFabCatalogDataLoaded = true;
+            controller.V2_OnGetCosmeticsPlayFabCatalogData_PostSuccess?.Invoke();
+            CosmeticsV2Spawner_Dirty.PrepareLoadOpInfos();
+
+            // Cosmetx unlocks everything when this is called
+            controller.CompleteGetCosmeticsPlayFabCatalogData();
+
+            References.LocalRig.InitializedCosmetics = true;
+            controller.OnCosmeticsUpdated?.Invoke();
+            controller.UpdateWornCosmetics(true);
         }
 
         private static void Leave() =>

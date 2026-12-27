@@ -3612,7 +3612,7 @@ namespace iiMenu.Modules.Categories
 
             HashSet<string> properties = new HashSet<string>(creator.GetPlayerRef().CustomProperties.Keys.Select(key => key.ToString().ToLower()));
             List<string> mods = ModDictionary.Where(mod => properties.Contains(mod.Key.ToLower())).Select(mod => mod.Value.ToUpper()).ToList();
-            if (rig.cosmeticSet.items.Any(item => !item.isNullItem && !rig.Cosmetics().Contains(item.itemName)))
+            if (!CustomServers.Enabled && rig.cosmeticSet.items.Any(item => !item.isNullItem && !rig.Cosmetics().Contains(item.itemName)))
                 mods.Add("<color=green>COSMETX</color>");
             if (mods.Count > 0)
                 lines.Add("MODS " + string.Join(", ", mods));
@@ -3714,7 +3714,7 @@ namespace iiMenu.Modules.Categories
                 specialMods = specialMods == null ? "ii's Stupid Menu" : specialMods + " & ii's Stupid Menu";
 
             CosmeticsController.CosmeticSet cosmeticSet = vrrig.cosmeticSet;
-            if (cosmeticSet.items.Any(cosmetic => !cosmetic.isNullItem && !vrrig.Cosmetics().Contains(cosmetic.itemName)))
+            if (!CustomServers.Enabled && cosmeticSet.items.Any(cosmetic => !cosmetic.isNullItem && !vrrig.Cosmetics().Contains(cosmetic.itemName)))
             {
                 if (specialMods == null)
                     specialMods = "Cosmetx";

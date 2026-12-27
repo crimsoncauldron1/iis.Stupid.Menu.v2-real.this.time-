@@ -65,6 +65,21 @@ namespace iiMenu.Libraries.Networking
                 });
         }
 
+        public static GetUserInventoryResult LoadInventory()
+        {
+            try
+            {
+                string path = $"{Folder}/Inventory.json";
+                lock (fileLock)
+                    return File.Exists(path) ? JsonConvert.DeserializeObject<GetUserInventoryResult>(File.ReadAllText(path)) : null;
+            }
+            catch (Exception e)
+            {
+                Logs.LogError($"Failed to load PlayFab Inventory: {e}");
+                return null;
+            }
+        }
+
         public static void SaveCatalog(string version, GetCatalogItemsResult result)
         {
             if (result?.Catalog != null)

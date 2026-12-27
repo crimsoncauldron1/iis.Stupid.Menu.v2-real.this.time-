@@ -85,6 +85,49 @@ namespace iiMenu.Patches.Netcode
             }
         }
 
+        // PlayFab has never heard of a custom server's user ids, and the game keeps a player's cosmetics hidden until it answers
+        [HarmonyPatch(typeof(PlayerCosmeticsSystem), nameof(PlayerCosmeticsSystem.NewCosmeticsPath))]
+        public class CosmeticLookup
+        {
+            private const string Owned = "{\"Slingshot\":null}";
+
+            public static bool Prefix()
+            {
+                if (!CustomServers.Enabled)
+                    return true;
+
+                while (PlayerCosmeticsSystem.playersToLookUp.Count > 0)
+                {
+                    NetPlayer player = PlayerCosmeticsSystem.playersToLookUp.Dequeue();
+                    if (!player.InRoom)
+                        continue;
+
+                    if (!PlayerCosmeticsSystem.userCosmeticCallback.TryGetValue(player.ActorNumber, out IUserCosmeticsCallback rig))
+                    {
+                        PlayerCosmeticsSystem.userCosmeticsWaiting[player.ActorNumber] = Owned;
+                        continue;
+                    }
+
+                    // An unchanged answer is refused twice before it is taken
+                    rig.PendingUpdate = false;
+                    for (int i = 0; i < 3 && !rig.OnGetUserCosmetics(Owned); i++) { }
+                }
+
+                return false;
+            }
+        }
+
+        // The game knows the local player by their real id, so their own voice coming back was thrown away
+        [HarmonyPatch(typeof(MonkeAgentVoice), nameof(MonkeAgentVoice.FindPUNPlayer))]
+        public class OwnVoice
+        {
+            public static void Postfix(string id, ref NetPlayer __result)
+            {
+                if (__result == null && CustomServers.Enabled && id != null && id == PhotonNetwork.LocalPlayer.UserId)
+                    __result = NetworkSystem.Instance.LocalPlayer;
+            }
+        }
+
         // Without a game login there is no ticket to refresh, and the game would wait for one forever
         [HarmonyPatch(typeof(NetworkSystem), nameof(NetworkSystem.RefreshNonce))]
         public class Ticket
