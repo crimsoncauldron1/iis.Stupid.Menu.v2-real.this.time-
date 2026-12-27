@@ -80,6 +80,7 @@ namespace iiMenu.Backend
         private static int LoadAttempts;
 
         private static bool BetaBuildWarning;
+        private static bool HashChecked;
         public static bool OutdatedVersion;
 
         private static bool GivenPateronMods;
@@ -220,6 +221,47 @@ namespace iiMenu.Backend
             return number;
         }
 
+        private static IEnumerator CheckMenuHash()
+        {
+            string path = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                yield break;
+
+            string url = $"{ServerEndpoint}/sha/{PluginInfo.Version}";
+#if LEGAL
+            url += "/legal";
+#endif
+
+            using UnityWebRequest request = UnityWebRequest.Get(url);
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityWebRequest.Result.Success)
+                yield break;
+
+            string expected = request.downloadHandler.text.Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(expected, "^[0-9a-fA-F]{64}$"))
+                yield break;
+
+            var hashing = System.Threading.Tasks.Task.Run(() =>
+            {
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "");
+            });
+            yield return new WaitUntil(() => hashing.IsCompleted);
+
+            if (hashing.IsFaulted)
+            {
+                Console.Log($"Could not hash the menu: {hashing.Exception.GetBaseException().Message}");
+                yield break;
+            }
+
+            if (string.Equals(hashing.Result, expected, StringComparison.OrdinalIgnoreCase))
+                yield break;
+
+            Console.Log("Menu does not match the official release");
+            Console.SendNotification($"{Strings.Bracket("red", "WARNING")} You are using a modified version of the menu. If you are unaware of this, you may be infected. Reinstall your menu from the official source.", 10000);
+        }
+
         public static IEnumerator LoadServerData()
         {
             using (UnityWebRequest request = UnityWebRequest.Get(ServerDataEndpoint))
@@ -264,6 +306,12 @@ namespace iiMenu.Backend
                 string minimumVersion = (string)data["min-version"];
                 string version = (string)data["menu-version"];
                 bool shownPrompt = false;
+
+                if (!PluginInfo.BetaBuild && !HashChecked)
+                {
+                    HashChecked = true;
+                    Coroutines.instance.StartCoroutine(CheckMenuHash());
+                }
 
                 if (PluginInfo.BetaBuild)
                 {
