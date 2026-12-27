@@ -25,7 +25,10 @@ using iiMenu.Extensions;
 using iiMenu.Frontend;
 using iiMenu.Frontend.Classes;
 using iiMenu.Libraries.Controls;
+using iiMenu.Libraries.Core;
+using iiMenu.Libraries.Interface;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using static iiMenu.Extensions.GameObj;
@@ -216,12 +219,21 @@ namespace iiMenu.Modules.Classes
                 Right = GunTransform.right;
             }
 
+            Transform muzzle = RealisticGun.Pose();
+            if (muzzle != null)
+            {
+                StartPosition = muzzle.position;
+                Direction = muzzle.forward;
+                Up = muzzle.up;
+                Right = muzzle.right;
+            }
+
             if (GiveGunTarget == null && !gunLocked)
                 Direction = AssistDirection(StartPosition, Direction);
             else
                 assistStartTime = -1f;
 
-            Physics.Raycast(StartPosition + Direction / 4f * (scaleWithPlayer ? References.Player.scale : 1f), Direction, out var Ray, 512f, overrideLayerMask ?? NoInvisLayerMask());
+            Physics.Raycast(muzzle != null ? StartPosition : StartPosition + Direction / 4f * (scaleWithPlayer ? References.Player.scale : 1f), Direction, out var Ray, 512f, overrideLayerMask ?? NoInvisLayerMask());
 
             if (shouldBePC)
                 UI.AimGunAtMouse(out Ray, ref Direction, overrideLayerMask);
@@ -651,5 +663,171 @@ namespace iiMenu.Modules.Classes
         public static bool lastGunTrigger;
 
         public static bool lastGunSpawnedVibration;
+    }
+
+    public static class RealisticGun
+    {
+        private const string ModuleName = "Realistic Gun";
+        private static string BundleUrl => $"{PluginInfo.ServerResourcePath}/AssetBundles/iipistol";
+        private static string BundlePath => AssetBundleLoader.PathFor("iipistol");
+
+        private static GameObject prefab;
+        private static AudioClip shootSound;
+
+        private static GameObject pistol;
+        private static Transform model;
+        private static Transform muzzle;
+        private static Vector3 modelPosition;
+        private static Quaternion modelRotation;
+
+        private static int posedFrame;
+        private static bool triggerHeld;
+
+        public static void Enable()
+        {
+            if (prefab != null)
+                return;
+
+            if (!AssetBundleLoader.IsDownloaded(BundlePath))
+                Manager.GetIndex(ModuleName).SetEnabled(false);
+
+            AssetBundleLoader.Ensure(BundleUrl, BundlePath, "Realistic Gun assets", OnBundle, 120, Validate);
+        }
+
+        private static bool Validate(AssetBundle bundle)
+        {
+            Transform root = bundle.LoadAsset<GameObject>("Pistol")?.transform.Find("Model");
+            return root != null && root.Find("RayPoint") != null && root.GetComponent<Animator>() != null
+                && root.GetComponent<AudioSource>() != null && bundle.LoadAsset<AudioClip>("PistolShoot") != null;
+        }
+
+        private static void OnBundle(AssetBundle bundle)
+        {
+            if (bundle == null)
+            {
+                Manager.GetIndex(ModuleName).SetEnabled(false);
+                Notifications.SendFormat("red", "REALISTIC GUN", "Could not load the download. Enable Realistic Gun to retry.");
+                Frontend.Core.ReloadMenu();
+                return;
+            }
+
+            prefab = bundle.LoadAsset<GameObject>("Pistol");
+            shootSound = bundle.LoadAsset<AudioClip>("PistolShoot");
+
+            Module module = Manager.GetIndex(ModuleName);
+            if (module.enabled)
+                return;
+
+            module.SetEnabled(true);
+            Notifications.SendFormat("green", "REALISTIC GUN", "Download finished. Your menu gun is now a pistol.");
+            Frontend.Core.ReloadMenu();
+        }
+
+        public static void Update()
+        {
+            if (posedFrame >= Time.frameCount - 1)
+                return;
+
+            triggerHeld = false;
+            if (pistol != null && pistol.activeSelf)
+                pistol.SetActive(false);
+        }
+
+        public static void Disable()
+        {
+            AssetBundleLoader.Forget(BundlePath);
+            triggerHeld = false;
+
+            // Pose needs the prefab, so clearing it keeps the pistol from coming back while the mod is off
+            prefab = null;
+            if (pistol != null)
+                UnityEngine.Object.Destroy(pistol);
+            pistol = null;
+        }
+
+        /// <summary>Puts the pistol in the gun hand and returns its muzzle, or null when the mod is off.</summary>
+        public static Transform Pose()
+        {
+            if (prefab == null)
+                return null;
+
+            if (pistol == null)
+            {
+                pistol = UnityEngine.Object.Instantiate(prefab);
+                model = pistol.transform.Find("Model");
+                muzzle = model.Find("RayPoint");
+                modelPosition = model.localPosition;
+                modelRotation = model.localRotation;
+            }
+
+            bool left = GunLibrary.SwapGunHand;
+            HoldIn(GunLibrary.GiveGunTarget != null ? GunLibrary.GiveGunTarget : References.LocalRig, left);
+
+            // The left hand bone is the right one mirrored on X
+            if (left)
+            {
+                Vector3 barrel = Vector3.Scale(modelRotation * Vector3.right, new Vector3(-1f, 1f, 1f));
+                Vector3 up = Vector3.Scale(modelRotation * Vector3.up, new Vector3(-1f, 1f, 1f));
+                model.localPosition = Vector3.Scale(modelPosition, new Vector3(-1f, 1f, 1f));
+                model.localRotation = Quaternion.LookRotation(Vector3.Cross(barrel, up), up);
+            }
+            else
+            {
+                model.localPosition = modelPosition;
+                model.localRotation = modelRotation;
+            }
+
+            pistol.SetActive(true);
+            posedFrame = Time.frameCount;
+
+            bool trigger = GunLibrary.GetGunInput(true);
+            if (trigger && !triggerHeld)
+                Coroutines.instance.StartCoroutine(Shoot(model.GetComponent<Animator>(), model.GetComponent<AudioSource>()));
+            triggerHeld = trigger;
+
+            return muzzle;
+        }
+
+        private static void HoldIn(VRRig rig, bool left)
+        {
+            Transform hand = rig.transform.Find(left ? "rig/hand.L" : "rig/hand.R");
+            Transform holder = pistol.transform;
+
+            if (hand != null && (rig.enabled || !rig.IsLocal()))
+            {
+                if (holder.parent != hand)
+                    holder.SetParent(hand, false);
+
+                holder.localPosition = Vector3.zero;
+                holder.localRotation = Quaternion.identity;
+                holder.localScale = Vector3.one;
+                return;
+            }
+
+            // Gun mods that move your rig disable it, so aim from where the real hand would put the bone
+            VRMap map = left ? rig.leftHand : rig.rightHand;
+            Transform controller = left ? References.LeftHand : References.RightHand;
+            Quaternion rotation = controller.rotation * Quaternion.Euler(map.trackingRotationOffset);
+
+            if (holder.parent != null)
+                holder.SetParent(null, false);
+
+            holder.SetPositionAndRotation(controller.position + rotation * map.trackingPositionOffset * rig.scaleFactor, rotation);
+            holder.localScale = Vector3.one * rig.scaleFactor;
+        }
+
+        private static IEnumerator Shoot(Animator animator, AudioSource source)
+        {
+            animator.Play("Default");
+
+            yield return null;
+            yield return null;
+
+            if (animator == null || !animator.isActiveAndEnabled)
+                yield break;
+
+            animator.Play("Shoot");
+            source.PlayOneShot(shootSound);
+        }
     }
 }
