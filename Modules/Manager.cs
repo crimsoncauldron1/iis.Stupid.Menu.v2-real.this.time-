@@ -680,6 +680,9 @@ namespace iiMenu.Modules
                 new Module { name = "Fast Disconnect", method =() => SinglePlayer.enabled = true, disableMethod =() =>  SinglePlayer.enabled = false, toolTip = "Uses the fastest method of disconnecting possible.", legal = true},
                 new Module { name = "Join Menu Room", method =() => JoinRoom($"<$iiMenu^2_{PluginInfo.Version}>"), isTogglable = false, toolTip = "Connects you to a room that is exclusive to <b>ii's Stupid Menu²</b> users.", legal = true},
 
+                new Module { name = "Custom Servers", enableMethod = CustomServers.Enable, disableMethod = CustomServers.Disable, toolTip = "Plays on a custom server instead of the game's own servers. Your game login is never sent to it."},
+                new Module { name = "Custom Server Address", method =() => Prompt($"What custom server would you like to use? Currently {CustomServers.Address}", true, ("Done", () => CustomServers.Address = keyboardInput), ("Cancel", null)), isTogglable = false, toolTip = "Sets the server that <color=green>Custom Servers</color> connects to."},
+
                 new Module { name = "Bypass Join Room Type", enableMethod =() => JoinedRoom.enabled = true, disableMethod =() => JoinedRoom.enabled = false, toolTip = "Bypasses the immediate disconnection when trying to join a room that is in another map."},
 
                 new Module { name = "Auto Join Room", method =() => Prompt("What room would you like to join?", true, ("Done", () => Room.QueueRoom(keyboardInput)), ("Cancel", null)), isTogglable = false, toolTip = "Automatically attempts to connect to whatever room you desire every couple of seconds until connected.", legal = true},
