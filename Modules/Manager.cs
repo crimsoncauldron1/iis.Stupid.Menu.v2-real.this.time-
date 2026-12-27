@@ -2828,6 +2828,8 @@ namespace iiMenu.Modules
 
                 new Module { name = "Building Block Text Gun", enableMethod =() => Prompt("What text would you like to show?", true, ("Done", () => Fun.textToRender = keyboardInput.ToUpper()), ("Cancel", null)), method = Blocks.BuildingBlockTextGun, toolTip = "Spawns entities in the shape of the text you desire in the ghost reactor."},
 
+                new Module { name = "3D Printer", method =() => CurrentCategoryName = "3D Printer", isTogglable = false, toolTip = "Opens the 3D printer, which builds STL, OBJ, FBX and G-code files out of building blocks."},
+
                 new Module { name = "Place Building Block Gun", method = Blocks.PlaceBlockGun, toolTip = "Places whatever building block your hand desires on the last grid space you have placed blocks on." },
 
                 new Module { name = "Destroy Building Block Gun", method = Blocks.DestroyBlockGun, toolTip = "Shreds whatever building block your hand desires." },
@@ -2867,6 +2869,23 @@ namespace iiMenu.Modules
                 new Module { master = true, name = "Cover Elevator", enableMethod =() => Master.CoverObject(6), disableMethod =() => Master.UncoverObject(6), toolTip = "Blocks off the monke blocks elevator so no one can access it. Requires master client."},
                 new Module { master = true, name = "Cover ShareMyBlocks", enableMethod =() => Master.CoverObject(7), disableMethod =() => Master.UncoverObject(7), toolTip = "Blocks off the ShareMyBlocks entrance. Requires master client."},
                 new Module { master = true, name = "Cover All", method =() => Master.CoverObject(Random.Range(0, 8)), isTogglable = false, toolTip = "Blocks off a random monke blocks object. Requires master client."},
+            },
+
+            ["3D Printer"] = new[]
+            {
+                new Module { name = "Exit 3D Printer", method =() => CurrentCategoryName = "Building Block Mods", isTogglable = false, toolTip = "Returns you back to the building block mods."},
+
+                new Module { name = "Select Printer Model", method = Blocks.ModelBrowser, isTogglable = false, toolTip = "Browse through the STL, OBJ, FBX and G-code files in your models folder and pick one to print."},
+                new Module { name = "Open Printer Models Folder", method = Blocks.OpenModelFolder, isTogglable = false, toolTip = "Opens the folder to put your 3D models in."},
+
+                new Module { master = true, name = "3D Printer Gun", method = Blocks.PrinterGun, toolTip = "Prints the selected model out of floating blocks at wherever your hand desires. Requires master client."},
+                new Module { name = "Stop Printing", method = Blocks.StopPrinting, isTogglable = false, toolTip = "Stops the current print. The blocks that are already there stay."},
+                new Module { master = true, name = "Remove Printed Models", method = Blocks.RemovePrints, isTogglable = false, toolTip = "Removes every block you printed in this room. Requires master client."},
+
+                ButtonHelper.CreateNumeric("Change Printer Size", 1, 20, Blocks.printerSize, v => Blocks.printerSize = v, v => v * 5 + " Blocks", "Changes how many blocks long the longest side of the model is. Bigger prints have more detail."),
+                ButtonHelper.Create("Change Printer Blocks", () => Blocks.PrinterBlockNames, Blocks.printerBlocks, v => Blocks.printerBlocks = v, "Mixed uses cubes, columns and walls to need fewer blocks. Selected Block uses the block from the building block browser."),
+                ButtonHelper.Create("Change Printer Material", () => Blocks.PrinterMaterialNames, Blocks.printerMaterial, v => Blocks.printerMaterial = v, "Changes the material of the printed blocks."),
+                ButtonHelper.Create("Change Printer Rotation", () => Blocks.PrinterRotationNames, Blocks.printerRotation, v => Blocks.printerRotation = v, "Turns the model if it prints lying down or upside down."),
             },
 
             ["Entity Mods"] = new[]

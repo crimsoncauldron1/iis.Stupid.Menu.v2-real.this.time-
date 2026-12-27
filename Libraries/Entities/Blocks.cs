@@ -1213,5 +1213,338 @@ namespace iiMenu.Libraries.Entities
                 }
             }, new GunLibrary.GunSettings { when = () => Time.time > blockCrashExceptDelay });
         }
+
+        #region 3D Printer
+        private static string ModelFolder => $"{PluginInfo.BaseDirectory}/Models";
+
+        private const int MaxPrintedBlocks = 4000;
+        private const float PrintDelay = 0.02f;
+
+        // Sizes in cells of 0.5. All of them are in the basic block set and take every material below
+        private static readonly (string name, Vector3Int size)[] PrinterShapes =
+        {
+            ("SnapPieceCube1x1_AllBottom", new Vector3Int(1, 1, 1)),
+            ("SnapPieceColumnShort01", new Vector3Int(1, 2, 1)),
+            ("SnapPieceColumn01", new Vector3Int(1, 4, 1)),
+            ("SnapPieceWallShort03", new Vector3Int(1, 2, 2)),
+            ("SnapPieceWallShort1x3", new Vector3Int(1, 2, 3)),
+            ("SnapPieceWallShort02", new Vector3Int(1, 2, 4)),
+            ("SnapPieceWallShort01", new Vector3Int(1, 2, 6)),
+            ("SnapPieceWall02", new Vector3Int(1, 4, 2)),
+            ("SnapPieceWall1x3", new Vector3Int(1, 4, 3)),
+            ("SnapPieceWall03", new Vector3Int(1, 4, 4)),
+            ("SnapPieceWall01", new Vector3Int(1, 4, 6))
+        };
+
+        public static readonly string[] PrinterBlockNames = { "Mixed", "Cubes", "Selected Block" };
+        public static readonly string[] PrinterMaterialNames = { "Wood", "Red", "Yellow", "Green", "Blue", "Black", "Dark Grey", "Grey", "White", "Sketch" };
+        private static readonly string[] PrinterMaterials = { "wood", "plastic_red", "plastic_yellow", "plastic_green", "plastic_blue", "plastic_black", "plastic_darkgrey", "plastic_grey", "plastic_white", "sketch" };
+        public static readonly string[] PrinterRotationNames = { "Normal", "Tipped Back", "Upside Down", "Tipped Forward" };
+
+        public static int printerSize = 4;
+        public static int printerBlocks;
+        public static int printerMaterial;
+        public static int printerRotation;
+
+        private static string printerModel;
+        private static bool printing;
+        private static bool stopPrinting;
+        private static bool printerReady = true;
+
+        private static string printedRoom;
+        private static readonly List<(int id, int type)> printedPieces = new List<(int id, int type)>();
+
+        public static void OpenModelFolder()
+        {
+            Directory.CreateDirectory(ModelFolder);
+            Files.Start(Files.GetGamePath() + $"/{ModelFolder}");
+        }
+
+        public static void ModelBrowser() => ModelBrowser("");
+
+        private static void ModelBrowser(string folder)
+        {
+            string path = Path.Combine(ModelFolder, folder);
+            Directory.CreateDirectory(path);
+
+            List<Module> buttons = new List<Module>
+            {
+                new Module
+                {
+                    name = "Exit Printer Models",
+                    method = () =>
+                    {
+                        if (folder == "")
+                            Manager.CurrentCategoryName = "3D Printer";
+                        else
+                            ModelBrowser(Path.GetDirectoryName(folder) ?? "");
+                    },
+                    isTogglable = false,
+                    toolTip = "Returns you back to the last page."
+                }
+            };
+
+            foreach (string directory in Directory.GetDirectories(path))
+            {
+                string name = Path.GetFileName(directory);
+                buttons.Add(new Module { name = $"PrinterFolder{buttons.Count}", displayName = $"<sprite name=\"Folder\">  {name}  ", method = () => ModelBrowser(Path.Combine(folder, name)), isTogglable = false, toolTip = $"Opens the {name} folder." });
+            }
+
+            foreach (string file in Directory.GetFiles(path).Where(file => ModelFile.Extensions.Contains(Path.GetExtension(file).ToLowerInvariant())))
+            {
+                string name = Path.GetFileName(file);
+                buttons.Add(new Module
+                {
+                    name = $"PrinterModel{buttons.Count}",
+                    displayName = name,
+                    method = () =>
+                    {
+                        printerModel = file;
+                        Manager.CurrentCategoryName = "3D Printer";
+                        Notifications.SendFormat("green", "SUCCESS", $"Selected {name}. Use the 3D Printer Gun to print it.");
+                    },
+                    isTogglable = false,
+                    toolTip = $"Selects {name} to be printed."
+                });
+            }
+
+            if (buttons.Count == 1)
+                Notifications.SendFormat("yellow", "3D PRINTER", "There are no models here. Put STL, OBJ, FBX or G-code files in the models folder.");
+
+            Manager.modules["Temporary Category"] = buttons.ToArray();
+            Manager.CurrentCategoryName = "Temporary Category";
+            pageNumber = 0;
+        }
+
+        public static void PrinterGun()
+        {
+            GunLibrary.Aim(GunData =>
+            {
+                if (!GetGunInput(true))
+                {
+                    printerReady = true;
+                    return;
+                }
+
+                if (!printerReady)
+                    return;
+
+                printerReady = false;
+
+                Vector3 position = GunData.NewPointer.transform.position;
+                Vector3 away = position - References.HeadCollider.transform.position;
+                away.y = 0f;
+                Coroutines.instance.StartCoroutine(PrintModel(position, away.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(away) : Quaternion.identity));
+            }, new GunLibrary.GunSettings { onIdle = () => printerReady = true });
+        }
+
+        public static void StopPrinting() =>
+            stopPrinting = true;
+
+        private static void PrinterError(string message) =>
+            Notifications.SendFormat("red", "ERROR", message);
+
+        private static bool PrinterTableReady(BuilderTable table) =>
+            table != null && table == ManagerRegistry.BuilderTable && table.isTableMutable && table.GetTableState() == BuilderTable.TableState.Ready;
+
+        private static Bounds PieceBounds(BuilderPiece prefab)
+        {
+            Bounds bounds = default;
+            bool first = true;
+            foreach (MeshFilter filter in prefab.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh == null) continue;
+
+                Matrix4x4 matrix = prefab.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                Bounds mesh = filter.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = matrix.MultiplyPoint3x4(mesh.center + Vector3.Scale(mesh.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 2) * 2 - 1)));
+                    if (first) bounds = new Bounds(corner, Vector3.zero);
+                    else bounds.Encapsulate(corner);
+                    first = false;
+                }
+            }
+            return bounds;
+        }
+
+        // A shelf takes any new piece it sells for its own and moves it onto itself, so hand the piece to one that doesn't sell it
+        private static int PrinterShelf(BuilderTable table, BuilderPiece prefab)
+        {
+            for (int i = 0; i < table.dispenserShelves.Count; i++)
+            {
+                BuilderDispenserShelf shelf = table.dispenserShelves[i];
+                if (shelf != null && shelf.activeDispensers.All(dispenser => dispenser.pieceToSpawn.piecePrefab != prefab))
+                    return i;
+            }
+            return -1;
+        }
+
+        private static IEnumerator PrintModel(Vector3 position, Quaternion rotation)
+        {
+            BuilderTable table = ManagerRegistry.BuilderTable;
+
+            if (printing) { PrinterError("The printer is still busy."); yield break; }
+            if (printerModel == null || !File.Exists(printerModel)) { PrinterError("Select a model first."); yield break; }
+            if (!PrinterTableReady(table)) { PrinterError("You are not in a monke blocks area you can build in."); yield break; }
+            if (!iiMenu.Core.Networking.IsMasterClient) { PrinterError("You are not master client."); yield break; }
+
+            BuilderPiece[] prefabs;
+            Vector3Int[] shapes;
+            Vector3 cell = Vector3.one * 0.5f, pivot = Vector3.zero;
+
+            if (printerBlocks == 2)
+            {
+                prefabs = new[] { table.GetPiecePrefab(pieceIdSet) };
+                shapes = new[] { Vector3Int.one };
+                if (prefabs[0] != null)
+                {
+                    Bounds bounds = PieceBounds(prefabs[0]);
+                    cell = Vector3.Max(bounds.size, Vector3.one * 0.05f);
+                    pivot = bounds.center;
+                }
+            }
+            else
+            {
+                var parts = PrinterShapes.Take(printerBlocks == 1 ? 1 : PrinterShapes.Length).ToArray();
+                prefabs = parts.Select(part => table.GetPiecePrefab(part.name.GetStaticHash())).ToArray();
+                shapes = parts.Select(part => part.size).ToArray();
+            }
+
+            if (prefabs.Any(prefab => prefab == null)) { PrinterError("The game does not have that block."); yield break; }
+
+            printing = true;
+            stopPrinting = false;
+            try
+            {
+                string file = printerModel;
+                int length = printerSize * 5, tilt = printerRotation;
+                bool single = shapes.Length == 1;
+
+                Notifications.SendFormat("yellow", "3D PRINTER", $"Reading {Path.GetFileName(file)}...");
+                var task = System.Threading.Tasks.Task.Run(() => ModelFile.Pack(ModelFile.Load(file).ToGrid(cell, length, tilt), shapes));
+                while (!task.IsCompleted)
+                    yield return null;
+
+                if (task.IsFaulted)
+                {
+                    Exception error = task.Exception.GetBaseException();
+                    Logs.LogError("3D Printer: " + error);
+                    PrinterError($"Could not read {Path.GetFileName(file)}: {error.Message}");
+                    yield break;
+                }
+
+                List<ModelFile.Block> blocks = task.Result;
+                if (blocks.Count > MaxPrintedBlocks)
+                {
+                    PrinterError($"That needs {blocks.Count} blocks and the limit is {MaxPrintedBlocks}. Lower the printer size.");
+                    yield break;
+                }
+
+                Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+                (Vector3 position, Quaternion rotation)[] spots = blocks.Select(block =>
+                {
+                    Quaternion turn = single ? rotation : rotation * Quaternion.LookRotation(axes[block.Forward], axes[block.Up]);
+                    return (position + rotation * Vector3.Scale(block.Center, cell) * table.pieceScale - turn * pivot * table.pieceScale, turn);
+                }).ToArray();
+
+                if (spots.Any(spot => !table.ValidatePieceWorldTransform(spot.position, spot.rotation)))
+                {
+                    PrinterError("The model does not fit there. Aim closer to the middle or lower the printer size.");
+                    yield break;
+                }
+
+                string room = PhotonNetwork.CurrentRoom?.Name;
+                if (printedRoom != room)
+                {
+                    printedPieces.Clear();
+                    printedRoom = room;
+                }
+
+                int material = PrinterMaterials[printerMaterial].GetHashCode();
+                Notifications.SendFormat("green", "3D PRINTER", $"Printing {Path.GetFileName(file)} with {blocks.Count} blocks.");
+
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    if (stopPrinting)
+                    {
+                        Notifications.SendFormat("yellow", "3D PRINTER", $"Stopped after {i} of {blocks.Count} blocks.");
+                        yield break;
+                    }
+
+                    if (!iiMenu.Core.Networking.IsMasterClient || PhotonNetwork.CurrentRoom?.Name != room || !PrinterTableReady(table))
+                    {
+                        PrinterError($"Printing stopped after {i} of {blocks.Count} blocks. You left the area or lost master client.");
+                        yield break;
+                    }
+
+                    BuilderPiece prefab = prefabs[blocks[i].Shape];
+                    int shelf = PrinterShelf(table, prefab);
+                    if (shelf < 0)
+                    {
+                        PrinterError("Every shelf is selling this block. Change what a shelf shows and try again.");
+                        yield break;
+                    }
+
+                    int type = prefab.name.GetStaticHash(), id = table.CreatePieceId();
+                    table.builderNetworking.photonView.RPC("PieceCreatedByShelfRPC", RpcTarget.All, type, id,
+                        BitPackUtils.PackWorldPosForNetwork(spots[i].position), BitPackUtils.PackQuaternionForNetwork(spots[i].rotation),
+                        material, (byte)BuilderPiece.State.OnShelf, shelf, PhotonNetwork.LocalPlayer);
+                    Security.RPCProtection();
+                    printedPieces.Add((id, type));
+
+                    // The game drops shelf pieces that come in faster than 100 a second
+                    yield return new WaitForSeconds(PrintDelay);
+                }
+
+                Notifications.SendFormat("green", "3D PRINTER", $"Finished printing {Path.GetFileName(file)}.");
+            }
+            finally
+            {
+                printing = false;
+            }
+        }
+
+        public static void RemovePrints() =>
+            Coroutines.instance.StartCoroutine(RemovePrintsRoutine());
+
+        private static IEnumerator RemovePrintsRoutine()
+        {
+            stopPrinting = true;
+            while (printing)
+                yield return null;
+
+            BuilderTable table = ManagerRegistry.BuilderTable;
+            if (!PrinterTableReady(table)) { PrinterError("You are not in a monke blocks area you can build in."); yield break; }
+            if (!iiMenu.Core.Networking.IsMasterClient) { PrinterError("You are not master client."); yield break; }
+
+            printing = true;
+            stopPrinting = false;
+            try
+            {
+                if (printedRoom != PhotonNetwork.CurrentRoom?.Name)
+                    printedPieces.Clear();
+
+                while (printedPieces.Count > 0 && !stopPrinting && iiMenu.Core.Networking.IsMasterClient && PrinterTableReady(table) && printedRoom == PhotonNetwork.CurrentRoom?.Name)
+                {
+                    (int id, int type) = printedPieces[printedPieces.Count - 1];
+                    printedPieces.RemoveAt(printedPieces.Count - 1);
+
+                    BuilderPiece piece = table.GetPiece(id);
+                    if (piece == null || piece.pieceType != type) continue;
+
+                    RecyclePiece(piece, false, -1);
+                    Security.RPCProtection();
+                    yield return new WaitForSeconds(PrintDelay);
+                }
+
+                Notifications.SendFormat("green", "3D PRINTER", printedPieces.Count == 0 ? "Removed every printed block." : $"Stopped with {printedPieces.Count} printed blocks left.");
+            }
+            finally
+            {
+                printing = false;
+            }
+        }
+        #endregion
     }
 }
