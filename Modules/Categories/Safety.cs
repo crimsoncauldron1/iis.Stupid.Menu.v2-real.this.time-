@@ -269,22 +269,67 @@ namespace iiMenu.Modules.Categories
             }
             return new string(chars);
         }
-        public static string SafeName(string name)
+        /// <summary>Swaps as few letters as it can for the name to be allowed, and gives a random name if no swap works.</summary>
+        public static string LookalikeName(string name, out bool random)
         {
+            random = false;
             if (CheckAutoBanListForName.CheckBanList(name))
                 return name;
 
-            string safeName = SwapNameCharacters(name);
-            if (CheckAutoBanListForName.CheckBanList(safeName))
+            string swapped = SwapNameCharacters(name);
+            int[] swappable = Enumerable.Range(0, name.Length).Where(i => name[i] != swapped[i]).ToArray();
+
+            // Trying every group of three on a very long name would freeze the game
+            int most = Mathf.Min(swappable.Length, swappable.Length > 12 ? 1 : 3);
+            for (int count = 1; count <= most; count++)
             {
-                Notifications.SendFormat("yellow", "WARNING", $"Your name, {name}, is not allowed. It has been changed to {safeName} for your safety.");
-                return safeName;
+                string found = TrySwaps(name.ToCharArray(), swapped, swappable, 0, count);
+                if (found != null)
+                    return found;
             }
 
-            for (int i = 0; i < 10 && !CheckAutoBanListForName.CheckBanList(safeName); i++)
-                safeName = iiMenu.Extensions.Random.RandomString(8);
+            if (CheckAutoBanListForName.CheckBanList(swapped))
+                return swapped;
 
-            Notifications.SendFormat("red", "WARNING", $"Your name, {name}, is not allowed. It has been reset for your safety.");
+            random = true;
+            for (int i = 0; i < 10 && !CheckAutoBanListForName.CheckBanList(swapped); i++)
+                swapped = iiMenu.Extensions.Random.RandomString(8);
+
+            return swapped;
+        }
+
+        private static string TrySwaps(char[] chars, string swapped, int[] swappable, int start, int left)
+        {
+            if (left == 0)
+            {
+                string attempt = new string(chars);
+                return CheckAutoBanListForName.CheckBanList(attempt) ? attempt : null;
+            }
+
+            for (int i = start; i <= swappable.Length - left; i++)
+            {
+                int index = swappable[i];
+                char original = chars[index];
+                chars[index] = swapped[index];
+
+                string found = TrySwaps(chars, swapped, swappable, i + 1, left - 1);
+                if (found != null)
+                    return found;
+
+                chars[index] = original;
+            }
+
+            return null;
+        }
+
+        public static string SafeName(string name)
+        {
+            string safeName = LookalikeName(name, out bool random);
+            if (random)
+                Notifications.SendFormat("red", "WARNING", $"Your name, {name}, is not allowed. It has been reset for your safety.");
+            else if (safeName != name)
+                Notifications.SendFormat("yellow", "WARNING", $"Your name, {name}, is not allowed. It has been changed to {safeName} for your safety.");
+
             return safeName;
         }
         public static void AntiNameBan()

@@ -345,8 +345,10 @@ namespace iiMenu.Libraries.Audio
                 .Where(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9').Take(12).ToArray());
 
             // Lyrics swear, and a banned name gets you banned
-            if (name.Length == 0 || !CheckAutoBanListForName.CheckBanList(name))
+            if (name.Length == 0)
                 return;
+
+            name = Modules.Categories.Safety.LookalikeName(name, out _);
 
             // A repeated word still counts as the song going on
             lastLyricTime = Time.time;
