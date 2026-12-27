@@ -253,10 +253,16 @@ namespace iiMenu.Frontend
                         if (Mouse.current.leftButton.isPressed && !isMouseDown)
                         {
                             Ray ray = TPC.ScreenPointToRay(Mouse.current.position.ReadValue());
-                            bool worked = Physics.Raycast(ray, out RaycastHit hit, 512f, NoInvisLayerMask());
-                            if (worked)
+                            // The camera can move after physics last ran, and in first person your own body can be between it and the menu
+                            Physics.SyncTransforms();
+                            RaycastHit? hit = null;
+                            foreach (RaycastHit candidate in Physics.RaycastAll(ray, 512f, NoInvisLayerMask()))
+                                if ((!hit.HasValue || candidate.distance < hit.Value.distance) && (candidate.transform.IsChildOf(menu.transform) || candidate.transform.GetComponent<ButtonCollider>() != null))
+                                    hit = candidate;
+
+                            if (hit.HasValue)
                             {
-                                ButtonCollider collide = hit.transform.gameObject.GetComponent<ButtonCollider>();
+                                ButtonCollider collide = hit.Value.transform.gameObject.GetComponent<ButtonCollider>();
                                 if (collide != null)
                                 {
                                     collide.OnTriggerEnter(buttonCollider);

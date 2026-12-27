@@ -38,10 +38,21 @@ namespace iiMenu.Patches.Rigs
     public class WalkSimulatorHead
     {
         private static Type headDriver;
-        private static Type HeadDriver => headDriver ??= Chainloader.PluginInfos.Values
+        private static Type HeadDriver => headDriver ??= FindType("WalkSimulator.Rigging.HeadDriver");
+
+        private static Type inputHandler;
+        private static Type InputHandler => inputHandler ??= FindType("WalkSimulator.InputHandler");
+
+        private static Type FindType(string name) => Chainloader.PluginInfos.Values
             .Where(plugin => plugin.Instance != null)
-            .Select(plugin => plugin.Instance.GetType().Assembly.GetType("WalkSimulator.Rigging.HeadDriver"))
+            .Select(plugin => plugin.Instance.GetType().Assembly.GetType(name))
             .FirstOrDefault(type => type != null);
+
+        private static FieldInfo turn;
+        private static PropertyInfo lockCursor;
+        private static bool relockCursor;
+
+        private static bool MenuOnPC => Frontend.Settings.menu != null && Frontend.Settings.isOnPC;
 
         private static Transform look;
         private static Transform previousTarget;
@@ -60,19 +71,60 @@ namespace iiMenu.Patches.Rigs
         public class LateUpdate
         {
             public static bool Prepare() => Find("LateUpdate") != null;
-            public static MethodBase TargetMethod() => Find("LateUpdate");
+            public static MethodBase TargetMethod()
+            {
+                turn = AccessTools.Field(HeadDriver, "turn");
+                lockCursor = AccessTools.Property(HeadDriver, "LockCursor");
+                return Find("LateUpdate");
+            }
 
-            public static void Prefix(out Quaternion __state)
+            // WalkSimulator locks the cursor and turns you with the mouse, so the menu could not be clicked in first person
+            private static bool FreeMouse(object driver)
+            {
+                if (turn == null || lockCursor == null)
+                    return false;
+
+                if (!MenuOnPC)
+                {
+                    if (relockCursor)
+                    {
+                        relockCursor = false;
+                        lockCursor.SetValue(driver, true);
+                    }
+
+                    return false;
+                }
+
+                if ((bool)lockCursor.GetValue(driver))
+                {
+                    // A menu style that draws its own cursor has already freed and hidden the real one
+                    bool visible = Cursor.lockState != CursorLockMode.None || Cursor.visible;
+                    relockCursor = true;
+                    lockCursor.SetValue(driver, false);
+                    Cursor.visible = visible;
+                }
+
+                if (!(bool)turn.GetValue(driver))
+                    return false;
+
+                turn.SetValue(driver, false);
+                return true;
+            }
+
+            public static void Prefix(object __instance, out (Quaternion Rotation, bool StoppedTurning) __state)
             {
                 Transform head = GorillaTagger.Instance.offlineVRRig.head.rigTarget;
-                __state = head.rotation;
+                __state = (head.rotation, FreeMouse(__instance));
                 head.rotation = References.HeadCollider.transform.rotation;
             }
 
-            public static void Postfix(Quaternion __state)
+            public static void Postfix(object __instance, (Quaternion Rotation, bool StoppedTurning) __state)
             {
+                if (__state.StoppedTurning)
+                    turn.SetValue(__instance, true);
+
                 VRRig rig = GorillaTagger.Instance.offlineVRRig;
-                rig.head.rigTarget.rotation = __state;
+                rig.head.rigTarget.rotation = __state.Rotation;
 
                 if (look == null)
                 {
@@ -97,9 +149,29 @@ namespace iiMenu.Patches.Rigs
 
             public static void Postfix()
             {
+                relockCursor = false;
+
                 VRMap head = GorillaTagger.Instance?.offlineVRRig?.head;
                 if (head != null && look != null && head.overrideTarget == look)
                     head.overrideTarget = previousTarget;
+            }
+        }
+
+        // Typing in the menu would otherwise walk, emote and switch cameras
+        [HarmonyPatch]
+        public class Update
+        {
+            public static bool Prepare() => InputHandler != null && AccessTools.DeclaredMethod(InputHandler, "Update") != null;
+            public static MethodBase TargetMethod() => AccessTools.DeclaredMethod(InputHandler, "Update");
+
+            public static bool Prefix()
+            {
+                if (!MenuOnPC || !Frontend.Keyboard.inTextInput || !Frontend.Keyboard.isKeyboardPc)
+                    return true;
+
+                AccessTools.Field(InputHandler, "inputDirection")?.SetValue(null, Vector3.zero);
+                AccessTools.Field(InputHandler, "inputDirectionNoY")?.SetValue(null, Vector3.zero);
+                return false;
             }
         }
     }
