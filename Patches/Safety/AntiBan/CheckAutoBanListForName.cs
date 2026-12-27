@@ -42,7 +42,8 @@ namespace iiMenu.Patches.Safety.AntiBan
 
         public static bool CheckBanList(string nameToCheck)
         {
-            if (References.Computer == null || nameToCheck == null)
+            if (nameToCheck == null || References.Computer == null || References.Computer.anywhereTwoWeek == null
+                || References.Computer.anywhereOneWeek == null || References.Computer.exactOneWeek == null)
                 return true;
 
             nameToCheck = nameToCheck.ToLower();

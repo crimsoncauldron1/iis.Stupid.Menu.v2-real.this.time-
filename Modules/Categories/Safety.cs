@@ -269,28 +269,35 @@ namespace iiMenu.Modules.Categories
             }
             return new string(chars);
         }
-        public static void AntiNameBan()
+        public static string SafeName(string name)
         {
-            if (previousNickName != PhotonNetwork.LocalPlayer.NickName)
+            if (CheckAutoBanListForName.CheckBanList(name))
+                return name;
+
+            string safeName = SwapNameCharacters(name);
+            if (CheckAutoBanListForName.CheckBanList(safeName))
             {
-                string currentName = PhotonNetwork.LocalPlayer.NickName;
-                if (!CheckAutoBanListForName.CheckBanList(currentName))
-                {
-                    string swappedName = SwapNameCharacters(currentName);
-                    if (CheckAutoBanListForName.CheckBanList(swappedName))
-                    {
-                        Notifications.SendFormat("yellow", "WARNING", $"Your name, {currentName}, is not allowed. It has been changed to {swappedName} for your safety.");
-                        ChangeName(swappedName);
-                    }
-                    else
-                    {
-                        Notifications.SendFormat("red", "WARNING", $"Your name, {currentName}, is not allowed. It has been reset for your safety.");
-                        ChangeName(iiMenu.Extensions.Random.RandomString(8));
-                    }
-                }
+                Notifications.SendFormat("yellow", "WARNING", $"Your name, {name}, is not allowed. It has been changed to {safeName} for your safety.");
+                return safeName;
             }
 
-            previousNickName = PhotonNetwork.LocalPlayer.NickName;
+            for (int i = 0; i < 10 && !CheckAutoBanListForName.CheckBanList(safeName); i++)
+                safeName = iiMenu.Extensions.Random.RandomString(8);
+
+            Notifications.SendFormat("red", "WARNING", $"Your name, {name}, is not allowed. It has been reset for your safety.");
+            return safeName;
+        }
+        public static void AntiNameBan()
+        {
+            string name = PhotonNetwork.LocalPlayer.NickName;
+            if (name == previousNickName || References.Computer?.exactOneWeek == null)
+                return;
+
+            string safeName = SafeName(name);
+            if (safeName != name)
+                ChangeName(safeName);
+
+            previousNickName = safeName;
         }
         public static void FlushRPCs()
         {
