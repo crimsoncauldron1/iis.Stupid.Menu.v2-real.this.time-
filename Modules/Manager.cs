@@ -1762,6 +1762,7 @@ namespace iiMenu.Modules
                 new Module { name = "Instant Lab Doors", enableMethod = Fun.InstantLabDoors, method = Fun.InstantLabDoors, disableMethod = Fun.SlowLabDoors, toolTip = "Makes the stump lab doors open at warp speed.", legal = true},
                 new Module { name = "Silent Hand Taps on Tag", aliases = new[] { "No Hand Taps on Tag" }, method = Fun.SilentHandTapsOnTag, disableMethod = Fun.FixHandTaps, toolTip = "Makes your hand taps really quiet when you're tagged, good for ambush."},
                 new Module { name = $"Water Splash Hands {Bracket("green", "G")}", method = Fun.WaterSplashHands, toolTip = "Splashes water when holding <color=green>grip</color>.", settings = "Change Splash Size"},
+                new Module { name = "Sparkle Hands", displayName = $"Sparkle Hands {Bracket("green", "G")}", method = Fun.SparkleHands, disableMethod = Fun.DisableSparkleHands, toolTip = "Flickers a candy cane in your hands while you hold <color=green>grip</color>, making them sparkle."},
                 new Module { name = "Give Water Splash Hands Gun", method = Fun.GiveWaterSplashHandsGun, toolTip = "Gives whoever your hand desires the water splash hands mod.", settings = "Change Splash Size" },
 
                 new Module { name = "Water Splash Walk", method = Fun.WaterSplashWalk, toolTip = "Splashes water whenever you take a step."},
@@ -1770,6 +1771,9 @@ namespace iiMenu.Modules
                 new Module { name = "Water Splash Gun", method = Fun.WaterSplashGun, toolTip = "Splashes water wherever your hand desires.", settings = "Change Splash Size"},
                 new Module { name = "Water Splash All", method = Fun.WaterSplashAll, isTogglable = false, toolTip = "Splashes water on everyone in the room."},
                 new Module { name = "Water Splash On Touch", method = Fun.WaterSplashOnTouch, toolTip = "Splashes water whoever your hand touches.", settings = "Change Splash Size"},
+
+                new Module { name = "Render Line Gun", displayName = $"Render Line Gun {Bracket("green", "Balloon")}", method = Fun.RenderLineGun, disableMethod = Fun.StopRenderLine, toolTip = "Renders a line from your hand to wherever your hand desires, showing it for everyone. This requires a balloon."},
+                new Module { name = "Render Line Gun Projectile", displayName = $"Render Line Gun {Bracket("green", "Projectile")}", method = Fun.RenderProjectileLineGun, disableMethod = Fun.StopProjectileLine, toolTip = "Renders a line of sparks from your hand to wherever your hand desires, showing it for everyone. This uses the firework projectile."},
 
                 new Module { name = "Confuse Player Gun", method = Fun.ConfusePlayerGun, toolTip = "Makes whoever your hand desires look like they're going crazy by splashing water on their screen."},
                 new Module { name = "Confuse All Players", enableMethod = Fun.ConfuseAllPlayers, method = Fun.ConfuseAllPlayersSplash, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Splashes water on everyone's screens, making them look like they're going crazy."},
@@ -2333,6 +2337,7 @@ namespace iiMenu.Modules
                 new Module { name = "Fast Throw", method =() => { VelocityTracking.enabled = true; VelocityTracking.multipleFactor = 10f; }, disableMethod =() => VelocityTracking.enabled = false, toolTip = "Multiplies your throw factor by 10."},
                 new Module { name = "Slow Throw", method =() => { VelocityTracking.enabled = true; VelocityTracking.multipleFactor = 0.1f; }, disableMethod =() => VelocityTracking.enabled = false, toolTip = "Multiplies your throw factor by 0.1."},
                 new Module { name = "Steal Hoverboard Skin Gun", method = Hoverboards.StealHoverboardSkinGun, toolTip = "Lets you steal whoever your hand desires' skin of their hoverboard."},
+                new Module { name = "Small Hoverboards", enableMethod =() => HoverboardScale.enabled = true, disableMethod =() => HoverboardScale.enabled = false, toolTip = "Lets you grab hoverboards of any size, no matter how big or small you are."},
                 new Module { name = "Fast Hoverboard", method = Hoverboards.FastHoverboard, disableMethod = Hoverboards.FixHoverboard, toolTip = "Makes your hoverboard go really fast."},
                 new Module { name = "Slow Hoverboard", method = Hoverboards.SlowHoverboard, disableMethod = Hoverboards.FixHoverboard, toolTip = "Makes your hoverboard go really slow."},
                 new Module { name = "Rainbow Hoverboard", method = Hoverboards.RainbowHoverboard, toolTip = "Changes your hoverboard's color to be rainbow."},
@@ -2352,6 +2357,7 @@ namespace iiMenu.Modules
                 new Module { name = "Spam Spawn Hoverboards", method = Hoverboards.SpawnHoverboard, toolTip = "Spam spawns hoverboards at your player position."},
                 new Module { name = "Spawn Hoverboard", method = Hoverboards.SpawnHoverboard, isTogglable = false, toolTip = "Spawns a hoverboard at your player position."},
                 new Module { name = "Start All Races", method = Fun.StartAllRaces, isTogglable = false, toolTip = "Starts every race in the hoverboard map."},
+                new Module { name = "Small Hand Links", enableMethod =() => HandLinkScale.enabled = true, disableMethod =() => HandLinkScale.enabled = false, toolTip = "Lets you hold hands with players of any size, no matter how big or small you are."},
                 new Module { name = "Override Hand Link", method =() => HandLinkGrounded.enabled = true, disableMethod =() => HandLinkGrounded.enabled = false, toolTip = "Prioritizes you when you or others grab onto you."},
                 new Module { name = "Disable Hand Link", method =() => { References.LocalRig.leftHandLink.BreakLink(); References.LocalRig.rightHandLink.BreakLink(); }, toolTip = "Disables you from grabbing onto other players and them from grabbing onto you."},
                 new Module { name = "Anti Hand Link", method =() => HandLink.enabled = true, disableMethod =() => HandLink.enabled = false, toolTip = "Disables you from moving when grabbing onto other players."},
@@ -2706,11 +2712,11 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Projectile Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
 
-                new Module { name = $"Grab Projectile {Bracket("green", "G")}", method = Projectile.GrabProjectile, disableMethod = () => Projectile.previousGripHeld.Clear(), toolTip = "Grabs your selected projectile holding <color=green>grip</color>." },
+                new Module { name = $"Grab Projectile {Bracket("green", "G")}", method = Projectile.GrabProjectile, disableMethod = () => Projectile.previousGripHeld.Clear(), toolTip = "Grabs your selected projectile holding <color=green>grip</color>.", settings = "Change Projectile" },
                 new Module { name = $"Projectile Spam {Bracket("green", "G")}", method = Projectile.ProjectileSpam, toolTip = "Spams your selected projectile when holding <color=green>grip</color>.", settings = "Change Projectile" },
                 new Module { name = "Projectile Gun", method = Projectile.ProjectileGun, toolTip = "Spams your selected projectile at wherever your hand desires.", settings = "Change Projectile" },
-                new Module { name = $"Laser Spam {Bracket("green", "G")}", method = Projectile.LazerSpam, toolTip = "Spams your selected projectile out of your eyes like lasers when holding <color=green>grip</color>." },
-                new Module { name = "Give Projectile Spam Gun", method = Projectile.GiveProjectileSpamGun, toolTip = "Acts like the projectile spam, but you can give it to whoever your hand desires when they hold <color=green>grip</color>." },
+                new Module { name = $"Laser Spam {Bracket("green", "G")}", method = Projectile.LazerSpam, toolTip = "Spams your selected projectile out of your eyes like lasers when holding <color=green>grip</color>.", settings = "Change Projectile" },
+                new Module { name = "Give Projectile Spam Gun", method = Projectile.GiveProjectileSpamGun, toolTip = "Acts like the projectile spam, but you can give it to whoever your hand desires when they hold <color=green>grip</color>.", settings = "Change Projectile" },
                 new Module { name = $"Impact Spam {Bracket("green", "G")}", method = Projectile.ImpactSpam, toolTip = "Acts like the projectile spam, but uses the impacts instead." },
                 new Module { name = $"Impact Orbit {Bracket("green", "G")}", method = Projectile.ImpactOrbit, toolTip = "Orbits impact effects around you" },
                 new Module { name = $"Laser Eyes {Bracket("green", "G")}", method = Projectile.LazerEyes, toolTip = "Makes you shoot lasers out of your eyes when holding <color=green>grip</color>." },
@@ -2732,7 +2738,7 @@ namespace iiMenu.Modules
                 new Module { name = "Projectile Blind Gun", method = Projectile.ProjectileBlindGun, toolTip = "Blinds whoever your hand desires using the egg projectiles."},
                 new Module { name = "Projectile Blind All", enableMethod = Projectile.ProjectileBlindAll, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Blinds everybody in the room using the egg projectiles."},
 
-                new Module { name = "Projectile Nuke Gun", method = Projectile.ProjectileNukeGun, toolTip = "Spawns a lot of projectiles airstriking from the sky at wherever your hand desires."},
+                new Module { name = "Projectile Nuke Gun", method = Projectile.ProjectileNukeGun, toolTip = "Spawns a lot of projectiles airstriking from the sky at wherever your hand desires.", settings = "Change Projectile" },
 
                 new Module { name = $"Projectile Rain {Bracket("green", "T")}", method = Projectile.ProjectileRain, toolTip = "Rains projectiles around you when holding <color=green>trigger</color>.", settings = "Change Projectile"},
                 new Module { name = $"Projectile Hail {Bracket("green", "T")}", method = Projectile.ProjectileHail, toolTip = "Hails projectiles around you when holding <color=green>trigger</color>.", settings = "Change Projectile"},

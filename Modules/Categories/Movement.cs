@@ -1824,11 +1824,11 @@ namespace iiMenu.Modules.Categories
                 References.Tagger.StartVibration(false, hapticStrength, References.Tagger.tapHapticDuration);
             }
         }
-        private static BalloonHoldable GetTargetBalloon()
+        public static BalloonHoldable GetTargetBalloon()
         {
             foreach (BalloonHoldable balloo in GetAllType<BalloonHoldable>())
             {
-                if (balloo.IsMyItem())
+                if (balloo.gameObject.activeInHierarchy && balloo.IsMyItem())
                     return balloo;
             }
             if (Time.time > loaoalsode)

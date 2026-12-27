@@ -479,6 +479,59 @@ namespace iiMenu.Modules.Categories
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
             }
         }
+        private static float sparkleDelay;
+        private static bool sparkleOn;
+
+        public static void SparkleHands()
+        {
+            if (Time.time > sparkleDelay)
+            {
+                sparkleDelay = Time.time + 0.1f;
+                sparkleOn = !sparkleOn;
+            }
+
+            SetSparkle(true, leftGrab && sparkleOn);
+            SetSparkle(false, rightGrab && sparkleOn);
+        }
+
+        public static void DisableSparkleHands()
+        {
+            SetSparkle(true, false);
+            SetSparkle(false, false);
+        }
+
+        private static void SetSparkle(bool left, bool active) =>
+            HoldProjectile("Holiday Treats_ Candy Cane", left, active);
+
+        private static SnowballThrowable HoldProjectile(string name, bool left, bool active)
+        {
+            ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.FindProjectile(name);
+            if (entry == null)
+                return null;
+
+            entry.Resolve();
+            SnowballThrowable projectile = left ? entry.ThrowableLeft : entry.ThrowableRight;
+            EquipmentInteractor hands = EquipmentInteractor.instance;
+            if (projectile == null || hands == null)
+                return null;
+
+            if (projectile.gameObject.activeSelf == active)
+                return projectile;
+
+            if (active && (left ? hands.leftHandHeldEquipment : hands.rightHandHeldEquipment) != null)
+                return null;
+
+            projectile.SetSnowballActiveLocal(active);
+
+            // Left in the hand, the game would throw it when grip is let go
+            if (left)
+                hands.leftHandHeldEquipment = null;
+            else
+                hands.rightHandHeldEquipment = null;
+
+            return projectile;
+        }
+
         public static void WaterSplashHands()
         {
             if (Time.time > splashDel && (rightGrab || leftGrab))
@@ -541,6 +594,133 @@ namespace iiMenu.Modules.Categories
             {
                 WaterSplash(NewPointer.transform.position, RandomQuaternion());
             });
+        }
+
+        private static BalloonHoldable lineBalloon;
+        private static float lineBalloonRange;
+        private static float lineBalloonLength;
+        private static float lineBalloonStrength;
+
+        public static void RenderLineGun()
+        {
+            GunLibrary.Aim(gunData =>
+            {
+                if (GunLibrary.GetGunInput(true))
+                    RenderBalloonLine(gunData.NewPointer.transform.position);
+                else
+                    StopRenderLine();
+            }, new GunLibrary.GunSettings { onIdle = StopRenderLine });
+        }
+
+        private static void RenderBalloonLine(Vector3 end)
+        {
+            if (lineBalloon == null || !lineBalloon.gameObject.activeInHierarchy)
+            {
+                lineBalloon = Movement.GetTargetBalloon();
+                if (lineBalloon == null)
+                    return;
+
+                BalloonDynamics original = lineBalloon.GetComponent<BalloonDynamics>();
+                lineBalloonRange = lineBalloon.maxDistanceFromOwner;
+                lineBalloonLength = original.stringLength;
+                lineBalloonStrength = original.stringStrength;
+            }
+
+            BalloonDynamics dynamics = lineBalloon.GetComponent<BalloonDynamics>();
+            Vector3 hand = GunLibrary.SwapGunHand ? References.LeftHand.position : References.RightHand.position;
+
+            lineBalloon.balloonState = BalloonHoldable.BalloonStates.Normal;
+            lineBalloon.maxDistanceFromOwner = float.MaxValue;
+            lineBalloon.currentState = GunLibrary.SwapGunHand ? TransferrableObject.PositionState.InLeftHand : TransferrableObject.PositionState.InRightHand;
+
+            lineBalloon.rigidbodyInstance.isKinematic = true;
+            dynamics.stringLength = 512f;
+            dynamics.stringStrength = 512f;
+            dynamics.enableDynamics = false;
+
+            lineBalloon.transform.up = end - hand;
+            lineBalloon.transform.position += end - dynamics.knot.transform.position;
+        }
+
+        public static void StopRenderLine()
+        {
+            if (lineBalloon == null)
+                return;
+
+            BalloonDynamics dynamics = lineBalloon.GetComponent<BalloonDynamics>();
+
+            lineBalloon.transform.position = GunLibrary.SwapGunHand ? References.LeftHand.position : References.RightHand.position;
+            lineBalloon.transform.rotation = Quaternion.identity;
+            lineBalloon.maxDistanceFromOwner = lineBalloonRange;
+            lineBalloon.rigidbodyInstance.isKinematic = false;
+            dynamics.stringLength = lineBalloonLength;
+            dynamics.stringStrength = lineBalloonStrength;
+            dynamics.enableDynamics = true;
+            lineBalloon.currentState = TransferrableObject.PositionState.Dropped;
+            lineBalloon = null;
+        }
+
+        private static bool projectileLineActive;
+        private static bool projectileLineAtEnd;
+        private static float projectileLineDelay;
+
+        public static void RenderProjectileLineGun()
+        {
+            GunLibrary.Aim(gunData =>
+            {
+                if (GunLibrary.GetGunInput(true))
+                    RenderProjectileLine(gunData.NewPointer.transform.position);
+                else
+                    StopProjectileLine();
+            }, new GunLibrary.GunSettings { onIdle = StopProjectileLine, layerMask = References.Player.locomotionEnabledLayers });
+        }
+
+        private static void RenderProjectileLine(Vector3 end)
+        {
+            bool left = GunLibrary.SwapGunHand;
+            SnowballThrowable firework = HoldProjectile("Fireworks", left, true);
+            if (firework == null)
+                return;
+
+            // The fuse would run out and launch it
+            firework.destroyTimer = 0f;
+            projectileLineActive = true;
+
+            if (Time.time < projectileLineDelay)
+                return;
+
+            projectileLineDelay = Time.time + 0.05f;
+            projectileLineAtEnd = !projectileLineAtEnd;
+
+            VRRig rig = References.LocalRig;
+            if (projectileLineAtEnd)
+            {
+                rig.enabled = false;
+                rig.transform.position = end;
+                (left ? rig.leftHand : rig.rightHand).rigTarget.position = end;
+            }
+            else
+            {
+                rig.enabled = true;
+                rig.PostTick();
+                rig.enabled = false;
+            }
+
+            rig.justTeleportedSendsRemaining = 3;
+            SendSerialize(rig.GetPhotonView());
+        }
+
+        public static void StopProjectileLine()
+        {
+            if (!projectileLineActive)
+                return;
+
+            projectileLineActive = false;
+            projectileLineAtEnd = false;
+
+            HoldProjectile("Fireworks", true, false);
+            HoldProjectile("Fireworks", false, false);
+            References.LocalRig.enabled = true;
         }
 
         public static void WaterSplashAll()
