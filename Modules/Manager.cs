@@ -61,6 +61,9 @@ using iiMenu.Patches.Voice;
 using iiMenu.Patches.Weapons;
 using System;
 using System.Collections.Generic;
+using Valve.Newtonsoft.Json;
+using UnityEngine.Networking;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using TMPro;
@@ -4884,7 +4887,7 @@ namespace iiMenu.Modules
                 results.Add(keyed[i].module);
         }
 
-        private static readonly Dictionary<string, int> SearchPriorities = BuildSearchPriorities();
+        private static Dictionary<string, int> SearchPriorities = BuildSearchPriorities();
 
         private static Dictionary<string, int> BuildSearchPriorities()
         {
@@ -4905,11 +4908,37 @@ namespace iiMenu.Modules
                 "Shutdown Headset Gun", "Upside Down Head", "Emote DANCE MOVES", "Broken Neck", "Spin Head X"
             };
 
+            return RankSearchNames(names);
+        }
+
+        private static Dictionary<string, int> RankSearchNames(string[] names)
+        {
             Dictionary<string, int> priorities = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < names.Length; i++)
                 priorities[names[i]] = Mathf.Max(1, 100 - i);
 
             return priorities;
+        }
+
+        // The most enabled mods of the last 30 days, the built in list stays if the server can't be reached
+        public static IEnumerator LoadSearchPriorities()
+        {
+            using UnityWebRequest request = UnityWebRequest.Get(PluginInfo.ServerAPI + "/popularmods");
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                Logs.LogError($"Could not load /popularmods: {request.error}");
+                yield break;
+            }
+
+            try
+            {
+                string[] names = JsonConvert.DeserializeObject<string[]>(request.downloadHandler.text);
+                if (names != null && names.Length > 0)
+                    SearchPriorities = RankSearchNames(names);
+            }
+            catch (Exception swallowed) { Logs.Debug(swallowed); }
         }
 
         private static int SearchRank(Module v, string query)

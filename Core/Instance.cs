@@ -105,6 +105,7 @@ namespace iiMenu.Core
                     ServerData.DisableTelemetry = true;
             });
             Safe("player spawn hook", () => GorillaTagger.OnPlayerSpawned(LoadMenu));
+            Safe("search priorities", () => StartCoroutine(iiMenu.Modules.Manager.LoadSearchPriorities()));
         }
 
         private void CreateDirectories()
