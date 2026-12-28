@@ -2906,14 +2906,14 @@ namespace iiMenu.Modules.Categories
 
         public static void DisableMiningCooldown(bool enabled)
         {
-            Voxel_Pickaxe pickaxe = GetObject("Player Objects/Local VRRig/Local Gorilla Player(Clone)/rig/hand.R/VIMVoxelPickaxe").GetComponent<Voxel_Pickaxe>();
+            Voxel_Pickaxe pickaxe = References.LocalRig.transform.Find("rig/hand.R/VIMVoxelPickaxe").GetComponent<Voxel_Pickaxe>();
             if (pickaxe)
                 pickaxe.hitCooldown = enabled ? 0 : 0.5f;
         }
 
         public static void StationaryMining(bool enabled)
         {
-            Voxel_Pickaxe pickaxe = GetObject("Player Objects/Local VRRig/Local Gorilla Player(Clone)/rig/hand.R/VIMVoxelPickaxe").GetComponent<Voxel_Pickaxe>();
+            Voxel_Pickaxe pickaxe = References.LocalRig.transform.Find("rig/hand.R/VIMVoxelPickaxe").GetComponent<Voxel_Pickaxe>();
             if (pickaxe)
             {
                 pickaxe.minHitSpeed = enabled ? 0 : 1;
