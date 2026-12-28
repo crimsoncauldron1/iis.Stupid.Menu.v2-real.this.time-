@@ -848,7 +848,7 @@ namespace iiMenu.Modules.Categories.Gamemode
                 Vector3 positionArchive = References.LocalRig.transform.position;
                 SendSerialize(References.LocalRig.GetPhotonView(), new RaiseEventOptions { TargetActors = PhotonNetwork.PlayerList.Where(plr => plr.ActorNumber != PhotonNetwork.MasterClient.ActorNumber).Select(plr => plr.ActorNumber).ToArray() });
 
-                References.LocalRig.transform.position = new Vector3(99999f, 99999f, 99999f);
+                References.LocalRig.transform.position = new Vector3(UnityEngine.Random.Range(-99999f,99999f), 99999f, UnityEngine.Random.Range(-99999f, 99999f));
                 SendSerialize(References.LocalRig.GetPhotonView(), new RaiseEventOptions { TargetActors = new[] { PhotonNetwork.MasterClient.ActorNumber } });
 
                 RPCProtection();
