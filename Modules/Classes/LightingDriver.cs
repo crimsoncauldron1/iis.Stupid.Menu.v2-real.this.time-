@@ -68,7 +68,11 @@ namespace iiMenu.Modules.Classes
         public static float ShadowWidth = 0.42f;
         public static int ViewMode = ViewCombined;
 
-        public static bool Fast;
+        public static readonly string[] QualityNames = { "Max", "High", "Medium", "Low", "Potato" };
+        public const int QualityMax = 0, QualityHigh = 1, QualityMedium = 2, QualityLow = 3, QualityPotato = 4;
+        public static int Quality = QualityHigh;
+        public static bool Fast => Quality >= QualityLow;
+        public static float On(float strength) => Quality == QualityPotato ? 0f : strength;
         public static float AmbientOcclusion = 0.7f;
         public static float AmbientOcclusionRadius = 0.6f;
         public static float SunShadow = 0.5f;
@@ -380,9 +384,9 @@ namespace iiMenu.Modules.Classes
             if (material == null || pass == null)
                 return;
 
-            material.SetFloat("_Bounce", Fast ? 0f : Bounce);
-            material.SetFloat("_Reflection", Reflection);
-            material.SetInt("_Steps", Fast ? Mathf.Min(Steps, 6) : Steps);
+            material.SetFloat("_Bounce", Quality >= QualityMedium ? 0f : Bounce);
+            material.SetFloat("_Reflection", On(Reflection));
+            material.SetInt("_Steps", Fast ? Mathf.Min(Steps, 6) : Quality == QualityMedium ? Mathf.Min(Steps, 8) : Quality == QualityMax ? Mathf.Min(Steps * 2, 48) : Steps);
             material.SetFloat("_Blur", Fast ? 0f : Blur);
             material.SetFloat("_Focus", Focus);
             material.SetFloat("_Exposure", Exposure);
@@ -392,38 +396,38 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_ShadowStrength", ShadowStrength);
             material.SetFloat("_ShadowWidth", ShadowWidth);
 
-            material.SetFloat("_Ao", AmbientOcclusion);
+            material.SetFloat("_Ao", On(AmbientOcclusion));
             material.SetFloat("_AoRadius", AmbientOcclusionRadius);
-            material.SetFloat("_Sss", Subsurface);
-            material.SetFloat("_Rim", Rim);
-            material.SetFloat("_Anisotropy", Anisotropy);
-            material.SetFloat("_NormalMap", NormalMap);
-            material.SetFloat("_RoughnessMap", RoughnessMap);
-            material.SetFloat("_SlipReflection", SlipReflection);
-            material.SetFloat("_Planar", Planar);
-            material.SetFloat("_Caustics", Caustics);
-            material.SetFloat("_Fog", Fog);
-            material.SetFloat("_Rays", Rays);
-            material.SetFloat("_Bloom", Bloom);
-            material.SetFloat("_Flare", Flare);
-            material.SetFloat("_Sparkle", Sparkle);
+            material.SetFloat("_Sss", On(Subsurface));
+            material.SetFloat("_Rim", On(Rim));
+            material.SetFloat("_Anisotropy", On(Anisotropy));
+            material.SetFloat("_NormalMap", On(NormalMap));
+            material.SetFloat("_RoughnessMap", On(RoughnessMap));
+            material.SetFloat("_SlipReflection", On(SlipReflection));
+            material.SetFloat("_Planar", On(Planar));
+            material.SetFloat("_Caustics", On(Caustics));
+            material.SetFloat("_Fog", On(Fog));
+            material.SetFloat("_Rays", On(Rays));
+            material.SetFloat("_Bloom", On(Bloom));
+            material.SetFloat("_Flare", On(Flare));
+            material.SetFloat("_Sparkle", On(Sparkle));
             material.SetFloat("_BloomMode", BloomBright ? 1f : 0f);
             material.SetFloat("_ToneMap", ToneMap ? 1f : 0f);
-            material.SetFloat("_MotionBlur", MotionBlur);
+            material.SetFloat("_MotionBlur", On(MotionBlur));
             material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
 
             pass.viewMode = ViewMode;
-            pass.divisor = Fast ? 4 : 2;
+            pass.divisor = Quality == QualityMax ? 1 : Quality == QualityHigh ? 2 : Quality == QualityMedium ? 3 : 4;
             pass.excludeOverlay = ExcludeOverlay;
-            pass.volume = Fog > 0f || Rays > 0f;
-            pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
-            pass.bloom = Bloom > 0f;
-            pass.sparkle = Sparkle > 0f;
+            pass.volume = On(Fog) > 0f || On(Rays) > 0f;
+            pass.occlusion = pass.volume || On(AmbientOcclusion) > 0f || On(SunShadow) > 0f || On(Subsurface) > 0f || On(Rim) > 0f || On(Caustics) > 0f;
+            pass.bloom = On(Bloom) > 0f;
+            pass.sparkle = On(Sparkle) > 0f;
             pass.smallSparkle = Fast;
-            pass.motionBlur = MotionBlur > 0f;
+            pass.motionBlur = On(MotionBlur) > 0f;
             pass.playerMask = MapSaturation != 1f;
-            pass.composite = pass.playerMask || RoughnessMap > 0f || SlipReflection > 0f || pass.occlusion || pass.bloom || Flare > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
-                ShadowStrength > 0f || ReferenceFinish > 0f || Bounce > 0f || Reflection > 0f || Blur > 0f || Exposure != 0f || Saturation != 1f;
+            pass.composite = pass.playerMask || On(RoughnessMap) > 0f || On(SlipReflection) > 0f || pass.occlusion || pass.bloom || On(Flare) > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || On(Planar) > 0f || On(NormalMap) > 0f ||
+                ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || (!Fast && Blur > 0f) || Exposure != 0f || Saturation != 1f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
             material.SetFloat("_UseVolume", pass.volume ? 1f : 0f);

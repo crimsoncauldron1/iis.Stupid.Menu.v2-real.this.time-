@@ -463,8 +463,8 @@ namespace iiMenu.Modules.Classes
         {
             int mask = BlockingLayers();
 
-            bool needSun = LightingDriver.SunShadow > 0f || LightingDriver.Rays > 0f || LightingDriver.Fog > 0f ||
-                LightingDriver.Subsurface > 0f || LightingDriver.Rim > 0f || LightingDriver.Caustics > 0f;
+            bool needSun = LightingDriver.On(LightingDriver.SunShadow) > 0f || LightingDriver.On(LightingDriver.Rays) > 0f || LightingDriver.On(LightingDriver.Fog) > 0f ||
+                LightingDriver.On(LightingDriver.Subsurface) > 0f || LightingDriver.On(LightingDriver.Rim) > 0f || LightingDriver.On(LightingDriver.Caustics) > 0f;
 
             if (needSun)
             {
@@ -520,7 +520,7 @@ namespace iiMenu.Modules.Classes
 
             // Caves and rooms are baked dark already, so sun shadows fade out where no sun gets in
             sunOpen = Mathf.MoveTowards(sunOpen, Mathf.InverseLerp(0.04f, 0.25f, sunShare), Time.unscaledDeltaTime);
-            material.SetFloat("_SunShadow", LightingDriver.SunShadow * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, rain));
+            material.SetFloat("_SunShadow", LightingDriver.On(LightingDriver.SunShadow) * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, rain));
 
             hasFloor = Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
             if (hasFloor)
@@ -541,7 +541,7 @@ namespace iiMenu.Modules.Classes
 
         private void UpdateWater(Vector3 head)
         {
-            if (LightingDriver.Planar <= 0f && LightingDriver.Caustics <= 0f)
+            if (LightingDriver.On(LightingDriver.Planar) <= 0f && LightingDriver.On(LightingDriver.Caustics) <= 0f)
             {
                 material.SetInt("_WaterCount", 0);
                 ShowSheets();
@@ -610,7 +610,7 @@ namespace iiMenu.Modules.Classes
 
             sheets.Clear();
             pass.water.Clear();
-            if (LightingDriver.Planar <= 0f) return;
+            if (LightingDriver.On(LightingDriver.Planar) <= 0f) return;
             for (int i = 0; i < count; i++)
             {
                 foreach (MeshRenderer sheet in seas[i].sheets)
@@ -627,7 +627,7 @@ namespace iiMenu.Modules.Classes
         {
             if (this == null || material == null || pass == null) return;
 
-            bool own = sheets.Count > 0 && LightingDriver.Planar > 0f && camera.cameraType == CameraType.Game && pass.Covers(camera) &&
+            bool own = sheets.Count > 0 && LightingDriver.On(LightingDriver.Planar) > 0f && camera.cameraType == CameraType.Game && pass.Covers(camera) &&
                 camera != probe && camera != mirror && !water.Any(sea => sea.Contains(camera.transform.position));
             if (camera == mirror) return;
 
@@ -685,7 +685,7 @@ namespace iiMenu.Modules.Classes
         // A small height map around the player in which hands, bodies and rain push the water and the waves travel on
         private void UpdateRipples(Vector3 head)
         {
-            int sea = LightingDriver.Planar <= 0f ? -1 : water.FindIndex(bounds =>
+            int sea = LightingDriver.On(LightingDriver.Planar) <= 0f ? -1 : water.FindIndex(bounds =>
                 head.y > bounds.max.y - 3f && head.y < bounds.max.y + 12f &&
                 head.x > bounds.min.x - 6f && head.x < bounds.max.x + 6f && head.z > bounds.min.z - 6f && head.z < bounds.max.z + 6f);
             if (sea < 0)
@@ -1193,7 +1193,7 @@ namespace iiMenu.Modules.Classes
 
         private void UpdateEmissive()
         {
-            bool wanted = LightingDriver.Bloom > 0f && !LightingDriver.BloomBright;
+            bool wanted = LightingDriver.On(LightingDriver.Bloom) > 0f && !LightingDriver.BloomBright;
             pass.emissive.Clear();
             pass.emissiveMask = wanted;
             if (!wanted) return;
@@ -1281,7 +1281,7 @@ namespace iiMenu.Modules.Classes
         // Slipperiness belongs to the colliders. Most of the map's visible meshes are merged and no longer carry it.
         private void UpdateSlippery(Vector3 head)
         {
-            if (LightingDriver.SlipReflection <= 0f && LightingDriver.RoughnessMap <= 0f)
+            if (LightingDriver.On(LightingDriver.SlipReflection) <= 0f && LightingDriver.On(LightingDriver.RoughnessMap) <= 0f)
             {
                 pass.gloss.Clear();
                 slippery.Clear();
@@ -1397,11 +1397,11 @@ namespace iiMenu.Modules.Classes
             for (int i = 0; i < MaxViews; i++)
                 mirrorEyes[i] = Vector4.zero;
 
-            float planarFloor = LightingDriver.PlanarFloor ? LightingDriver.Planar : 0f;
+            float planarFloor = LightingDriver.PlanarFloor ? LightingDriver.On(LightingDriver.Planar) : 0f;
             int slot = 0;
             int used = -1;
 
-            if (LightingDriver.Planar > 0f && !LightingDriver.Fast && cameras.Count > 0)
+            if (LightingDriver.On(LightingDriver.Planar) > 0f && !LightingDriver.Fast && cameras.Count > 0)
             {
                 Vector3 head = cameras[0].transform.position;
                 int count = Mathf.Min(MaxWater, water.Count);
@@ -1454,8 +1454,8 @@ namespace iiMenu.Modules.Classes
         // One side of a cube map per step. It does not depend on where the player looks, so reflections hold still.
         private void RenderProbe()
         {
-            bool wanted = cameras.Count > 0 && ((pass.gloss.Count > 0 && LightingDriver.SlipReflection > 0f) ||
-                (water.Count > 0 && LightingDriver.Planar > 0f && (LightingDriver.Fast || water.Count > 1)));
+            bool wanted = cameras.Count > 0 && ((pass.gloss.Count > 0 && LightingDriver.On(LightingDriver.SlipReflection) > 0f) ||
+                (water.Count > 0 && LightingDriver.On(LightingDriver.Planar) > 0f && (LightingDriver.Fast || water.Count > 1)));
             if (!wanted)
             {
                 probeSide = 0;
@@ -1530,8 +1530,9 @@ namespace iiMenu.Modules.Classes
                 pass.planarCamera = mirror;
             }
 
-            int tall = Mathf.Clamp((int)(view.pixelHeight * scale), 128, 900);
-            int wide = Mathf.Clamp((int)(tall * (view.pixelWidth / (float)Mathf.Max(1, view.pixelHeight))), 128, 1600);
+            scale *= LightingDriver.Quality == LightingDriver.QualityMax ? 1.6f : LightingDriver.Quality == LightingDriver.QualityMedium ? 0.6f : 1f;
+            int tall = Mathf.Clamp((int)(view.pixelHeight * scale), 128, LightingDriver.Quality == LightingDriver.QualityMax ? 1440 : 900);
+            int wide = Mathf.Clamp((int)(tall * (view.pixelWidth / (float)Mathf.Max(1, view.pixelHeight))), 128, LightingDriver.Quality == LightingDriver.QualityMax ? 2560 : 1600);
             RenderTexture texture = mirrorTextures[slot];
             if (texture == null || texture.width != wide || texture.height != tall)
             {
