@@ -641,6 +641,12 @@ namespace iiMenu.Frontend
                                 slideAudio.gameObject.SetActive(false);
                         }
 
+                        foreach (TagEffects.IHandEffectsTrigger highFive in GhostRig.GetComponentsInChildren<TagEffects.IHandEffectsTrigger>(true))
+                        {
+                            if (highFive is Behaviour trigger)
+                                trigger.enabled = false;
+                        }
+
                         if (GhostRig.TryGetComponent(out OwnershipGaurd ownershipGuard))
                             ownershipGuard.enabled = false;
 
@@ -670,7 +676,7 @@ namespace iiMenu.Frontend
                         legacyGhostViewRight.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
                     }
 
-                    if ((!References.LocalRig.enabled || ghostException) && !disableGhostview)
+                    if ((!References.LocalRig.enabled || ghostException) && !disableGhostview && !HumanRig.Standing)
                     {
                         Color color = Manager.GetIndex("Swap Ghostview Colors").enabled ? buttonColors[1].GetCurrentColor() : backgroundColor.GetCurrentColor();
 

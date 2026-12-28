@@ -57,6 +57,7 @@ namespace iiMenu.Modules.Classes
 
         public static readonly string[] ModeNames = { "Double Rig", "Photon Bot" };
         public static int Mode;
+        public static bool ShowFlicker;
 
         public static bool Enabled { get; private set; }
         public static bool Grounded { get; private set; }
@@ -94,6 +95,8 @@ namespace iiMenu.Modules.Classes
         private static float nextSend;
         private static bool sendLegs;
         private static bool warned;
+        private static HumanBody.Rig ownPose;
+        private static bool ownElbows, shownAsLegs;
 
         /// <summary>Where the feet are, straight under the head.</summary>
         public static Vector3 Feet
@@ -134,6 +137,8 @@ namespace iiMenu.Modules.Classes
             animation = null;
             Object.Destroy(body);
             RemoveLegs();
+            if (References.LocalRig != null)
+                TakeOffLegs(References.LocalRig);
             GorillaIK.playerIK?.ResetIKData();
             Rig.EnableRig();
 
@@ -164,12 +169,12 @@ namespace iiMenu.Modules.Classes
         {
             if (animation == null || References.LocalRig == null) return;
 
-            ghostException = true;
             ViewSerialization.OverrideSerialization ??= HoldBackOwnRig;
             if (!InVR && !Movement.FortniteEmotes.Detached && !OtherMovement("Source Movement") && !OtherMovement("Walk Simulator") && !OtherMovement("WASD Fly"))
                 Movement.WASDLook();
 
             VRRig rig = References.LocalRig;
+            TakeOffLegs(rig);
             bool ownArms = InVR && !Emoting;
             Animator human = Emoting ? Movement.FortniteEmotes.Body : animator;
             if (human == null) return;
@@ -198,7 +203,28 @@ namespace iiMenu.Modules.Classes
             HumanBody.Rig bottom = HumanBody.Legs(human, top);
             lastLegs = bottom;
             Send(rig, bottom);
-            ShowLegs(rig, bottom);
+
+            bool flicker = ShowFlicker && !UsesBot;
+            if (flicker)
+                RemoveLegs();
+            else
+                ShowLegs(rig, bottom);
+
+            if (flicker && sendLegs)
+            {
+                ownPose = Read(rig);
+                ownElbows = rig.myIk != null && rig.myIk.usingUpdatedIK;
+                shownAsLegs = true;
+                Pose(rig, bottom);
+            }
+        }
+
+        private static void TakeOffLegs(VRRig rig)
+        {
+            if (!shownAsLegs) return;
+            shownAsLegs = false;
+            Pose(rig, ownPose);
+            rig.myIk.usingUpdatedIK = ownElbows;
         }
 
         // The body trails behind the camera while standing and follows it while moving.
@@ -290,10 +316,10 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
+            sendLegs = !sendLegs;
             if (!Core.Networking.InRoom) return;
 
             // The far away send in between makes everyone else snap instead of slide.
-            sendLegs = !sendLegs;
             Vector3 position = rig.transform.position;
             Quaternion rotation = rig.transform.rotation;
             HumanBody.Rig own = Read(rig);
@@ -423,8 +449,10 @@ namespace iiMenu.Modules.Classes
         public sealed class HumanRigDriver : MonoBehaviour
         {
             private const float ProbeRadius = 0.12f;
-            private const float ProbeStart = 0.6f;
             private const float SnapDown = 0.25f;
+            private const float StepHeight = 0.45f;
+            private const float LegRadius = 0.1f;
+            private const float LegHeight = 1.2f;
 
             private float held;
             private float lastJumpPress = -1f;
@@ -451,18 +479,52 @@ namespace iiMenu.Modules.Classes
                 // Something else pushed us up since the last step, so this is a jump.
                 bool leaving = velocity.y > (Grounded ? held : 0f) + 0.8f;
                 Vector3 feet = Feet;
-                bool found = Physics.SphereCast(feet + Vector3.up * ProbeStart, ProbeRadius, Vector3.down, out RaycastHit hit, ProbeStart - ProbeRadius + SnapDown, References.Player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore);
+                LayerMask layers = References.Player.locomotionEnabledLayers;
+
+                // The game keeps the head out of the ground, so anything between it and the feet has the legs inside it.
+                float height = References.HeadCollider.transform.position.y - feet.y;
+                bool found = Physics.SphereCast(feet + Vector3.up * height, ProbeRadius, Vector3.down, out RaycastHit hit, height - ProbeRadius + SnapDown, layers, QueryTriggerInteraction.Ignore);
                 float gap = found ? feet.y - hit.point.y : float.MaxValue;
-                bool stand = found && !leaving && hit.normal.y > 0.5f && gap < (Grounded ? SnapDown : 0.02f);
+                bool walkable = found && hit.normal.y > 0.5f;
+                bool stand = walkable && !leaving && gap < (Grounded ? SnapDown : 0.02f);
 
                 if (stand)
-                    velocity.y = held = Mathf.Clamp(-gap * 15f, -4f, 2f);
+                {
+                    float climb = -(velocity.x * hit.normal.x + velocity.z * hit.normal.z) / hit.normal.y;
+                    velocity.y = held = Mathf.Clamp(climb - gap * 15f, -8f, 5f);
+                }
                 Grounded = stand;
 
                 if (WalksItself)
                     velocity = Walk(velocity);
 
+                if (found && !walkable && gap < 0f)
+                    velocity = PushOut(velocity, hit.normal, Mathf.Min(-gap * hit.normal.y * 15f, 3f));
+                velocity = BlockLegs(velocity, feet, layers);
+
                 rigidbody.linearVelocity = velocity;
+            }
+
+            private static Vector3 PushOut(Vector3 velocity, Vector3 normal, float speed) =>
+                velocity + normal * Mathf.Max(0f, speed - Vector3.Dot(velocity, normal));
+
+            // Walls below the head stop the legs too. Anything lower than a step is climbed instead.
+            private static Vector3 BlockLegs(Vector3 velocity, Vector3 feet, LayerMask layers)
+            {
+                Vector3 low = feet + Vector3.up * (StepHeight + LegRadius);
+                Vector3 high = feet + Vector3.up * (LegHeight - LegRadius);
+                for (int i = 0; i < 2; i++)
+                {
+                    Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
+                    if (flat.sqrMagnitude < 0.0001f ||
+                        !Physics.CapsuleCast(low, high, LegRadius, flat.normalized, out RaycastHit wall, flat.magnitude * Time.fixedDeltaTime + 0.05f, layers, QueryTriggerInteraction.Ignore) ||
+                        wall.normal.y > 0.5f)
+                        break;
+
+                    velocity = PushOut(velocity, new Vector3(wall.normal.x, 0f, wall.normal.z).normalized, 0f);
+                }
+
+                return velocity;
             }
 
             private Vector3 Walk(Vector3 velocity)
