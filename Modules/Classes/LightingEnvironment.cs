@@ -464,7 +464,7 @@ namespace iiMenu.Modules.Classes
             material.SetMatrix("_SkyStars", skyClock.Stars);
             material.SetFloat("_SkyDrift", cloudDrift);
             material.SetVector("_SkyTune", new Vector4(LightingDriver.Stars, LightingDriver.Twinkle, LightingDriver.DiscSize, LightingDriver.SkyGlow));
-            material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, material.GetTexture("_MoonTex") != null ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Quality >= LightingDriver.QualityMedium ? 1f : 0f));
+            material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, LightingDriver.HasMoon ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Quality >= LightingDriver.QualityMedium ? 1f : 0f));
             material.SetFloat("_SkyStorm", storm);
         }
 

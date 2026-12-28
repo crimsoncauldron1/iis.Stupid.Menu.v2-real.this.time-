@@ -313,6 +313,9 @@ namespace iiMenu.Modules.Classes
             return index >= 0 && shader.GetPropertyDefaultFloatValue(index) >= ShaderVersion;
         }
 
+        private static Texture2D moon;
+        public static bool HasMoon => moon != null;
+
         private void OnBundleReady(AssetBundle bundle)
         {
             if (destroyed)
@@ -327,7 +330,7 @@ namespace iiMenu.Modules.Classes
             }
 
             material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            Texture2D moon = bundle.LoadAsset<Texture2D>("Assets/Moon.png");
+            moon = bundle.LoadAsset<Texture2D>("Assets/Moon.png");
             if (moon != null)
                 material.SetTexture("_MoonTex", moon);
             pass = ScriptableObject.CreateInstance<LightingPass>();
