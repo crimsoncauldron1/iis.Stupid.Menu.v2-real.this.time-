@@ -379,6 +379,13 @@ namespace iiMenu.Modules.Categories.Sound
 
             void Play()
             {
+                if (!Networking.InRoom)
+                {
+                    Notifications.SendFormat("red", "ERROR", "You are not in a room.");
+                    playButton.SetEnabled(false);
+                    return;
+                }
+
                 if (Soundboard.OverlapAudio)
                 {
                     Fun.PlayAudio(soundPath, BotMicrophone.TakesSoundboard);
@@ -393,8 +400,11 @@ namespace iiMenu.Modules.Categories.Sound
 
                     System.Collections.IEnumerator Reload()
                     {
-                        while (!Audio.activeSounds.ContainsKey(hash))
+                        while (playButton.enabled && !Audio.activeSounds.ContainsKey(hash))
                             yield return null;
+
+                        if (!playButton.enabled)
+                            yield break;
 
                         LoadSoundProperties(soundName, soundPath, hash);
                         ReloadMenu();
@@ -406,13 +416,10 @@ namespace iiMenu.Modules.Categories.Sound
 
             void Stop()
             {
-                if (Audio.activeSounds.ContainsKey(hash))
-                {
-                    playButton.displayName = "Play";
-                    StopSoundboardSound(hash);
-                    LoadSoundProperties(soundName, soundPath, hash);
-                    ReloadMenu();
-                }
+                playButton.displayName = "Play";
+                StopSoundboardSound(hash);
+                LoadSoundProperties(soundName, soundPath, hash);
+                ReloadMenu();
             }
 
             string FormatDuration(double totalSeconds)
