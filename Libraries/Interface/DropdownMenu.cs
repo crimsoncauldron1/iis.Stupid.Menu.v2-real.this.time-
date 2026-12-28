@@ -510,14 +510,14 @@ namespace iiMenu.Libraries.Interface
         {
             Image button = Box(row.transform, new Vector2(x, 4f), new Vector2(26f, RowHeight - 8f), Button);
             Label(button.transform, increment ? "+" : "-", 0f, 0f, 26f, RowHeight - 8f, 18f, Color.white, TextAlignmentOptions.Center);
-            window.hits.Add(new Hit { rect = button.rectTransform, click = () => Modules.Manager.ToggleIncremental(module.name, increment, false) });
+            window.hits.Add(new Hit { rect = button.rectTransform, click = () => Modules.Manager.ToggleIncremental(module.name, increment, false, category: window.state.category) });
         }
 
         private void Activate(Window window, Module module, bool isCategory)
         {
             if (!isCategory)
             {
-                Manager.Toggle(module.name, true, true);
+                Manager.Toggle(module.name, true, true, window.state.category);
                 return;
             }
 

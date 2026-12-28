@@ -5273,6 +5273,7 @@ exit 0";
             {
                 foreach (Module v in buttonlist)
                 {
+                    if (Manager.IsLocked(v)) continue;
                     string voiceName = VoiceName(v);
                     if (voiceName.Length > 0)
                         voiceTargets.Add((voiceName, v));
@@ -5332,6 +5333,12 @@ exit 0";
 
             if (mod != null)
             {
+                if (Manager.IsLocked(mod))
+                {
+                    Toggle(mod.name, true, true);
+                    return;
+                }
+
                 Notifications.SendFormat(mod.enabled ? "red" : "green", "VOICE", (mod.enabled ? "Disabling " : "Enabling ") + (mod.RenderName) + "...", 3000);
                 if (dynamicSounds)
                     LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Menu/confirm.ogg", "Audio/Menu/confirm.ogg", clip => DictationPlay(clip, buttonClickVolume / 10f));

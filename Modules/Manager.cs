@@ -1952,18 +1952,18 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Legacy Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
 
-                new Module { master = true, name = "Zone Instant Crash Gun", aliases = new[] { "Crash Gun", "App Quit Gun" }, method = Master.ZoneAppQuitGun, toolTip = "Shoot someone to instantly crash them."},
-                new Module { master = true, name = "Zone Instant Crash All", aliases = new[] { "Crash All", "App Quit All" }, method = Master.ZoneAppQuitAll, isTogglable = false, toolTip = "Instantly crashes everyone in ghost reactor."},
-                new Module { master = true, name = "Zone Instant Crash Touch", aliases = new[] { "Crash Touch", "App Quit Touch" }, method = Master.ZoneAppQuitTouch, toolTip = "Touch someone to instantly crash them."},
-                new Module { master = true, name = "Zone Instant Crash On Touch", aliases = new[] { "Crash On Touch", "App Quit On Touch" }, method = Master.ZoneAppQuitOnTouch, toolTip = "When someone touches you, they will instantly crash."},
-                new Module { master = true, name = "Zone Instant Crash Aura", aliases = new[] { "Crash Aura", "App Quit Aura" }, method = Master.InstantCrashAura, toolTip = "Instantly crashes everyone that comes near you."},
-                new Module { master = true, name = "Zone Instant Crash On Enter", aliases = new[] { "Crash On Enter", "App Quit On Enter" }, enableMethod =() => iiMenu.Patches.Safety.AppQuitOnEnter.enabled = true, disableMethod =() => iiMenu.Patches.Safety.AppQuitOnEnter.enabled = false, toolTip = "When someone enters your zone, they will instantly crash."},
+                new Module { master = true, name = "Zone Instant Crash Gun", aliases = new[] { "Crash Gun", "App Quit Gun" }, method = Master.ZoneAppQuitGun, legacy = true, toolTip = "Shoot someone to instantly crash them."},
+                new Module { master = true, name = "Zone Instant Crash All", aliases = new[] { "Crash All", "App Quit All" }, method = Master.ZoneAppQuitAll, isTogglable = false, legacy = true, toolTip = "Instantly crashes everyone in ghost reactor."},
+                new Module { master = true, name = "Zone Instant Crash Touch", aliases = new[] { "Crash Touch", "App Quit Touch" }, method = Master.ZoneAppQuitTouch, legacy = true, toolTip = "Touch someone to instantly crash them."},
+                new Module { master = true, name = "Zone Instant Crash On Touch", aliases = new[] { "Crash On Touch", "App Quit On Touch" }, method = Master.ZoneAppQuitOnTouch, legacy = true, toolTip = "When someone touches you, they will instantly crash."},
+                new Module { master = true, name = "Zone Instant Crash Aura", aliases = new[] { "Crash Aura", "App Quit Aura" }, method = Master.InstantCrashAura, legacy = true, toolTip = "Instantly crashes everyone that comes near you."},
+                new Module { master = true, name = "Zone Instant Crash On Enter", aliases = new[] { "Crash On Enter", "App Quit On Enter" }, enableMethod =() => iiMenu.Patches.Safety.AppQuitOnEnter.enabled = true, disableMethod =() => iiMenu.Patches.Safety.AppQuitOnEnter.enabled = false, legacy = true, toolTip = "When someone enters your zone, they will instantly crash."},
 
                 new Module { master = true, name = "Beach Score Orange", method =() => Master.BeachScore(1), isTogglable = false, legacy = true, toolTip = "Makes the orange team in beach score by 1. Requires master client."},
                 new Module { master = true, name = "Beach Score Blue", method =() => Master.BeachScore(0), isTogglable = false, legacy = true, toolTip = "Makes the blue team in beach score by 1. Requires master client."},
 
-                new Module { name = "Arcade Teleporter Effect Spam", method = Fun.ArcadeTeleporterEffectSpam, toolTip = "Spams the effects on the virtual stump teleporters in the arcade when holding <color=green>trigger</color>."},
-                new Module { name = "Stump Teleporter Effect Spam", method = Fun.StumpTeleporterEffectSpam, toolTip = "Spams the effects on the virtual stump teleporter in forest when holding <color=green>trigger</color>."},
+                new Module { name = "Arcade Teleporter Effect Spam", method = Fun.ArcadeTeleporterEffectSpam, legacy = true, toolTip = "Spams the effects on the virtual stump teleporters in the arcade when holding <color=green>trigger</color>."},
+                new Module { name = "Stump Teleporter Effect Spam", method = Fun.StumpTeleporterEffectSpam, legacy = true, toolTip = "Spams the effects on the virtual stump teleporter in forest when holding <color=green>trigger</color>."},
 
                 new Module { name = "Unload Map Gun", method = iiMenu.Modules.Categories.Legacy.UnloadMapGun, legacy = true, toolTip = "Forcefully unloads the current custom map when your hand points at someone." },
                 new Module { name = "Unload Map All", aliases = new[] { "Force Unload Custom Map" }, method = iiMenu.Modules.Categories.Legacy.ForceUnloadCustomMap, isTogglable = false, legacy = true, toolTip = "Forcefully unloads the current custom map for everyone." },
@@ -4117,6 +4117,27 @@ namespace iiMenu.Modules
         }
 
         private const string DetectedCategory = "Detected Mods";
+        private const string LegacyCategory = "Legacy Mods";
+
+        /// <summary>Detected and legacy mods only turn on from inside their own category, or from a bind once it has been opened.</summary>
+        public static bool IsLocked(Module module, string category = null)
+        {
+            if (module.enabled || !(module.detected || module.legacy)) return false;
+            if ((module.detected && !allowDetected) || (module.legacy && !allowLegacy)) return true;
+
+            return !toggledByBind && (category ?? CurrentCategoryName) != (module.detected ? DetectedCategory : LegacyCategory);
+        }
+
+        private static void RefuseLocked(Module module, string category)
+        {
+            string home = module.detected ? DetectedCategory : LegacyCategory;
+            if ((category ?? CurrentCategoryName) != home)
+                Notifications.SendFormat("red", "ERROR", $"This mod can only be turned on from the {home} category.");
+            else if (module.detected && !allowDetected)
+                Detected.EnterDetectedTab();
+            else
+                EnterLegacyTab();
+        }
 
         // Anything flagged detected lives in the Detected Mods category, wherever it was declared
         [RunOnLaunch(LaunchPriority.Scene)]
@@ -4319,7 +4340,7 @@ namespace iiMenu.Modules
         public static bool toggledByBind;
         public static bool enabledDirectly;
 
-        public static void Toggle(string buttonText, bool fromMenu = false, bool ignoreForce = false)
+        public static void Toggle(string buttonText, bool fromMenu = false, bool ignoreForce = false, string category = null)
         {
             switch (buttonText)
             {
@@ -4490,14 +4511,9 @@ namespace iiMenu.Modules
 
                                         break;
                                     }
-                                case true when target.detected && !allowDetected:
+                                case true when IsLocked(target, category):
                                     {
-                                        Notifications.SendFormat("red", "ERROR", "This mod is detected and requires permission to run.");
-                                        break;
-                                    }
-                                case true when target.legacy && !allowLegacy:
-                                    {
-                                        Notifications.SendFormat("red", "ERROR", "This mod is legacy and requires permission to run.");
+                                        RefuseLocked(target, category);
                                         break;
                                     }
                                 default:
@@ -4608,7 +4624,7 @@ namespace iiMenu.Modules
         public static void Toggle(Module buttonInfo, bool fromMenu = false, bool ignoreForce = false) =>
             Toggle(buttonInfo.name, fromMenu, ignoreForce);
 
-        public static void ToggleIncremental(string buttonText, bool increment, bool reload = true, bool ignoreForce = false)
+        public static void ToggleIncremental(string buttonText, bool increment, bool reload = true, bool ignoreForce = false, string category = null)
         {
             Module target = Manager.GetIndex(buttonText);
             if (target != null)
@@ -4719,14 +4735,9 @@ namespace iiMenu.Modules
 
                             break;
                         }
-                    case true when target.detected && !allowDetected:
+                    case true when IsLocked(target, category):
                         {
-                            Notifications.SendFormat("red", "ERROR", "This mod is detected and requires permission to run.");
-                            break;
-                        }
-                    case true when target.legacy && !allowLegacy:
-                        {
-                            Notifications.SendFormat("red", "ERROR", "This mod is legacy and requires permission to run.");
+                            RefuseLocked(target, category);
                             break;
                         }
                     default:
@@ -4913,8 +4924,8 @@ namespace iiMenu.Modules
                     if (button.firstFrame) button.firstFrame = false;
                     else if (button.method != null)
                     {
-                        if (button.detected && !allowDetected) return;
-                        if (button.legacy && !allowLegacy) return;
+                        if (button.detected && !allowDetected) continue;
+                        if (button.legacy && !allowLegacy) continue;
                         Classes.GunLibrary.RunningModule = button;
                         InvokeModule(button, button.method.Invoke);
                         Classes.GunLibrary.RunningModule = null;

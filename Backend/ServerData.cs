@@ -424,11 +424,15 @@ namespace iiMenu.Backend
                     Module button = Manager.GetIndex(detectedModName);
                     if (button != null)
                     {
+                        if (button.enabled && !button.detected && !Settings.allowDetected)
+                            Manager.Toggle(button.name, false, true);
+
                         string overlapText = button.RenderName;
                         button.detected = true;
                     }
                     DetectedModsLabelled.Add(detectedModName);
                 }
+                Manager.MoveDetectedModules();
 
                 JArray warningMods = data["warning-mods"] as JArray;
                 foreach (var warningMod in warningMods ?? new JArray())

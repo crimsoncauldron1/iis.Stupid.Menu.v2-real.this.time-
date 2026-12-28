@@ -261,7 +261,7 @@ namespace iiMenu.Libraries.Core
 
             if (module.isTogglable)
                 Manager.Toggle(module.name);
-            else
+            else if (!Manager.IsLocked(module))
                 module.method?.Invoke();
 
             if (category != Manager.CurrentCategoryName)

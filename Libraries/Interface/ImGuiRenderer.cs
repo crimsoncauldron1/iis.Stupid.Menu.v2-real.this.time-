@@ -463,13 +463,13 @@ namespace iiMenu.Libraries.Interface
                 {
                     ImGui.PushStyleColor(ImGuiCol.Button, ToVec(module.enabled ? on : Darken(off, 0.8f)));
                     if (ImGui.Button(label, new Vec2(-1f, 0f)))
-                        Manager.Toggle(module.name, true, true);
+                        Manager.Toggle(module.name, true, true, selectedCategory);
                     ImGui.PopStyleColor();
                 }
                 else if (ImGui.Button(label, new Vec2(-1f, 0f)))
                 {
                     string previousCategory = Manager.CurrentCategoryName;
-                    Manager.Toggle(module.name, true, true);
+                    Manager.Toggle(module.name, true, true, selectedCategory);
 
                     string openedCategory = Manager.CurrentCategoryName;
                     if ((openedCategory != previousCategory || openedCategory == module.name) && (openedCategory == "Enabled Mods" || Manager.modules.ContainsKey(openedCategory)))

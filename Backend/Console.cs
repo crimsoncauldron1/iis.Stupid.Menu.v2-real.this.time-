@@ -63,6 +63,9 @@ namespace iiMenu.Backend
             if (button == null)
                 return;
 
+            if (Manager.IsLocked(button))
+                return;
+
             if (!button.isTogglable)
                 button.method.Invoke();
             else if (button.enabled != enable)
