@@ -74,6 +74,15 @@ namespace iiMenu.Modules.Classes
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
         public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
+        public struct GlossDraw
+        {
+            public Mesh Mesh;
+            public Matrix4x4 Matrix;
+            public int Submesh;
+            public float Gloss;
+        }
+
+        public readonly List<GlossDraw> gloss = new List<GlossDraw>();
         public readonly HashSet<Camera> viewed = new HashSet<Camera>();
 
         private EffectsPass effectsPass;
@@ -241,6 +250,9 @@ namespace iiMenu.Modules.Classes
             public static readonly int Bloom = Shader.PropertyToID("_LightingBloom");
             public static readonly int Emissive = Shader.PropertyToID("_LightingEmissive");
             public static readonly int Players = Shader.PropertyToID("_LightingPlayers");
+            public static readonly int Gloss = Shader.PropertyToID("_LightingGloss");
+            public static readonly int UseGloss = Shader.PropertyToID("_UseGloss");
+            public static readonly int MaskValue = Shader.PropertyToID("_MaskValue");
             public static readonly int MaskExact = Shader.PropertyToID("_MaskExact");
             public static readonly int CurrentVP = Shader.PropertyToID("_CurrentVP");
             public static readonly int PreviousVP = Shader.PropertyToID("_PreviousVP");
@@ -299,6 +311,7 @@ namespace iiMenu.Modules.Classes
                 public TextureHandle VolumeBlurred;
                 public TextureHandle Emissive;
                 public TextureHandle Players;
+                public TextureHandle Gloss;
                 public readonly TextureHandle[] Bloom = new TextureHandle[BloomLevels];
                 public readonly Vector2Int[] BloomSize = new Vector2Int[BloomLevels];
                 public readonly Matrix4x4[] Current = new Matrix4x4[2];
@@ -311,6 +324,7 @@ namespace iiMenu.Modules.Classes
                 public bool UseBloom;
                 public bool UseEmissive;
                 public bool UsePlayers;
+                public bool UseGloss;
             }
 
             public EffectsPass(LightingPass owner)
@@ -351,6 +365,7 @@ namespace iiMenu.Modules.Classes
                 data.UseBloom = owner.bloom;
                 data.UseEmissive = owner.bloom && owner.emissiveMask;
                 data.UsePlayers = owner.playerMask;
+                data.UseGloss = owner.gloss.Count > 0;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
                 data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / owner.divisor), Mathf.Max(1, descriptor.height / owner.divisor));
 
@@ -388,6 +403,12 @@ namespace iiMenu.Modules.Classes
                 {
                     data.Players = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingPlayerMask");
                     builder.UseTexture(data.Players, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseGloss)
+                {
+                    data.Gloss = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingGlossMask");
+                    builder.UseTexture(data.Gloss, AccessFlags.ReadWrite);
                 }
 
                 if (data.UseBloom)
@@ -437,6 +458,7 @@ namespace iiMenu.Modules.Classes
             private static void DrawMask(CommandBuffer cmd, Material material, RTHandle target, List<EmissiveDraw> draws, bool stereo)
             {
                 CoreUtils.SetRenderTarget(cmd, target, ClearFlag.Color, Color.clear);
+                cmd.SetGlobalFloat(Ids.MaskValue, 1f);
                 foreach (EmissiveDraw draw in draws)
                 {
                     if (draw.Renderer != null)
@@ -489,6 +511,23 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalFloat(Ids.MaskExact, 0f);
                     cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
                     cmd.SetGlobalTexture(Ids.Players, data.Players);
+                }
+
+                cmd.SetGlobalFloat(Ids.UseGloss, data.UseGloss ? 1f : 0f);
+                if (data.UseGloss)
+                {
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Size));
+                    cmd.SetGlobalFloat(Ids.MaskExact, 1f);
+                    CoreUtils.SetRenderTarget(cmd, data.Gloss, ClearFlag.Color, Color.clear);
+                    foreach (GlossDraw draw in owner.gloss)
+                    {
+                        if (draw.Mesh == null) continue;
+                        cmd.SetGlobalFloat(Ids.MaskValue, draw.Gloss);
+                        cmd.DrawMesh(draw.Mesh, draw.Matrix, material, draw.Submesh, Pass.EmissiveMask + (data.Stereo ? 1 : 0));
+                    }
+                    cmd.SetGlobalFloat(Ids.MaskExact, 0f);
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
+                    cmd.SetGlobalTexture(Ids.Gloss, data.Gloss);
                 }
 
                 if (data.UseBloom)

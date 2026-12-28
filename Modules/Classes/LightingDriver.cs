@@ -40,7 +40,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 3f;
+        private const float ShaderVersion = 4f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -77,6 +77,7 @@ namespace iiMenu.Modules.Classes
         public static float Anisotropy = 0.5f;
         public static float NormalMap;
         public static float RoughnessMap;
+        public static float SlipReflection = 0.5f;
         public static float Planar = 0.8f;
         public static bool PlanarFloor;
         public static float Caustics = 0.6f;
@@ -337,6 +338,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_Anisotropy", Anisotropy);
             material.SetFloat("_NormalMap", NormalMap);
             material.SetFloat("_RoughnessMap", RoughnessMap);
+            material.SetFloat("_SlipReflection", SlipReflection);
             material.SetFloat("_Planar", Planar);
             material.SetFloat("_Caustics", Caustics);
             material.SetFloat("_Fog", Fog);
@@ -355,7 +357,7 @@ namespace iiMenu.Modules.Classes
             pass.bloom = Bloom > 0f;
             pass.motionBlur = MotionBlur > 0f;
             pass.playerMask = MapSaturation != 1f;
-            pass.composite = pass.playerMask || pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
+            pass.composite = pass.playerMask || RoughnessMap > 0f || SlipReflection > 0f || pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
                 ShadowStrength > 0f || ReferenceFinish > 0f || Bounce > 0f || Reflection > 0f || Blur > 0f || Exposure != 0f || Saturation != 1f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);

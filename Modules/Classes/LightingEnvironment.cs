@@ -86,6 +86,14 @@ namespace iiMenu.Modules.Classes
         private string skyLoaded = SkyOff;
         private Task<Radiance> skyTask;
 
+        private const float SlipRange = 40f;
+        private readonly Collider[] nearby = new Collider[4096];
+        private int nearbyCount;
+        private int nearbyNext;
+        private float nextSlipScan;
+        private List<LightingPass.GlossDraw> slippery = new List<LightingPass.GlossDraw>();
+        private Mesh cube;
+
         private float nextPlayerScan;
         private readonly List<LightingPass.EmissiveDraw> playerParts = new List<LightingPass.EmissiveDraw>();
         private readonly List<Renderer> rigRenderers = new List<Renderer>();
@@ -281,6 +289,7 @@ namespace iiMenu.Modules.Classes
                 UpdateSky();
                 UpdateEmissive();
                 UpdatePlayers();
+                UpdateSlippery(head);
             }
             catch (Exception e)
             {
@@ -770,6 +779,89 @@ namespace iiMenu.Modules.Classes
                     pass.players.Add(part);
             }
         }
+
+        #endregion
+
+        #region Slippery surfaces
+
+        // Slipperiness belongs to the colliders. Most of the map's visible meshes are merged and no longer carry it.
+        private void UpdateSlippery(Vector3 head)
+        {
+            if (LightingDriver.SlipReflection <= 0f && LightingDriver.RoughnessMap <= 0f)
+            {
+                pass.gloss.Clear();
+                slippery.Clear();
+                nearbyCount = nearbyNext = 0;
+                return;
+            }
+
+            if (nearbyNext >= nearbyCount && Time.time >= nextSlipScan)
+            {
+                nextSlipScan = Time.time + 1f;
+                nearbyCount = Physics.OverlapSphereNonAlloc(head, SlipRange, nearby, BlockingLayers(), QueryTriggerInteraction.Ignore);
+                nearbyNext = 0;
+                slippery.Clear();
+            }
+
+            if (nearbyNext >= nearbyCount) return;
+
+            int end = Mathf.Min(nearbyNext + 250, nearbyCount);
+            for (; nearbyNext < end; nearbyNext++)
+            {
+                if (nearby[nearbyNext] != null)
+                    AddSlippery(nearby[nearbyNext]);
+                nearby[nearbyNext] = null;
+            }
+
+            if (nearbyNext < nearbyCount) return;
+            pass.gloss.Clear();
+            pass.gloss.AddRange(slippery);
+        }
+
+        private void AddSlippery(Collider collider)
+        {
+            List<GTPlayer.MaterialData> surfaces = References.Player.materialData;
+            float Slide(int index) => index >= 0 && index < surfaces.Count && surfaces[index].overrideSlidePercent ? surfaces[index].slidePercent : 0f;
+
+            MeshCollider meshCollider = collider as MeshCollider;
+            Mesh mesh = meshCollider != null ? meshCollider.sharedMesh : null;
+
+            if (collider.TryGetComponent(out GorillaSurfaceOverride surface))
+            {
+                float slide = surface.slidePercentageOverride >= 0f ? surface.slidePercentageOverride : Slide(surface.overrideIndex);
+                if (slide < 0.1f) return;
+
+                if (mesh != null)
+                {
+                    for (int i = 0; i < mesh.subMeshCount; i++)
+                        AddGloss(mesh, collider.transform.localToWorldMatrix, i, slide);
+                }
+                else if (collider is BoxCollider box)
+                {
+                    if (cube == null)
+                        cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                    AddGloss(cube, box.transform.localToWorldMatrix * Matrix4x4.TRS(box.center, Quaternion.identity, box.size), 0, slide);
+                }
+                return;
+            }
+
+            if (mesh == null || meshCollider.convex || !collider.TryGetComponent(out Renderer renderer)) return;
+
+            renderer.GetSharedMaterials(shared);
+            for (int i = 0; i < shared.Count && i < mesh.subMeshCount; i++)
+            {
+                if (shared[i] == null) continue;
+                string surfaceName = shared[i].name;
+                if (surfaceName.EndsWith("Uber"))
+                    surfaceName = surfaceName.Substring(0, surfaceName.Length - 4);
+                float slide = Slide(surfaces.FindIndex(entry => entry.matName == surfaceName));
+                if (slide >= 0.1f)
+                    AddGloss(mesh, collider.transform.localToWorldMatrix, i, slide);
+            }
+        }
+
+        private void AddGloss(Mesh mesh, Matrix4x4 matrix, int submesh, float slide) =>
+            slippery.Add(new LightingPass.GlossDraw { Mesh = mesh, Matrix = matrix, Submesh = submesh, Gloss = Mathf.Clamp01(slide) });
 
         #endregion
 
