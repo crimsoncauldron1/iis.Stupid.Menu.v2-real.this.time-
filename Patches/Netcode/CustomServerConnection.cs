@@ -64,7 +64,7 @@ namespace iiMenu.Patches.Netcode
             public static void Prefix(LoadBalancingPeer __instance, ref AuthenticationValues authValues)
             {
                 if (__instance.ServerAddress != null && customAddresses.Contains(__instance.ServerAddress))
-                    authValues = new AuthenticationValues { AuthType = CustomAuthenticationType.Custom, AuthGetParameters = CustomServers.Login };
+                    authValues = new AuthenticationValues { AuthType = CustomAuthenticationType.Custom, AuthGetParameters = "key=" + CustomServers.Key };
             }
         }
 

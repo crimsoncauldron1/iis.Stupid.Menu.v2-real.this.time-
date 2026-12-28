@@ -84,19 +84,6 @@ namespace iiMenu.Libraries.Networking
             }
         }
 
-        // The server gives an id to the first key that uses it, so bots leave it out
-        public static string Login
-        {
-            get
-            {
-                string id = following ? null : ManagerRegistry.PlayFabAuthenticator?.GetPlayFabPlayerId();
-                if (!following && string.IsNullOrEmpty(id))
-                    id = PlayFabCache.LoadAccount()?.PlayFabId;
-
-                return "key=" + Key + (string.IsNullOrEmpty(id) ? "" : "&id=" + id);
-            }
-        }
-
         private static string NewKey()
         {
             byte[] random = new byte[32];

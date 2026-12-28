@@ -65,20 +65,17 @@ namespace iiMenu.Libraries.Networking
                 });
         }
 
-        public static GetUserInventoryResult LoadInventory() => Load<GetUserInventoryResult>("Inventory");
-        public static AccountInfo LoadAccount() => Load<AccountInfo>("Account");
-
-        private static T Load<T>(string name) where T : class
+        public static GetUserInventoryResult LoadInventory()
         {
             try
             {
-                string path = $"{Folder}/{name}.json";
+                string path = $"{Folder}/Inventory.json";
                 lock (fileLock)
-                    return File.Exists(path) ? JsonConvert.DeserializeObject<T>(File.ReadAllText(path)) : null;
+                    return File.Exists(path) ? JsonConvert.DeserializeObject<GetUserInventoryResult>(File.ReadAllText(path)) : null;
             }
             catch (Exception e)
             {
-                Logs.LogError($"Failed to load PlayFab {name}: {e}");
+                Logs.LogError($"Failed to load PlayFab Inventory: {e}");
                 return null;
             }
         }
