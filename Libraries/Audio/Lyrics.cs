@@ -23,6 +23,7 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.Language;
 using iiMenu.Modules;
 using iiMenu.Patches.Safety.AntiBan;
 using iiMenu.Libraries.QuickSongWS;
@@ -147,6 +148,7 @@ namespace iiMenu.Libraries.Audio
                 if (request.result != UnityWebRequest.Result.Success || key != track)
                     yield break;
 
+                List<Line> chosen;
                 try
                 {
                     float Off(JToken result) => duration > 0f ? Mathf.Abs(((float?)result["duration"] ?? 0f) - duration) : 0f;
@@ -163,16 +165,43 @@ namespace iiMenu.Libraries.Audio
 
                     // Some word timed copies are missing whole verses, so those lose to a complete line timed one
                     int longest = found.Max(candidate => candidate.Length);
-                    lines = found
+                    chosen = found
                         .Where(candidate => candidate.Length >= longest * 0.85f)
                         .OrderByDescending(candidate => Off(candidate.Result) <= 3f)
                         .ThenByDescending(candidate => candidate.Lines.Any(line => line.Words.Count > 0))
                         .ThenBy(candidate => Off(candidate.Result))
                         .First().Lines;
-                    yield break;
                 }
-                catch (Exception swallowed) { Logs.Debug(swallowed); }
+                catch (Exception swallowed)
+                {
+                    Logs.Debug(swallowed);
+                    continue;
+                }
+
+                yield return Pronounce(chosen);
+                if (key == track)
+                    lines = chosen;
+                yield break;
             }
+        }
+
+        // Fonts without Japanese and the like would only show boxes
+        private static IEnumerator Pronounce(List<Line> parsed)
+        {
+            bool Unreadable(string text) => text.Any(c => char.IsLetter(c) && !activeFont.HasCharacter(c, true, true));
+
+            List<Line> foreign = parsed.Where(line => Unreadable(line.Text)).ToList();
+            List<Word> words = foreign.SelectMany(line => line.Words).Where(word => Unreadable(word.Text)).ToList();
+            if (foreign.Count == 0)
+                yield break;
+
+            Dictionary<string, string> said = new Dictionary<string, string>();
+            yield return Translations.GetPronunciations(foreign.Select(line => line.Text).Concat(words.Select(word => word.Text)), said);
+
+            foreach (Line line in foreign)
+                line.Text = said.GetValueOrDefault(line.Text, line.Text);
+            foreach (Word word in words)
+                word.Text = said.GetValueOrDefault(word.Text, word.Text);
         }
 
         private static List<Line> ParseLyricsFile(string file)

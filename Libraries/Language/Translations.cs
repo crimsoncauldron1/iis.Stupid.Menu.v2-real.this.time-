@@ -24,7 +24,9 @@ using iiMenu.Libraries.Core;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -133,6 +135,47 @@ namespace iiMenu.Libraries.Language
             if (string.IsNullOrEmpty(translation)) yield break;
             translateCache[text] = translation;
             onTranslated?.Invoke(translation);
+        }
+
+        // Writes each text the way it is said in plain letters. Texts that could not be converted are left out.
+        public static IEnumerator GetPronunciations(IEnumerable<string> texts, Dictionary<string, string> results)
+        {
+            string[] waiting = texts.Distinct().ToArray();
+            for (int start = 0; start < waiting.Length; start += 100)
+            {
+                string[] batch = waiting.Skip(start).Take(100).ToArray();
+                WWWForm form = new WWWForm();
+                form.AddField("q", string.Join("\n|\n", batch.Select(text => text.Replace('|', ' '))));
+
+                using UnityWebRequest request = UnityWebRequest.Post("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm", form);
+                request.timeout = 10;
+                yield return request.SendWebRequest();
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Logs.LogWarning($"Pronunciation request failed: {request.error}");
+                    continue;
+                }
+
+                try
+                {
+                    if (!(JArray.Parse(request.downloadHandler.text)[0] is JArray sentences))
+                        continue;
+
+                    string[] said = string.Concat(sentences.Select(sentence => (string)sentence[3])).Split('|');
+                    if (said.Length != batch.Length)
+                        continue;
+
+                    for (int i = 0; i < batch.Length; i++)
+                    {
+                        string plain = new string(said[i].Normalize(NormalizationForm.FormD)
+                            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).Trim();
+                        if (plain.Length > 0)
+                            results[batch[i]] = plain;
+                    }
+                }
+                catch (Exception e) { Logs.LogError($"Pronunciation parse error: {e}"); }
+            }
         }
     }
 }
