@@ -34,6 +34,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.XR;
 using static iiMenu.Frontend.Settings;
 using static iiMenu.Libraries.Controls.Controllers;
+using BodyTracking = iiMenu.Modules.Categories.Rig.BodyTracking;
 using Object = UnityEngine.Object;
 
 namespace iiMenu.Modules.Classes
@@ -67,6 +68,7 @@ namespace iiMenu.Modules.Classes
 
         private const string BundleName = "human";
         private const float EyeHeight = 0.14f;
+        public const float FullHeight = EyeHeight + HumanBody.HeadHeight;
         private const float JumpSpeed = 4.85f;
         private const float CrouchDepth = 0.5f;
         private const float CrouchSpeed = 1.2f;
@@ -89,6 +91,7 @@ namespace iiMenu.Modules.Classes
         private static GameObject body;
         private static Animator animator;
         private static HumanAnimator animation;
+        private static BodyCalibration.Rest rest;
         private static HumanRigDriver driver;
         private static LagGhost.Ghost legs;
         private static VRRig legsSource;
@@ -109,7 +112,7 @@ namespace iiMenu.Modules.Classes
             get
             {
                 Vector3 head = References.HeadCollider.transform.position;
-                return new Vector3(head.x, head.y - EyeHeight - HumanBody.HeadHeight + crouched, head.z);
+                return new Vector3(head.x, head.y - FullHeight + (BodyTracking.FeetTracked ? BodyTracking.Lowered : crouched), head.z);
             }
         }
 
@@ -168,6 +171,8 @@ namespace iiMenu.Modules.Classes
             body.name = "iiMenu_HumanRig";
             Object.DontDestroyOnLoad(body);
             animator = body.GetComponent<Animator>();
+            animator.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            rest = new BodyCalibration.Rest(animator);
             animation = new HumanAnimator(animator, clips);
         }
 
@@ -185,8 +190,18 @@ namespace iiMenu.Modules.Classes
             Animator human = Emoting ? Movement.FortniteEmotes.Body : animator;
             if (human == null) return;
 
+            BodyTracking.Update();
+
             HumanBody.Rig top;
-            if (ownArms)
+            HumanBody.Rig bottom;
+            if (ownArms && BodyTracking.Calibrating)
+            {
+                rig.enabled = false;
+                StandStill(out top, out bottom);
+                Pose(rig, top);
+                armsPosed = true;
+            }
+            else if (ownArms)
             {
                 if (armsPosed)
                 {
@@ -199,6 +214,7 @@ namespace iiMenu.Modules.Classes
                 rig.enabled = false;
                 Animate(rig.transform.eulerAngles.y);
                 top = new HumanBody.Rig { position = rig.transform.position, rotation = rig.transform.rotation };
+                bottom = BodyTracking.Legs(top, HumanBody.Legs(human, top));
             }
             else
             {
@@ -211,9 +227,9 @@ namespace iiMenu.Modules.Classes
                     AimTop(ref top);
                 Pose(rig, top);
                 armsPosed = true;
+                bottom = HumanBody.Legs(human, top);
             }
 
-            HumanBody.Rig bottom = HumanBody.Legs(human, top);
             lastLegs = bottom;
             Send(rig, bottom);
 
@@ -229,6 +245,23 @@ namespace iiMenu.Modules.Classes
                 ownElbows = rig.myIk != null && rig.myIk.usingUpdatedIK;
                 shownAsLegs = true;
                 Pose(rig, bottom);
+            }
+        }
+
+        // The T-pose you line up with to calibrate your trackers.
+        private static void StandStill(out HumanBody.Rig top, out HumanBody.Rig bottom)
+        {
+            Quaternion look = References.HeadCollider.transform.rotation;
+            Quaternion ahead = Quaternion.Euler(0f, look.eulerAngles.y, 0f);
+            top = Stand(rest.top);
+            top.head = Quaternion.Inverse(top.rotation) * look;
+            bottom = Stand(rest.legs);
+
+            HumanBody.Rig Stand(HumanBody.Rig pose)
+            {
+                pose.position = Feet + ahead * pose.position;
+                pose.rotation = ahead * pose.rotation;
+                return pose;
             }
         }
 
@@ -526,6 +559,12 @@ namespace iiMenu.Modules.Classes
             // Returns how fast the head has to go up or down for the feet to stay where they are.
             private static float Crouch(LayerMask layers)
             {
+                if (BodyTracking.FeetTracked)
+                {
+                    crouched = 0f;
+                    return 0f;
+                }
+
                 bool wanted = WalksItself && !Emoting && !menu && !References.Player.disableMovement && (UnityInput.GetKey(Key.LeftCtrl) || rightJoystickClick);
                 float before = crouched;
                 if (wanted || !Physics.SphereCast(References.HeadCollider.transform.position, LegRadius, Vector3.up, out RaycastHit _, 0.15f, layers, QueryTriggerInteraction.Ignore))
@@ -539,6 +578,8 @@ namespace iiMenu.Modules.Classes
             // Walls below the head stop the legs too. Anything lower than a step is climbed instead.
             private static Vector3 BlockLegs(Vector3 velocity, Vector3 feet, float height, LayerMask layers)
             {
+                if (height < StepHeight + LegRadius * 2f) return velocity;
+
                 Vector3 low = feet + Vector3.up * (StepHeight + LegRadius);
                 Vector3 high = feet + Vector3.up * (height - LegRadius);
                 for (int i = 0; i < 2; i++)

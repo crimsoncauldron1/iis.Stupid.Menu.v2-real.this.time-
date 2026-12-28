@@ -32,10 +32,12 @@ using Photon.Realtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
+using Valve.VR;
 using WebSocketSharp;
 using static iiMenu.Core.Security;
 using static iiMenu.Extensions.GameObj;
@@ -508,6 +510,298 @@ namespace iiMenu.Modules.Categories
                 torsoDirection = headForward;
 
             return Quaternion.LookRotation(torsoDirection, Vector3.up).eulerAngles.y;
+        }
+
+        /// <summary>
+        /// Moves your body with whatever SteamVR trackers you wear. Your waist, chest and elbows always work, and your
+        /// feet and knees only have something to move while Human Rig gives you legs.
+        /// </summary>
+        public static class BodyTracking
+        {
+            private const float LostAfter = 1f;
+            private const float TallestJump = 0.6f;
+
+            public static bool Calibrating { get; private set; }
+
+            /// <summary>True while a tracker decides how high your feet are.</summary>
+            public static bool FeetTracked => calibration != null && HumanRig.Standing && (Tracked(BodyCalibration.Part.LeftFoot) || Tracked(BodyCalibration.Part.RightFoot));
+
+            /// <summary>How much closer the head is to the feet than when standing up straight.</summary>
+            public static float Lowered => Mathf.Clamp(HumanRig.FullHeight - (Head.y - Floor) * calibration.Scale, -TallestJump, HumanRig.FullHeight - 0.15f);
+
+            private static readonly BodyCalibration.Part[] parts = (BodyCalibration.Part[])Enum.GetValues(typeof(BodyCalibration.Part));
+            private static readonly string[] partNames = { "waist", "chest", "left elbow", "right elbow", "left foot", "right foot", "left knee", "right knee" };
+
+            private static readonly Dictionary<int, Pose> local = new Dictionary<int, Pose>();
+            private static readonly Dictionary<int, Pose> world = new Dictionary<int, Pose>();
+            private static readonly Dictionary<int, float> seen = new Dictionary<int, float>();
+            private static readonly Dictionary<int, Renderer> markers = new Dictionary<int, Renderer>();
+            private static TrackedDevicePose_t[] renderPoses, gamePoses;
+            private static Pose alignment = Pose.identity;
+            private static BodyCalibration calibration;
+            private static bool enabled, withLegs, released, warned, movedElbows;
+            private static float nextText;
+            private static int updatedFrame;
+
+            private static Vector3 Head => References.HeadCollider.transform.position;
+            private static float Yaw => References.HeadCollider.transform.eulerAngles.y;
+            private static Transform Space => References.MainCamera.transform.parent;
+            private static float Floor => Space.TransformPoint(alignment.position).y;
+
+            private static bool Tracked(BodyCalibration.Part part) => calibration.Tracks(part, world);
+            private static bool Usable(BodyCalibration.Part part) => HumanRig.Standing || part < BodyCalibration.Part.LeftFoot;
+            private static string Names(IEnumerable<BodyCalibration.Part> list) => string.Join(", ", list.Select(part => partNames[(int)part]));
+
+            public static void Enable()
+            {
+                enabled = true;
+                Restart();
+                Torso.VRRigLateUpdate += MoveBody;
+            }
+
+            public static void Disable()
+            {
+                Torso.VRRigLateUpdate -= MoveBody;
+                enabled = false;
+                Restart();
+                LetGoOfElbows();
+            }
+
+            private static void Restart()
+            {
+                warned = false;
+                calibration = null;
+                StopCalibrating();
+            }
+
+            private static void StopCalibrating()
+            {
+                Calibrating = false;
+                foreach (Renderer marker in markers.Values)
+                    if (marker != null)
+                        Object.Destroy(marker.gameObject);
+                markers.Clear();
+            }
+
+            public static void Recalibrate()
+            {
+                if (enabled)
+                    Restart();
+                else
+                    Notifications.SendFormat("yellow", "FULL BODY", "Turn on Full Body Tracking first.");
+            }
+
+            public static void Update()
+            {
+                if (!enabled || updatedFrame == Time.frameCount) return;
+                updatedFrame = Time.frameCount;
+
+                world.Clear();
+                if (!XRSettings.isDeviceActive || Movement.FortniteEmotes.IsPlaying)
+                {
+                    StopCalibrating();
+                    return;
+                }
+
+                try
+                {
+                    ReadTrackers();
+                }
+                catch (Exception exception)
+                {
+                    Logs.LogError($"Could not read the trackers: {exception}");
+                    Manager.Toggle("Full Body Tracking");
+                    return;
+                }
+
+                foreach (int gone in seen.Where(tracker => Time.unscaledTime - tracker.Value > LostAfter).Select(tracker => tracker.Key).ToArray())
+                {
+                    seen.Remove(gone);
+                    local.Remove(gone);
+                }
+
+                foreach (KeyValuePair<int, Pose> tracker in local)
+                {
+                    Pose pose = tracker.Value.GetTransformedBy(alignment);
+                    world[tracker.Key] = new Pose(Space.TransformPoint(pose.position), Space.rotation * pose.rotation);
+                }
+
+                if (calibration != null && HumanRig.Standing && !withLegs)
+                    Restart();
+                if (calibration != null) return;
+
+                if (world.Count == 0)
+                {
+                    StopCalibrating();
+                    if (!warned)
+                        Notifications.SendFormat("yellow", "FULL BODY", "No SteamVR trackers found. Turn them on and you can calibrate.");
+                    warned = true;
+                    return;
+                }
+
+                Calibrate();
+            }
+
+            private static void Calibrate()
+            {
+                if (!Calibrating)
+                {
+                    Calibrating = true;
+                    released = false;
+                    nextText = 0f;
+                }
+
+                BodyCalibration attempt = new BodyCalibration(Head, Yaw, Floor, HumanRig.FullHeight, world);
+                BodyCalibration.Part[] found = parts.Where(part => Usable(part) && attempt.Has(part)).ToArray();
+                ShowMarkers(attempt, found);
+
+                if (Time.unscaledTime > nextText)
+                {
+                    nextText = Time.unscaledTime + 0.5f;
+                    string where = HumanRig.Standing ? " on top of the body's feet" : "";
+                    string missing = HumanRig.Standing && found.Length < parts.Length ? $" Not found: {Names(parts.Except(found))}." : "";
+                    Notifications.SendLive("FullBody", $"{"FULL BODY".FormatTag("grey")} Look ahead, stand in a T-pose{where} and press <color=green>both triggers</color>. Found: {(found.Length == 0 ? "nothing yet" : Names(found))}.{missing}");
+                }
+
+                bool pressed = leftTriggerPressed && rightTriggerPressed;
+                if (!pressed)
+                    released = true;
+                if (!pressed || !released || menu) return;
+                released = false;
+
+                if (found.Length == 0)
+                {
+                    Notifications.SendFormat("red", "FULL BODY", HumanRig.Standing
+                        ? "None of your trackers are on the body. Line up with it and try again."
+                        : "None of your trackers are on your waist, chest or elbows. Foot and knee trackers need Human Rig.");
+                    return;
+                }
+
+                StopCalibrating();
+                calibration = attempt;
+                withLegs = HumanRig.Standing;
+                GorillaTagger.Instance.StartVibration(true, 0.5f, 0.2f);
+                GorillaTagger.Instance.StartVibration(false, 0.5f, 0.2f);
+                Notifications.SendFormat("green", "FULL BODY", $"Calibrated your {Names(found)}.");
+            }
+
+            // Green trackers belong to a part of the body. With Human Rig they are drawn where they are on its legs.
+            private static void ShowMarkers(BodyCalibration attempt, BodyCalibration.Part[] found)
+            {
+                foreach (int gone in markers.Keys.Where(tracker => !world.ContainsKey(tracker)).ToArray())
+                {
+                    Object.Destroy(markers[gone].gameObject);
+                    markers.Remove(gone);
+                }
+
+                foreach (KeyValuePair<int, Pose> tracker in world)
+                {
+                    if (!markers.TryGetValue(tracker.Key, out Renderer marker))
+                    {
+                        GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        ball.name = "iiMenu_Tracker";
+                        Object.Destroy(ball.GetComponent<Collider>());
+                        ball.transform.localScale = Vector3.one * 0.08f;
+                        marker = markers[tracker.Key] = ball.GetComponent<Renderer>();
+                        marker.material.shader = FindShader("GUI/Text Shader");
+                    }
+
+                    marker.transform.position = HumanRig.Standing ? attempt.Scaled(Head, tracker.Value.position) : tracker.Value.position;
+                    marker.material.color = found.Any(part => attempt.Uses(part, tracker.Key)) ? Color.green : Color.red;
+                }
+            }
+
+            // Runs right after the game has placed your body, which it always hangs straight down from your head.
+            private static void MoveBody()
+            {
+                if (calibration == null)
+                {
+                    LetGoOfElbows();
+                    return;
+                }
+
+                VRRig rig = References.LocalRig;
+                Transform root = rig.transform, left = rig.leftHand.rigTarget, right = rig.rightHand.rigTarget;
+                if (calibration.Torso(Head, world, out Quaternion torso))
+                {
+                    Quaternion headRotation = rig.head.rigTarget.rotation;
+                    left.GetPositionAndRotation(out Vector3 leftPosition, out Quaternion leftRotation);
+                    right.GetPositionAndRotation(out Vector3 rightPosition, out Quaternion rightRotation);
+
+                    Vector3 neck = rig.mainCamera.transform.position + rig.headConstraint.rotation * rig.head.trackingPositionOffset * rig.lastScaleFactor;
+                    root.SetPositionAndRotation(neck + torso * rig.headBodyOffset * rig.lastScaleFactor, torso);
+                    rig.head.rigTarget.rotation = headRotation;
+                    left.SetPositionAndRotation(leftPosition, leftRotation);
+                    right.SetPositionAndRotation(rightPosition, rightRotation);
+                }
+
+                bool leftElbow = calibration.Elbow(true, Head, world, out Vector3 leftAt);
+                bool rightElbow = calibration.Elbow(false, Head, world, out Vector3 rightAt);
+                if (!leftElbow && !rightElbow)
+                {
+                    LetGoOfElbows();
+                    return;
+                }
+
+                // An arm without a direction bends the way it always does.
+                movedElbows = true;
+                SetElbows(
+                    leftElbow ? HumanBody.Elbow(true, root.InverseTransformPoint(leftAt), root.InverseTransformPoint(left.position)) : Vector3.zero,
+                    rightElbow ? HumanBody.Elbow(false, root.InverseTransformPoint(rightAt), root.InverseTransformPoint(right.position)) : Vector3.zero);
+            }
+
+            private static void LetGoOfElbows()
+            {
+                if (!movedElbows) return;
+                movedElbows = false;
+                ResetElbows();
+            }
+
+            /// <summary>Puts the legs of Human Rig where your feet are. Legs without a tracker keep their animation.</summary>
+            public static HumanBody.Rig Legs(HumanBody.Rig top, HumanBody.Rig animated) =>
+                calibration == null ? animated : calibration.Legs(top, animated, Head, world);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private static void ReadTrackers()
+            {
+                CVRSystem system = OpenVR.System;
+                CVRCompositor compositor = OpenVR.Compositor;
+                if (system == null || compositor == null) return;
+
+                renderPoses ??= new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
+                gamePoses ??= new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
+                if (compositor.GetLastPoses(renderPoses, gamePoses) != EVRCompositorError.None) return;
+
+                for (int i = 1; i < renderPoses.Length; i++)
+                {
+                    if (!renderPoses[i].bPoseIsValid || !renderPoses[i].bDeviceIsConnected ||
+                        system.GetTrackedDeviceClass((uint)i) != ETrackedDeviceClass.GenericTracker) continue;
+                    local[i] = ToPose(renderPoses[i].mDeviceToAbsoluteTracking);
+                    seen[i] = Time.unscaledTime;
+                }
+
+                Align(renderPoses[OpenVR.k_unTrackedDeviceIndex_Hmd]);
+            }
+
+            // SteamVR and the game normally agree on where the headset is. If they do not, the trackers have to move along.
+            private static void Align(TrackedDevicePose_t headset)
+            {
+                Vector3 speed = new Vector3(headset.vVelocity.v0, headset.vVelocity.v1, headset.vVelocity.v2);
+                Vector3 spin = new Vector3(headset.vAngularVelocity.v0, headset.vAngularVelocity.v1, headset.vAngularVelocity.v2);
+                if (!headset.bPoseIsValid || speed.magnitude > 0.2f || spin.magnitude > 0.3f) return;
+
+                Pose real = ToPose(headset.mDeviceToAbsoluteTracking);
+                Transform camera = References.MainCamera.transform;
+                Quaternion turn = camera.localRotation * Quaternion.Inverse(real.rotation);
+                Pose wanted = new Pose(camera.localPosition - turn * real.position, turn);
+                Vector3 off = wanted.position + wanted.rotation * real.position - (alignment.position + alignment.rotation * real.position);
+                if (off.magnitude > 0.05f || Quaternion.Angle(wanted.rotation, alignment.rotation) > 5f)
+                    alignment = wanted;
+            }
+
+            private static Pose ToPose(HmdMatrix34_t matrix) => new Pose(
+                new Vector3(matrix.m3, matrix.m7, -matrix.m11),
+                Quaternion.LookRotation(new Vector3(-matrix.m2, -matrix.m6, matrix.m10), new Vector3(matrix.m1, matrix.m5, -matrix.m9)));
         }
 
         public static void FreezeBodyRotation()

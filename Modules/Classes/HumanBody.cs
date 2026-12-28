@@ -20,6 +20,8 @@
  */
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -50,12 +52,22 @@ namespace iiMenu.Modules.Classes
             public Arm right;
         }
 
+        /// <summary>Where a foot is in the world, which way its sole faces and which way the knee bends.</summary>
+        public struct Foot
+        {
+            public Vector3 position;
+            public Quaternion sole;
+            public Vector3 knee;
+        }
+
         public const float TorsoLength = 0.4f;
         public const float HeadHeight = HipHeight + TorsoLength;
         private const float HipHeight = 0.883f;
         private const float HipsBack = 0.03f;
         private const float AnkleDrop = 0f;
         private const float ArmReach = 0.788f / 0.49f;
+        private const float HipWidth = 0.09f;
+        private const float LegReach = 0.85f;
 
         private static readonly Vector3 LeftShoulder = new Vector3(-0.13f, -0.026f, -0.027f);
         private static readonly Vector3 RightShoulder = new Vector3(0.13f, -0.026f, -0.027f);
@@ -91,14 +103,48 @@ namespace iiMenu.Modules.Classes
             Vector3 wanted = top.position - top.rotation * Vector3.up * TorsoLength;
             Vector3 feetOffset = Vector3.ProjectOnPlane(wanted - hips, Vector3.up);
 
-            Rig rig = new Rig { rotation = top.rotation * UpsideDown, head = TuckedHead };
-            rig.position = wanted - top.rotation * Vector3.forward * HipsBack - rig.rotation * new Vector3(0f, LeftShoulder.y, LeftShoulder.z);
+            Rig rig = Hang(top);
             rig.right = Leg(human, rig, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, feetOffset, LeftFootRest, RightHandAsFoot, RightShoulderSpace);
             rig.left = Leg(human, rig, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, feetOffset, RightFootRest, LeftHandAsFoot, LeftShoulderSpace);
             return rig;
         }
 
-        private static Vector3 Hips(Animator human) =>
+        /// <summary>Makes one of the legs hanging from the given upper body reach for a tracked foot.</summary>
+        public static void Reach(ref Rig legs, Rig top, bool left, Foot foot)
+        {
+            if (left)
+                legs.right = Leg(legs, Socket(top, true), foot, RightHandAsFoot, RightShoulderSpace);
+            else
+                legs.left = Leg(legs, Socket(top, false), foot, LeftHandAsFoot, LeftShoulderSpace);
+        }
+
+        /// <summary>Which way an arm of an upright rig bends. The elbow and hand are local to the rig.</summary>
+        public static Vector3 Elbow(bool left, Vector3 elbow, Vector3 hand) =>
+            Elbow(new Rig { rotation = Quaternion.identity }, left ? LeftShoulderSpace : RightShoulderSpace, left ? LeftShoulder : RightShoulder, elbow, hand, Vector3.back);
+
+        /// <summary>Where a leg starts.</summary>
+        public static Vector3 Socket(Rig top, bool left) => top.position + top.rotation * new Vector3(left ? -HipWidth : HipWidth, -TorsoLength, 0f);
+
+        private static Rig Hang(Rig top)
+        {
+            Rig rig = new Rig { rotation = top.rotation * UpsideDown, head = TuckedHead };
+            rig.position = top.position - top.rotation * Vector3.up * TorsoLength - top.rotation * Vector3.forward * HipsBack - rig.rotation * new Vector3(0f, LeftShoulder.y, LeftShoulder.z);
+            return rig;
+        }
+
+        private static Arm Leg(Rig rig, Vector3 start, Foot foot, Quaternion handAsFoot, Quaternion shoulderSpace)
+        {
+            Vector3 end = start + Vector3.ClampMagnitude(foot.position - start, LegReach);
+            Quaternion toRig = Quaternion.Inverse(rig.rotation);
+            return new Arm
+            {
+                position = toRig * (end - rig.position),
+                rotation = toRig * foot.sole * handAsFoot,
+                elbow = (Quaternion.Inverse(rig.rotation * shoulderSpace) * Vector3.ProjectOnPlane(foot.knee, end - start)).normalized
+            };
+        }
+
+        public static Vector3 Hips(Animator human) =>
             (human.GetBoneTransform(HumanBodyBones.LeftUpperLeg).position + human.GetBoneTransform(HumanBodyBones.RightUpperLeg).position) / 2f;
 
         private static Arm UpperArm(Animator human, Rig rig, HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones hand, Vector3 shoulder, Quaternion shoulderSpace, Quaternion handOffset)
@@ -135,6 +181,153 @@ namespace iiMenu.Modules.Classes
         {
             Vector3 bend = Vector3.ProjectOnPlane(middle - start, end - start) + natural * 0.05f;
             return (Quaternion.Inverse(rig.rotation * shoulderSpace) * bend).normalized;
+        }
+    }
+
+    /// <summary>
+    /// Full body tracking the way VRChat does it. You stand like the body does, and every tracker then keeps the
+    /// distance and angle it had to its body part. Everything is scaled around the head so your feet meet the ground.
+    /// </summary>
+    public sealed class BodyCalibration
+    {
+        public enum Part { Waist, Chest, LeftElbow, RightElbow, LeftFoot, RightFoot, LeftKnee, RightKnee }
+
+        /// <summary>The T-pose of the body, standing on the origin and facing forward.</summary>
+        public sealed class Rest
+        {
+            public HumanBody.Rig top;
+            public HumanBody.Rig legs;
+
+            public Rest(Animator human)
+            {
+                Raise(human, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, Vector3.left);
+                Raise(human, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, Vector3.right);
+                top = HumanBody.Top(human);
+                legs = HumanBody.Legs(human, top);
+            }
+
+            // The model comes with its arms hanging down.
+            private static void Raise(Animator human, HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones hand, Vector3 way)
+            {
+                Transform start = human.GetBoneTransform(upper), middle = human.GetBoneTransform(lower), end = human.GetBoneTransform(hand);
+                start.rotation = Quaternion.FromToRotation(middle.position - start.position, way) * start.rotation;
+                middle.rotation = Quaternion.FromToRotation(end.position - middle.position, way) * middle.rotation;
+            }
+        }
+
+        /// <summary>Where every part is in the T-pose, measured from the ground under the head.</summary>
+        public static readonly Vector3[] Places =
+        {
+            new Vector3(0f, 0.883f, 0f),
+            new Vector3(0f, 1.132f, 0f),
+            new Vector3(-0.43f, 1.22f, -0.03f),
+            new Vector3(0.43f, 1.22f, -0.03f),
+            new Vector3(-0.111f, 0.101f, -0.068f),
+            new Vector3(0.114f, 0.101f, -0.068f),
+            new Vector3(-0.111f, 0.535f, -0.002f),
+            new Vector3(0.114f, 0.535f, -0.002f)
+        };
+
+        private static readonly float[] Radius = { 0.35f, 0.25f, 0.3f, 0.3f, 0.35f, 0.35f, 0.25f, 0.25f };
+
+        public readonly float Scale;
+        private readonly int[] trackers = Enumerable.Repeat(-1, Places.Length).ToArray();
+        private readonly Vector3[] offsets = new Vector3[Places.Length];
+        private readonly Quaternion[] turns = new Quaternion[Places.Length];
+
+        /// <summary>Height is how tall the body is from its feet to the head position that is passed in.</summary>
+        public BodyCalibration(Vector3 head, float yaw, float floor, float height, IReadOnlyDictionary<int, Pose> poses)
+        {
+            Scale = height / Mathf.Max(head.y - floor, 0.5f);
+            Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 feet = head + Vector3.down * height;
+            Vector3[] goals = Places.Select(place => feet + facing * place).ToArray();
+
+            // The closest pairs go first, so a lone chest tracker is not taken for the waist.
+            var pairs = from part in Enumerable.Range(0, goals.Length)
+                        from tracker in poses
+                        let distance = Vector3.Distance(Scaled(head, tracker.Value.position), goals[part])
+                        where distance < Radius[part]
+                        orderby distance
+                        select (part, tracker: tracker.Key, pose: tracker.Value);
+
+            foreach ((int part, int tracker, Pose pose) in pairs)
+            {
+                if (trackers[part] != -1 || trackers.Contains(tracker)) continue;
+                Quaternion toTracker = Quaternion.Inverse(pose.rotation);
+                trackers[part] = tracker;
+                offsets[part] = toTracker * (goals[part] - Scaled(head, pose.position));
+                turns[part] = toTracker * facing;
+            }
+        }
+
+        public bool Has(Part part) => trackers[(int)part] != -1;
+
+        public bool Uses(Part part, int tracker) => trackers[(int)part] == tracker;
+
+        /// <summary>Whether the part has a tracker that is on right now.</summary>
+        public bool Tracks(Part part, IReadOnlyDictionary<int, Pose> poses) => poses.ContainsKey(trackers[(int)part]);
+
+        public Vector3 Scaled(Vector3 head, Vector3 position) => head + (position - head) * Scale;
+
+        private bool Find(Part part, Vector3 head, IReadOnlyDictionary<int, Pose> poses, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            if (!poses.TryGetValue(trackers[(int)part], out Pose pose)) return false;
+            position = Scaled(head, pose.position) + pose.rotation * offsets[(int)part];
+            rotation = pose.rotation * turns[(int)part];
+            return true;
+        }
+
+        /// <summary>Which way the upper body leans and faces, if anything on it is tracked.</summary>
+        public bool Torso(Vector3 head, IReadOnlyDictionary<int, Pose> poses, out Quaternion torso)
+        {
+            bool waist = Find(Part.Waist, head, poses, out Vector3 hips, out torso);
+            if (Find(Part.Chest, head, poses, out _, out Quaternion chest))
+                torso = chest;
+            else if (!waist)
+                return false;
+
+            if (!waist) return true;
+
+            Vector3 up = (head - hips).normalized;
+            Vector3 forward = Vector3.ProjectOnPlane(torso * Vector3.forward, up);
+            if (forward.sqrMagnitude < 0.0001f)
+                forward = Vector3.ProjectOnPlane(torso * Vector3.down, up);
+            torso = Quaternion.LookRotation(forward, up);
+            return true;
+        }
+
+        /// <summary>Where the elbow is in the world. Your hands are not scaled, so this is not either.</summary>
+        public bool Elbow(bool left, Vector3 head, IReadOnlyDictionary<int, Pose> poses, out Vector3 position)
+        {
+            bool found = Find(left ? Part.LeftElbow : Part.RightElbow, head, poses, out position, out _);
+            position = head + (position - head) / Scale;
+            return found;
+        }
+
+        /// <summary>Moves the legs whose feet are tracked and leaves the others how they were.</summary>
+        public HumanBody.Rig Legs(HumanBody.Rig top, HumanBody.Rig legs, Vector3 head, IReadOnlyDictionary<int, Pose> poses)
+        {
+            if (!Find(Part.Waist, head, poses, out _, out Quaternion facing))
+                facing = top.rotation;
+
+            Leg(true, Part.LeftFoot, Part.LeftKnee);
+            Leg(false, Part.RightFoot, Part.RightKnee);
+            return legs;
+
+            void Leg(bool left, Part foot, Part knee)
+            {
+                if (!Find(foot, head, poses, out Vector3 position, out Quaternion sole)) return;
+                Vector3 bend = facing * new Vector3(0f, 0.3f, 1f) + sole * Vector3.forward * 0.5f;
+                if (Find(knee, head, poses, out Vector3 middle, out _))
+                {
+                    Vector3 start = HumanBody.Socket(top, left);
+                    bend = Vector3.ProjectOnPlane(middle - start, position - start) + bend * 0.05f;
+                }
+                HumanBody.Reach(ref legs, top, left, new HumanBody.Foot { position = position, sole = sole, knee = bend });
+            }
         }
     }
 
