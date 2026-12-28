@@ -42,7 +42,7 @@ namespace iiMenu.Extensions
             return backdropMaterial;
         }
 
-        private static Sprite RoundedSprite()
+        public static Sprite RoundedSprite()
         {
             if (roundedSprite != null)
                 return roundedSprite;

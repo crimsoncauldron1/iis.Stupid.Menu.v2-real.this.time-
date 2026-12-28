@@ -3453,7 +3453,7 @@ namespace iiMenu.Modules.Categories
         }
 
         // Alarm clock spawns and join triggers cover maps added after mapData was written.
-        private static IEnumerable<KeyValuePair<string, GTZone>> AllMaps()
+        public static IEnumerable<KeyValuePair<string, GTZone>> AllMaps()
         {
             HashSet<GTZone> known = new HashSet<GTZone>(mapData.Values) { GTZone.none };
 

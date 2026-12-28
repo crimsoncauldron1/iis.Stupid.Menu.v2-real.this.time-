@@ -539,6 +539,8 @@ exit";
         {
             if (Manager.GetIndex("First Person Camera")?.enabled == true)
                 Manager.Toggle("First Person Camera");
+            if (Manager.GetIndex("Casting Mod")?.enabled == true)
+                Manager.Toggle("Casting Mod");
 
             cameraConfig = null;
             try
@@ -556,6 +558,12 @@ exit";
 
         private static void SaveCameraConfig()
         {
+            if (Casting.Active)
+            {
+                Casting.Save();
+                return;
+            }
+
             try { File.WriteAllText(CameraConfigPath, JsonConvert.SerializeObject(cameraConfig, Formatting.Indented)); }
             catch (Exception exc) { Logs.LogError($"Could not save camera config: {exc.Message}"); }
         }
@@ -639,7 +647,8 @@ exit";
         {
             Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
             cameraDevice.transform.SetPositionAndRotation(head.position + forward * (0.5f * playerScale), Quaternion.LookRotation(forward));
-            cameraConfig.anchorPosition = null;
+            if (cameraConfig != null)
+                cameraConfig.anchorPosition = null;
             grabbingHand = -1;
         }
 
@@ -805,7 +814,8 @@ exit";
             outlineMenu, outlineMenuColorEnabled, roundMenu, roundingAmount, menuThickness, menuOutlineAmount,
             outlineText, textOutlineAmount, activeFont?.GetInstanceID(), activeFontStyle, iiMenu.Frontend.Keyboard.inputTextColor,
             backgroundColor.GetColor(0), buttonColors[0].GetColor(0), buttonColors[1].GetColor(0),
-            backgroundColor.transparent, buttonColors[0].transparent, buttonColors[1].transparent);
+            backgroundColor.transparent, buttonColors[0].transparent, buttonColors[1].transparent,
+            Casting.Active ? $"{Casting.config.view} {Casting.config.fov} {Casting.config.smoothing} {Casting.config.nearClip} {Casting.DeviceLocked} {Casting.NameOf(Casting.Target)}" : null);
 
         private static Vector2 CameraPoint(float x, float y) => new Vector2(x - 435.5f, 252f - y);
 
@@ -921,12 +931,15 @@ exit";
             float t = 0.01f * menuThickness;
             Transform front = CameraCanvas(-t * 0.8f - 0.0005f, 0f);
             CameraModConfig config = cameraConfig;
+            bool casting = Casting.Active;
 
             CameraBox(193f, 92f, 678f, 412f, 0f, t, false, backgroundColor);
             foreach (float left in new[] { 118f, 689f })
                 CameraBox(left, 132f, left + 64f, 370f, 0f, t, false);
 
-            if (cameraSettingsPage)
+            if (casting)
+                BuildCastingButtons(front, t);
+            else if (cameraSettingsPage)
             {
                 CameraButton(front, 215f, 150f, 505f, 190f, $"Follow Mode {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, CameraFollowModes[config.followMode])}", false, 26f, () =>
                 {
@@ -967,8 +980,11 @@ exit";
                 CameraStepper(front, "Scale", 562f, 352f, config.scale.ToString("0.0"), step => config.scale = Mathf.Clamp(Mathf.Round(config.scale * 10f + step) / 10f, 0.5f, 8f));
             }
 
-            CameraButton(front, 627f, 104f, 668f, 144f, null, cameraSettingsPage, 0f, () => cameraSettingsPage ^= true);
-            CameraIcon(front, "settings", CameraPoint(647.5f, 124f), 34f, new Vector2(0.5f, 0.5f), out _);
+            if (!casting)
+            {
+                CameraButton(front, 627f, 104f, 668f, 144f, null, cameraSettingsPage, 0f, () => cameraSettingsPage ^= true);
+                CameraIcon(front, "settings", CameraPoint(647.5f, 124f), 34f, new Vector2(0.5f, 0.5f), out _);
+            }
 
             Transform back = CameraCanvas(t / 2f + 0.0005f, 180f);
             CameraIcon(back, "icon", new Vector2(0f, -78f), 160f, new Vector2(0.5f, 0f), out cameraCone);
@@ -985,12 +1001,200 @@ exit";
             previewCamera.stereoTargetEye = StereoTargetEyeMask.None;
         }
 
+        private static CastingUI castingUI;
+        private static Transform castingModel;
+        private static bool castingDeviceOpen;
+        private static bool castingButtonHeld;
+
+        public static void EnableCastingMod()
+        {
+            foreach (string other in new[] { "Camera Mod", "First Person Camera" })
+                if (Manager.GetIndex(other)?.enabled == true)
+                    Manager.Toggle(other);
+
+            castingDeviceOpen = false;
+            Casting.Enable();
+        }
+
+        public static void DisableCastingMod()
+        {
+            if (castingUI != null)
+            {
+                castingUI.SavePositions();
+                castingUI.gameObject.SetActive(false);
+                Object.Destroy(castingUI.gameObject);
+            }
+            if (castingModel != null)
+                Object.Destroy(castingModel.gameObject);
+
+            castingUI = null;
+            castingModel = null;
+
+            Casting.Disable();
+            DisableCameraMod();
+        }
+
+        public static void CastingModUpdate()
+        {
+            if (TPC == null || !Casting.Active || References.LocalRig == null)
+                return;
+
+            if (cameraNearClip <= 0f)
+            {
+                cameraNearClip = TPC.nearClipPlane;
+                wasenabled = TPC.transform.Find("CM vcam1").GetComponent<CinemachineVirtualCamera>().enabled;
+            }
+
+            UpdateCastingDevice();
+            Casting.Update();
+
+            if (castingUI == null)
+                castingUI = new GameObject("iiMenu_CastingUI").AddComponent<CastingUI>();
+
+            float nearClip = Casting.NearClip * References.Player.scale;
+            if (previewCamera != null)
+            {
+                previewCamera.transform.SetPositionAndRotation(Casting.Position, Casting.Rotation);
+                previewCamera.fieldOfView = Casting.config.fov;
+                previewCamera.nearClipPlane = nearClip;
+            }
+
+            UpdateCastingModel();
+
+            if (menu != null && !XRSettings.isDeviceActive)
+                return;
+
+            TPC.transform.Find("CM vcam1").GetComponent<CinemachineVirtualCamera>().enabled = false;
+            TPC.transform.SetPositionAndRotation(Casting.Position, Casting.Rotation);
+            TPC.fieldOfView = Casting.config.fov;
+            TPC.nearClipPlane = nearClip;
+        }
+
+        private static void UpdateCastingDevice()
+        {
+            if (leftPrimary && !castingButtonHeld)
+                castingDeviceOpen = !castingDeviceOpen;
+            castingButtonHeld = leftPrimary;
+
+            if (!castingDeviceOpen || !XRSettings.isDeviceActive)
+            {
+                if (cameraDevice != null)
+                {
+                    Object.Destroy(cameraDevice);
+                    Object.Destroy(previewCamera.gameObject);
+                    Object.Destroy(previewTexture);
+                    cameraDevice = null;
+                    previewCamera = null;
+                    previewTexture = null;
+                    grabbingHand = -1;
+                }
+                Casting.Device = null;
+                Casting.Preview = null;
+                Casting.DeviceHeld = false;
+                return;
+            }
+
+            float playerScale = References.Player.scale;
+            if (cameraDevice == null)
+            {
+                previewTexture = new RenderTexture(726, 418, 24);
+                previewCamera = new GameObject("iiMenu_CameraPreview").AddComponent<Camera>();
+                cameraDevice = new GameObject("iiMenu_CameraMod");
+                PlaceCameraDevice(References.HeadCollider.transform, playerScale);
+                BuildCameraDevice();
+            }
+            else if (Time.time > cameraSignatureCheck)
+            {
+                cameraSignatureCheck = Time.time + 0.5f;
+                if (CameraMenuSignature() != cameraSignature)
+                    BuildCameraDevice();
+            }
+
+            cameraDevice.transform.localScale = Vector3.one * (1.5f * playerScale);
+            UpdateCameraGrab();
+            UpdateCameraPress();
+
+            Casting.Device = cameraDevice.transform;
+            Casting.Preview = previewCamera;
+            Casting.DeviceHeld = grabbingHand >= 0;
+
+            Color textColor = textColors[1].GetCurrentColor();
+            foreach (Graphic graphic in cameraTinted)
+                if (graphic != null)
+                    graphic.color = textColor;
+        }
+
+        private static void UpdateCastingModel()
+        {
+            if (castingModel == null)
+            {
+                castingModel = new GameObject("iiMenu_CastingCamera").transform;
+                foreach ((PrimitiveType shape, Vector3 position, Vector3 size, ExtGradient color) in new[]
+                {
+                    (PrimitiveType.Cube, new Vector3(0f, 0f, -0.06f), new Vector3(0.1f, 0.08f, 0.14f), backgroundColor),
+                    (PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.03f), new Vector3(0.06f, 0.03f, 0.06f), buttonColors[1])
+                })
+                {
+                    GameObject piece = GameObject.CreatePrimitive(shape);
+                    Object.Destroy(piece.GetComponent<Collider>());
+                    piece.layer = 19;
+                    piece.transform.SetParent(castingModel, false);
+                    piece.transform.localPosition = position;
+                    piece.transform.localScale = size;
+                    if (shape == PrimitiveType.Cylinder)
+                        piece.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    _ = piece.GetComponent<Renderer>().material;
+                    piece.AddComponent<ObjectColors>().colors = color;
+                }
+                Casting.Model = castingModel.GetComponentsInChildren<Renderer>();
+            }
+
+            bool shown = XRSettings.isDeviceActive && !Casting.DeviceHeld && (Casting.config.view == Casting.View.ThirdPerson || Casting.config.view == Casting.View.FreeCam);
+            if (castingModel.gameObject.activeSelf != shown)
+                castingModel.gameObject.SetActive(shown);
+            castingModel.SetPositionAndRotation(Casting.Position, Casting.Rotation);
+            castingModel.localScale = Vector3.one * References.Player.scale;
+        }
+
+        private static void BuildCastingButtons(Transform front, float t)
+        {
+            Casting.Config config = Casting.config;
+            for (int i = 0; i < Casting.ViewNames.Length; i++)
+            {
+                Casting.View view = (Casting.View)i;
+                CameraButton(front, 201f, 101f + i * 43f, 298f, 140f + i * 43f, Casting.ViewNames[i], config.view == view, 24f, () =>
+                {
+                    config.view = view;
+                    Casting.DeviceLocked = false;
+                });
+            }
+            CameraButton(front, 201f, 273f, 298f, 312f, "Hand Cam", Casting.DeviceLocked, 24f, () =>
+            {
+                Casting.DeviceLocked ^= true;
+                if (Casting.DeviceLocked)
+                    config.view = Casting.View.FreeCam;
+            });
+
+            CameraBox(305f, 103f, 668f, 312f, -t / 2f, t * 0.06f, false);
+            RawImage preview = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(486.5f, 207.5f), new Vector2(355f, 201f));
+            preview.texture = previewTexture;
+
+            CameraStepper(front, "Smoothing", 207f, 352f, config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, Casting.MaxSmoothing));
+            CameraStepper(front, "FOV", 324f, 352f, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 5, Casting.MinFov, Casting.MaxFov));
+            CameraStepper(front, "Clip", 442f, 352f, config.nearClip.ToString(), step => config.nearClip = Mathf.Clamp(config.nearClip + step, Casting.MinNearClip, Casting.MaxNearClip));
+            CameraText(front, Bracket(iiMenu.Frontend.Keyboard.inputTextColor, Casting.NameOf(Casting.Target)), 613f, 336f, 104f, 19f);
+            CameraButton(front, 562f, 352f, 610f, 400f, "-", false, 44f, () => Casting.Cycle(-1));
+            CameraButton(front, 615f, 352f, 663f, 400f, "+", false, 44f, () => Casting.Cycle(1));
+        }
+
         private static Quaternion firstPersonRotation;
 
         public static void EnableFPC()
         {
             if (Manager.GetIndex("Camera Mod")?.enabled == true)
                 Manager.Toggle("Camera Mod");
+            if (Manager.GetIndex("Casting Mod")?.enabled == true)
+                Manager.Toggle("Casting Mod");
 
             if (TPC != null)
             {
