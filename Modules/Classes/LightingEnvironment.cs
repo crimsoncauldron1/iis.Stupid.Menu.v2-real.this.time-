@@ -118,6 +118,8 @@ namespace iiMenu.Modules.Classes
         private int nearbyCount;
         private int nearbyNext;
         private float nextSlipScan;
+        private Vector3 slipCenter;
+        private readonly Dictionary<Material, float> slides = new Dictionary<Material, float>();
         private List<LightingPass.GlossDraw> slippery = new List<LightingPass.GlossDraw>();
         private Mesh cube;
 
@@ -125,6 +127,7 @@ namespace iiMenu.Modules.Classes
         private readonly List<LightingPass.EmissiveDraw> playerParts = new List<LightingPass.EmissiveDraw>();
         private readonly List<Renderer> rigRenderers = new List<Renderer>();
         private float nextEmissiveScan;
+        private int sceneCount;
         private Renderer[] scanning = Array.Empty<Renderer>();
         private int scanned;
         private readonly List<LightingPass.EmissiveDraw> glowing = new List<LightingPass.EmissiveDraw>();
@@ -136,6 +139,7 @@ namespace iiMenu.Modules.Classes
         private RenderTexture probeCube;
         private int probeSide;
         private float nextProbe;
+        private float probeTime;
         private readonly RenderTexture[] mirrorTextures = new RenderTexture[MaxViews];
         private readonly Vector4[] mirrorEyes = new Vector4[MaxViews];
         private readonly Matrix4x4[] mirrorMatrices = new Matrix4x4[MaxViews];
@@ -164,7 +168,13 @@ namespace iiMenu.Modules.Classes
             public Matrix4x4 OldMatrix { get; private set; }
             private Matrix4x4 shownMatrix;
             private float shownTime;
-            private static readonly HashSet<int> lids = new HashSet<int>();
+            private static HashSet<int> lids = new HashSet<int>();
+            private readonly List<int> covers = new List<int>();
+            private readonly RaycastHit[] hits;
+            private Task work;
+            private Vector3 castCenter;
+            private Vector3 castDirection;
+            private float castTime;
             public Vector3 Origin { get; private set; }
             public Quaternion Rotation { get; private set; }
 
@@ -185,6 +195,7 @@ namespace iiMenu.Modules.Classes
                 OldTexture = new Texture2D(size, size, TextureFormat.RFloat, false, true) { hideFlags = HideFlags.HideAndDontSave };
                 commands = new NativeArray<RaycastCommand>(size * size, Allocator.Persistent);
                 results = new NativeArray<RaycastHit>(size * size * Hits, Allocator.Persistent);
+                hits = new RaycastHit[size * size * Hits];
             }
 
             public bool Running => running;
@@ -224,29 +235,73 @@ namespace iiMenu.Modules.Classes
                 running = true;
             }
 
+            // The results are sorted out on another thread, there are too many of them for one frame
             public bool Finish(Func<RaycastHit, float> value, float empty)
             {
-                if (!running || !handle.IsCompleted) return false;
+                if (!running) return false;
 
-                handle.Complete();
+                if (work == null)
+                {
+                    if (!handle.IsCompleted) return false;
+                    handle.Complete();
+                    results.CopyTo(hits);
+                    HashSet<int> known = lids;
+                    work = Task.Run(() => Sort(value, empty, known));
+                    return false;
+                }
+
+                if (!work.IsCompleted) return false;
+                bool failed = work.IsFaulted;
+                work = null;
+                if (failed)
+                {
+                    running = false;
+                    return false;
+                }
+
+                bool found = false;
+                foreach (int id in covers)
+                {
+                    Collider cover = Resources.InstanceIDToObject(id) as Collider;
+                    if (cover == null || !(cover is BoxCollider || cover.bounds.min.y > ceiling) || cover.GetComponent<Renderer>() != null) continue;
+                    lids = new HashSet<int>(lids) { id };
+                    found = true;
+                }
+
+                if (found)
+                {
+                    HashSet<int> known = lids;
+                    work = Task.Run(() => Sort(value, empty, known));
+                    return false;
+                }
+
                 running = false;
+                (Texture, OldTexture) = (OldTexture, Texture);
+                Texture.SetPixelData(pixels, 0);
+                Texture.Apply(false);
+                OldMatrix = shownMatrix;
+                shownMatrix = Matrix;
+                shownTime = shownTime == 0f ? -1f : Time.unscaledTime;
+                return true;
+            }
 
+            private void Sort(Func<RaycastHit, float> value, float empty, HashSet<int> known)
+            {
                 // An invisible box spread over most of the grid is a map boundary, not a roof
                 counts.Clear();
-                for (int i = 0; i < results.Length; i++)
+                for (int i = 0; i < hits.Length; i++)
                 {
-                    int id = results[i].colliderInstanceID;
+                    int id = hits[i].colliderInstanceID;
                     if (id == 0) continue;
                     counts.TryGetValue(id, out int count);
                     counts[id] = count + 1;
                 }
 
+                covers.Clear();
                 foreach (KeyValuePair<int, int> entry in counts)
                 {
-                    if (entry.Value < pixels.Length * 0.25f) continue;
-                    Collider cover = Resources.InstanceIDToObject(entry.Key) as Collider;
-                    if (cover != null && (cover is BoxCollider || cover.bounds.min.y > ceiling) && cover.GetComponent<Renderer>() == null)
-                        lids.Add(entry.Key);
+                    if (entry.Value >= pixels.Length * 0.25f && !known.Contains(entry.Key))
+                        covers.Add(entry.Key);
                 }
 
                 for (int i = 0; i < pixels.Length; i++)
@@ -255,21 +310,26 @@ namespace iiMenu.Modules.Classes
                     float result = empty;
                     for (int hit = 0; hit < Hits; hit++)
                     {
-                        RaycastHit candidate = results[i * Hits + hit];
-                        if (candidate.colliderInstanceID == 0) break;
-                        if (lids.Contains(candidate.colliderInstanceID) || candidate.distance >= best) continue;
-                        best = candidate.distance;
-                        result = value(candidate);
+                        int index = i * Hits + hit;
+                        int id = hits[index].colliderInstanceID;
+                        if (id == 0) break;
+                        if (known.Contains(id) || hits[index].distance >= best) continue;
+                        best = hits[index].distance;
+                        result = value(hits[index]);
                     }
                     pixels[i] = result;
                 }
+            }
 
-                (Texture, OldTexture) = (OldTexture, Texture);
-                Texture.SetPixelData(pixels, 0);
-                Texture.Apply(false);
-                OldMatrix = shownMatrix;
-                shownMatrix = Matrix;
-                shownTime = shownTime == 0f ? -1f : Time.unscaledTime;
+            /// <summary>Whether a new picture is worth taking: something moved, or the last one is old.</summary>
+            public bool Stale(Vector3 center, Vector3 direction, float distance, float age)
+            {
+                bool stale = castTime == 0f || Time.unscaledTime - castTime > age ||
+                    (center - castCenter).sqrMagnitude > distance * distance || castDirection != direction;
+                if (!stale) return false;
+                castTime = Time.unscaledTime;
+                castCenter = center;
+                castDirection = direction;
                 return true;
             }
 
@@ -289,6 +349,8 @@ namespace iiMenu.Modules.Classes
             {
                 if (running)
                     handle.Complete();
+                if (work != null)
+                    Task.WaitAny(work);
                 running = false;
                 if (commands.IsCreated) commands.Dispose();
                 if (results.IsCreated) results.Dispose();
@@ -331,6 +393,14 @@ namespace iiMenu.Modules.Classes
 
             Vector3 head = main.transform.position;
             material.SetFloat("_LightingTime", Time.time % 3600f);
+
+            // New maps bring new skies and lamps, so the searches do not wait for their timers then
+            if (sceneCount != UnityEngine.SceneManagement.SceneManager.sceneCount)
+            {
+                sceneCount = UnityEngine.SceneManagement.SceneManager.sceneCount;
+                nextSkyScan = Mathf.Min(nextSkyScan, Time.time + 1f);
+                nextEmissiveScan = Mathf.Min(nextEmissiveScan, Time.time + 1f);
+            }
 
             try
             {
@@ -421,10 +491,10 @@ namespace iiMenu.Modules.Classes
                 if (Vector3.Angle(mapDirection, sunDirection) > 0.75f)
                     mapDirection = sunDirection;
 
-                if (!farSunMap.Running && farSunMap.Fade <= 0f)
+                if (!farSunMap.Running && farSunMap.Fade <= 0f && farSunMap.Stale(head, mapDirection, LightingDriver.Fast ? 12f : 4f, LightingDriver.Fast ? 8f : 2f))
                     farSunMap.Cast(head, mapDirection, SunBack * 2f, SunBack * 2f + 100f, mask);
 
-                if (!sunMap.Running && sunMap.Fade <= 0f)
+                if (!sunMap.Running && sunMap.Fade <= 0f && sunMap.Stale(head, mapDirection, LightingDriver.Fast ? 3f : 1f, LightingDriver.Fast ? 3f : 0.5f))
                     sunMap.Cast(head, mapDirection, SunBack, SunBack + 60f, mask);
 
                 material.SetVector("_SunFade", new Vector4(sunMap.Fade, farSunMap.Fade, 0f, 0f));
@@ -444,7 +514,7 @@ namespace iiMenu.Modules.Classes
                     lensOpen = rainMap[middle, middle] < head.y + 0.5f;
                 }
 
-                if (!rainMap.Running)
+                if (!rainMap.Running && rainMap.Stale(head, Vector3.down, LightingDriver.Fast ? 2f : 0.5f, LightingDriver.Fast ? 3f : 0.5f))
                     rainMap.Cast(head, Vector3.down, 60f, 140f, mask);
             }
 
@@ -562,6 +632,8 @@ namespace iiMenu.Modules.Classes
             if (camera == mirror) return;
 
             pass.ownWater = own;
+            // The menu has no depth, so water and motion blur would treat it as part of what is behind it
+            pass.keepOverlay = LightingDriver.MotionBlur > 0f || (own && water.Any(sea => sea.SqrDistance(camera.transform.position) < 40f * 40f));
             for (int i = 0; i < MaxWater; i++)
                 waterMax[i].w = 0f;
             if (own)
@@ -592,12 +664,24 @@ namespace iiMenu.Modules.Classes
             }
         }
 
+        // The game colors everything below this plane, so the plane goes far down
+        private static readonly Vector4 noWater = new Vector4(0f, 1f, 0f, 100000f);
+        private static Vector4 gameWater;
+
         private static void SetGameTint(bool shown)
         {
-            if (ZoneShaderSettings.liquidType_previousValue != ZoneShaderSettings.EZoneLiquidType.Water ||
-                Shader.IsKeywordEnabled("_GLOBAL_ZONE_LIQUID_TYPE__WATER") == shown) return;
-            ZoneShaderSettings.SetGlobalKeyword("_GLOBAL_ZONE_LIQUID_TYPE__WATER", shown);
-            ZoneShaderSettings.SetGlobalKeyword("_GLOBAL_ZONE_LIQUID_TYPE__NONE", !shown);
+            int plane = ZoneShaderSettings.shaderParam_GlobalMainWaterSurfacePlane;
+            Vector4 current = Shader.GetGlobalVector(plane);
+            if (shown)
+            {
+                if (current == noWater)
+                    Shader.SetGlobalVector(plane, gameWater);
+            }
+            else if (current != noWater && ZoneShaderSettings.liquidType_previousValue == ZoneShaderSettings.EZoneLiquidType.Water)
+            {
+                gameWater = current;
+                Shader.SetGlobalVector(plane, noWater);
+            }
         }
 
         // A small height map around the player in which hands, bodies and rain push the water and the waves travel on
@@ -971,7 +1055,7 @@ namespace iiMenu.Modules.Classes
 
             if (Time.time >= nextSkyScan)
             {
-                nextSkyScan = Time.time + 3f;
+                nextSkyScan = Time.time + 20f;
                 foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 {
                     if (!renderer.enabled || domes.Contains(renderer)) continue;
@@ -1118,13 +1202,13 @@ namespace iiMenu.Modules.Classes
 
             if (scanned >= scanning.Length && Time.time >= nextEmissiveScan)
             {
-                nextEmissiveScan = Time.time + 6f;
+                nextEmissiveScan = Time.time + (LightingDriver.Fast ? 30f : 15f);
                 scanning = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
                 scanned = 0;
                 found = new List<LightingPass.EmissiveDraw>();
             }
 
-            int stop = Mathf.Min(scanning.Length, scanned + 250);
+            int stop = Mathf.Min(scanning.Length, scanned + (LightingDriver.Fast ? 100 : 250));
             for (; scanned < stop; scanned++)
             {
                 Renderer renderer = scanning[scanned];
@@ -1207,9 +1291,12 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (nearbyNext >= nearbyCount && Time.time >= nextSlipScan)
+            if (nearbyNext >= nearbyCount && (Time.time >= nextSlipScan || (head - slipCenter).sqrMagnitude > 8f * 8f || pass.gloss.Count == 0 && Time.time >= nextSlipScan - 8f))
             {
-                nextSlipScan = Time.time + 1f;
+                nextSlipScan = Time.time + 10f;
+                slipCenter = head;
+                if (slides.Count > 2048)
+                    slides.Clear();
                 nearbyCount = Physics.OverlapSphereNonAlloc(head, SlipRange, nearby, BlockingLayers(), QueryTriggerInteraction.Ignore);
                 nearbyNext = 0;
                 slippery.Clear();
@@ -1217,7 +1304,7 @@ namespace iiMenu.Modules.Classes
 
             if (nearbyNext >= nearbyCount) return;
 
-            int end = Mathf.Min(nearbyNext + 250, nearbyCount);
+            int end = Mathf.Min(nearbyNext + (LightingDriver.Fast ? 60 : 250), nearbyCount);
             for (; nearbyNext < end; nearbyNext++)
             {
                 if (nearby[nearbyNext] != null)
@@ -1263,10 +1350,13 @@ namespace iiMenu.Modules.Classes
             for (int i = 0; i < shared.Count && i < mesh.subMeshCount; i++)
             {
                 if (shared[i] == null) continue;
-                string surfaceName = shared[i].name;
-                if (surfaceName.EndsWith("Uber"))
-                    surfaceName = surfaceName.Substring(0, surfaceName.Length - 4);
-                float slide = Slide(surfaces.FindIndex(entry => entry.matName == surfaceName));
+                if (!slides.TryGetValue(shared[i], out float slide))
+                {
+                    string surfaceName = shared[i].name;
+                    if (surfaceName.EndsWith("Uber"))
+                        surfaceName = surfaceName.Substring(0, surfaceName.Length - 4);
+                    slides[shared[i]] = slide = Slide(surfaces.FindIndex(entry => entry.matName == surfaceName));
+                }
                 if (slide >= 0.1f)
                     AddGloss(mesh, collider.transform.localToWorldMatrix, i, slide);
             }
@@ -1377,6 +1467,9 @@ namespace iiMenu.Modules.Classes
 
             bool ready = probeSide >= 6;
             if (ready && Time.unscaledTime < nextProbe) return;
+            // With all sides taken there is nothing to redo until the player has moved on or the light has changed
+            if (probeSide == 6 && (cameras[0].transform.position - probe.transform.position).sqrMagnitude < (LightingDriver.Fast ? (water.Count > 0 && water[0].SqrDistance(probe.transform.position) < 400f ? 16f : 64f) : 0.25f) &&
+                Time.unscaledTime - probeTime < (LightingDriver.Fast ? 30f : 2f)) return;
             nextProbe = Time.unscaledTime + (LightingDriver.Fast ? 0.35f : 0.12f);
 
             if (probe == null)
@@ -1405,7 +1498,10 @@ namespace iiMenu.Modules.Classes
             Camera view = cameras[0];
             // Every side has to be taken from one spot, or the sides do not line up
             if (probeSide % 6 == 0)
+            {
                 probe.transform.position = view.transform.position;
+                probeTime = Time.unscaledTime;
+            }
             // Far enough out to leave the player's own body out of the picture
             probe.nearClipPlane = 0.8f;
             probe.farClipPlane = view.farClipPlane;

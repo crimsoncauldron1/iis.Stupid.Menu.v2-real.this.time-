@@ -406,7 +406,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_Rays", Rays);
             material.SetFloat("_Bloom", Bloom);
             material.SetFloat("_Flare", Flare);
-            material.SetFloat("_Sparkle", Fast ? 0f : Sparkle);
+            material.SetFloat("_Sparkle", Sparkle);
             material.SetFloat("_BloomMode", BloomBright ? 1f : 0f);
             material.SetFloat("_ToneMap", ToneMap ? 1f : 0f);
             material.SetFloat("_MotionBlur", MotionBlur);
@@ -418,7 +418,8 @@ namespace iiMenu.Modules.Classes
             pass.volume = Fog > 0f || Rays > 0f;
             pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
             pass.bloom = Bloom > 0f;
-            pass.sparkle = Sparkle > 0f && !Fast;
+            pass.sparkle = Sparkle > 0f;
+            pass.smallSparkle = Fast;
             pass.motionBlur = MotionBlur > 0f;
             pass.playerMask = MapSaturation != 1f;
             pass.composite = pass.playerMask || RoughnessMap > 0f || SlipReflection > 0f || pass.occlusion || pass.bloom || Flare > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
@@ -432,7 +433,7 @@ namespace iiMenu.Modules.Classes
         {
             if (destroyed || pass == null || featuresField == null)
                 return;
-            if (ExcludeOverlay)
+            if (ExcludeOverlay || pass.keepOverlay)
                 LightingOverlay.Refresh();
             if (camera.cameraType != CameraType.Game || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline))
                 return;

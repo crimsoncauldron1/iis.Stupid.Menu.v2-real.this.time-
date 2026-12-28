@@ -73,11 +73,13 @@ namespace iiMenu.Modules.Classes
         public bool emissiveMask;
         public bool motionBlur;
         public bool sparkle;
+        public bool smallSparkle;
         public bool ownWater;
         public bool playerMask;
         public bool sky;
         public int divisor = 2;
         public bool excludeOverlay;
+        public bool keepOverlay;
         public Camera planarCamera;
         public Camera probeCamera;
 
@@ -146,7 +148,7 @@ namespace iiMenu.Modules.Classes
                 renderer.EnqueuePass(skyPass);
             if (composite)
                 renderer.EnqueuePass(effectsPass);
-            if (composite && excludeOverlay && HideOverlay(renderer, true))
+            if (composite && (excludeOverlay || keepOverlay) && HideOverlay(renderer, true))
                 renderer.EnqueuePass(overlayPass);
         }
 
@@ -454,7 +456,7 @@ namespace iiMenu.Modules.Classes
                 {
                     data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
                     data.SparklePick = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparklePick");
-                    data.Sparkle = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparkleLines");
+                    data.Sparkle = Texture(graph, descriptor, owner.smallSparkle ? new Vector2Int(Mathf.Max(1, data.Quarter.x / 2), Mathf.Max(1, data.Quarter.y / 2)) : data.Quarter, half4, "_LightingSparkleLines");
                     builder.UseTexture(data.SparklePick, AccessFlags.ReadWrite);
                     builder.UseTexture(data.Sparkle, AccessFlags.ReadWrite);
                 }
