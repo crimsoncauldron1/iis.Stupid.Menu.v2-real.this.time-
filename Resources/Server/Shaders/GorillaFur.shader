@@ -3,26 +3,30 @@ Shader "iiMenu/GorillaFur"
     Properties
     {
         _Coat ("Body albedo", 2D) = "white" {}
+        _Noise ("Strand heights", 2D) = "white" {}
+        _FaceMask ("Head exclusion", 2D) = "black" {}
         _Tint ("Body tint", Color) = (1,1,1,1)
         _Glow ("Emission", Color) = (0,0,0,0)
-        _Shell ("Root to tip", Range(0,1)) = 1
-        _Length ("Length in metres", Float) = 0.024
-        _Opacity ("Opacity", Range(0,1)) = 1
+        _Length ("Coat length", Float) = 0.013
+        _Density ("Coverage", Float) = 1
+        _Layers ("Shell count", Float) = 20
     }
+
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-20" "RenderType"="Transparent" }
+        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="AlphaTest" "RenderType"="TransparentCutout" }
         Pass
         {
             Cull Back
             ZTest LEqual
-            ZWrite Off
-            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite On
+            Blend Off
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma instancing_options nolightprobe nolightmap nolodfade
             #pragma multi_compile _ IIMENU_STEREO_INSTANCING IIMENU_STEREO_MULTIVIEW
             #if defined(IIMENU_STEREO_INSTANCING)
                 #define STEREO_INSTANCING_ON 1
@@ -33,15 +37,19 @@ Shader "iiMenu/GorillaFur"
 
             TEXTURE2D(_Coat);
             SAMPLER(sampler_Coat);
+            TEXTURE2D(_Noise);
+            SAMPLER(sampler_Noise);
+            TEXTURE2D(_FaceMask);
+            SAMPLER(sampler_FaceMask);
             CBUFFER_START(UnityPerMaterial)
-                float4 _Coat_ST;
-                float4 _Tint, _Glow;
-                float _Shell, _Length, _Opacity;
+                float4x4 _WorldToHead;
+                float4 _Coat_ST, _Tint, _Glow, _Drape;
+                float _Length, _Density, _Layers;
             CBUFFER_END
 
             struct Attributes
             {
-                float4 positionOS : POSITION;
+                float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -49,60 +57,65 @@ Shader "iiMenu/GorillaFur"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 uv : TEXCOORD0;
-                half3 light : TEXCOORD1;
-                half sheen : TEXCOORD2;
+                float3 uvHeight : TEXCOORD0;
+                float3 head : TEXCOORD1;
+                half4 lightRim : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            Varyings vert(Attributes v)
+            // Head-local projected UVs stay fixed when a skin's albedo tiles or scrolls.
+            float furMask(float3 head)
             {
-                Varyings o;
-                UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                float3 n = TransformObjectToWorldNormal(v.normalOS);
-                float3 p = TransformObjectToWorld(v.positionOS.xyz);
-                // Bend progressively along the surface so the roots stay attached during animation.
-                float3 down = float3(0,-1,0) + n * n.y;
-                float3 groom = down * 0.62 + cross(n, down) * (0.13 * sin(v.uv.x * 91 + v.uv.y * 57));
-                p += (n + groom * _Shell) * (_Shell * _Length);
-                o.positionCS = TransformWorldToHClip(p);
-                o.uv = v.uv;
-                Light sun = GetMainLight();
-                half3 view = GetWorldSpaceNormalizeViewDir(p);
-                half3 strand = normalize(n + 2 * groom * _Shell);
-                half3 h = SafeNormalize(view + sun.direction);
-                half d = dot(strand, h);
-                o.sheen = pow(saturate(1 - d*d), 12) * (1 - saturate(dot(n,view))) * 0.16;
-                o.light = max(SampleSH(n), 0.28h) + sun.color * saturate(0.35h + 0.65h * dot(n,sun.direction));
-                return o;
+                float2 uv = head.xy / 0.6 + 0.5;
+                float face = SAMPLE_TEXTURE2D_LOD(_FaceMask, sampler_FaceMask, uv, 0).r;
+                float front = smoothstep(-0.01, 0.025, head.z) * (1 - smoothstep(0.34, 0.39, head.z));
+                return lerp(1, face, front);
             }
 
-            float3 hash(float2 cell)
+            Varyings vert(Attributes v)
             {
-                float3 p = frac(cell.xyx * float3(.1031,.1030,.0973));
-                p += dot(p, p.yxz + 33.33);
-                return frac((p.xxy + p.yxx) * p.zyx);
+                Varyings o = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                // Unity removes the stereo eye bit from unity_InstanceID.
+                float index = 0;
+                #if UNITY_ANY_INSTANCING_ENABLED
+                    index = unity_InstanceID;
+                #endif
+                // Outer shells first. Depth writes reject covered inner fragments.
+                float h = 1 - (index + 0.5) / _Layers;
+                float3 p = TransformObjectToWorld(v.positionOS);
+                float3 n = TransformObjectToWorldNormal(v.normalOS);
+                o.head = mul(_WorldToHead, float4(p, 1)).xyz;
+                float mask = furMask(o.head);
+                float3 bend = _Drape.xyz - n * dot(n, _Drape.xyz);
+                p += (n + bend * h) * (_Length * h * mask);
+                o.positionCS = TransformWorldToHClip(p);
+                o.uvHeight = float3(v.uv, h);
+                Light sun = GetMainLight();
+                half3 view = GetWorldSpaceNormalizeViewDir(p);
+                half rim = 1 - saturate(dot(n, view));
+                half3 diffuse = max(SampleSH(n), 0.36h) + sun.color * saturate(0.35h + 0.65h * dot(n, sun.direction));
+                o.lightRim = half4(diffuse, rim * rim * rim);
+                return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                // Untransformed UVs keep the same follicle on every shell, even on scrolling lava.
-                float2 grid = i.uv * 420;
-                float3 seed = hash(floor(grid));
-                float2 delta = frac(grid) - 0.5 - (seed.xy - 0.5) * 0.48;
-                float reach = 0.48 + 0.62 * seed.z;
-                float t = saturate(_Shell / reach);
-                float radius = lerp(0.39, 0.055, t);
-                float aa = clamp(length(fwidth(grid)) * 0.3, 0.025, 0.22);
-                float coverage = 1 - smoothstep(radius-aa, radius+aa, length(delta));
-                coverage *= saturate((reach - _Shell) * 12);
-                half4 base = SAMPLE_TEXTURE2D(_Coat, sampler_Coat, TRANSFORM_TEX(i.uv, _Coat));
-                clip(coverage - 0.015);
-                half3 pigment = base.rgb * _Tint.rgb * (0.78 + 0.36 * seed.x);
-                half3 color = pigment * i.light * lerp(0.46, 1.16, t) + i.sheen * t + base.rgb * _Glow.rgb;
-                return half4(color, coverage * _Opacity * _Tint.a);
+                float h = i.uvHeight.z;
+                float2 uv = i.uvHeight.xy;
+                // Sample the same continuous height field at every depth. Bilinear filtering
+                // narrows each tuft toward the tips. Limit mip averaging to avoid solid sheets.
+                float noiseVal = SAMPLE_TEXTURE2D_LOD(_Noise, sampler_Noise, uv * 3.0, 0).r;
+                float mask = furMask(i.head);
+                clip(min(mask - 0.001, (noiseVal - 1 + _Density) - h * _Density - 0.0001));
+                half3 albedo = SAMPLE_TEXTURE2D(_Coat, sampler_Coat, TRANSFORM_TEX(uv, _Coat)).rgb;
+                half ao = lerp(0.42h, 1.12h, smoothstep(0, 1, h));
+                half3 pigment = albedo * _Tint.rgb;
+                half3 color = pigment * i.lightRim.rgb * ao + albedo * _Glow.rgb;
+                color += (0.012h + 0.065h * i.lightRim.a) * (0.25h + 0.75h * h);
+                return half4(color, 1);
             }
             ENDHLSL
         }

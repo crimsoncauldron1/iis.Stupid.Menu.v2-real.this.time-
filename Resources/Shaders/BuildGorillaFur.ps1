@@ -1,5 +1,8 @@
 # Run with a licensed Unity 6.2 editor with Windows build support.
-param([string]$Unity = "$env:ProgramFiles\Unity\Hub\Editor\6000.2.9f1\Editor\Unity.exe")
+param(
+    [string]$Unity = "$env:ProgramFiles\Unity\Hub\Editor\6000.2.9f1\Editor\Unity.exe",
+    [string]$GamePath
+)
 $ErrorActionPreference = "Stop"
 if (!(Test-Path -LiteralPath $Unity -PathType Leaf)) {
     throw "Unity Editor missing at $Unity. Supply -Unity with the full path to Unity.exe."
@@ -19,5 +22,12 @@ $process = Start-Process -FilePath $Unity -WindowStyle Hidden -PassThru -Wait -A
 if ($process.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern "FUR_BUNDLE_OK" -Quiet)) {
     throw "Fur build failed. See $log"
 }
-Copy-Item "$project/Output/gorillafur-v1" "$PSScriptRoot/../Server/AssetBundles/gorillafur-v1" -Force
-Write-Host "Built Resources/Server/AssetBundles/gorillafur-v1. Publish this file with the server assets."
+Copy-Item "$project/Output/gorillafur-v2" "$PSScriptRoot/../Server/AssetBundles/gorillafur-v2" -Force
+Write-Host "Built Resources/Server/AssetBundles/gorillafur-v2. Publish this file with the server assets."
+if ($GamePath) {
+    if (!(Test-Path -LiteralPath "$GamePath/Gorilla Tag.exe")) { throw "Invalid Gorilla Tag folder" }
+    $cache = Join-Path $GamePath "iisStupidMenu/AssetBundles"
+    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    Copy-Item "$project/Output/gorillafur-v2" "$cache/gorillafur-v2" -Force
+    Write-Host "Updated local shader cache for testing."
+}

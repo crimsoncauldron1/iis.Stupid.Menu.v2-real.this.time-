@@ -20,16 +20,24 @@ public static class BuildGorillaFur
         AssetDatabase.CreateAsset(pipeline, "Assets/FurPipeline.asset");
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
+        // This project has no scenes or prefabs referencing the runtime instanced material.
+        // Preserve INSTANCING_ON even when the editor finds no instancing users.
+        var graphics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+        var stripping = graphics.FindProperty("m_InstancingStripping");
+        int keepAll = Array.IndexOf(stripping.enumNames, "KeepAll");
+        if (keepAll < 0) throw new Exception("Unable to preserve GPU instancing variants");
+        stripping.enumValueIndex = keepAll;
+        graphics.ApplyModifiedPropertiesWithoutUndo();
         AssetDatabase.SaveAssets();
         Directory.CreateDirectory("Output");
-        var builds = new[] { new AssetBundleBuild { assetBundleName = "gorillafur-v1", assetNames = new[] { "Assets/Shaders/GorillaFur.shader" } } };
-        var result = BuildPipeline.BuildAssetBundles("Output", builds, BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.ForceRebuildAssetBundle, BuildTarget.StandaloneWindows64);
+        var builds = new[] { new AssetBundleBuild { assetBundleName = "gorillafur-v2", assetNames = new[] { "Assets/Shaders/GorillaFur.shader" } } };
+        var result = BuildPipeline.BuildAssetBundles("Output", builds, BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.ForceRebuildAssetBundle | BuildAssetBundleOptions.StrictMode, BuildTarget.StandaloneWindows64);
         if (result == null) throw new Exception("Fur bundle build failed");
         foreach (string path in builds[0].assetNames)
             foreach (var message in ShaderUtil.GetShaderMessages(AssetDatabase.LoadAssetAtPath<Shader>(path)))
                 if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                     throw new Exception(message.message);
-        var bundle = AssetBundle.LoadFromMemory(File.ReadAllBytes("Output/gorillafur-v1"));
+        var bundle = AssetBundle.LoadFromMemory(File.ReadAllBytes("Output/gorillafur-v2"));
         if (bundle == null) throw new Exception("Built fur bundle cannot be loaded");
         if (bundle.LoadAsset<Shader>(builds[0].assetNames[0]) == null) throw new Exception("Fur shader is missing");
         bundle.Unload(true);

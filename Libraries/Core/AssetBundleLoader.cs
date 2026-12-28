@@ -199,11 +199,19 @@ namespace iiMenu.Libraries.Core
 
         private static IEnumerator AskAndDownload(string url, string filePath, string label, int timeoutSeconds, Func<AssetBundle, bool> validate, bool optional)
         {
+            var callbacks = pending[filePath];
+            bool Current() => pending.TryGetValue(filePath, out var active) && active == callbacks;
             long size = -1;
             using (UnityEngine.Networking.UnityWebRequest head = UnityEngine.Networking.UnityWebRequest.Head(url))
             {
                 head.timeout = 10;
                 yield return head.SendWebRequest();
+                if (!Current()) yield break;
+                if (!asked.Contains(filePath))
+                {
+                    pending.Remove(filePath);
+                    yield break;
+                }
                 // Optional effects can render locally when their server asset hasn't been published.
                 if (optional && head.responseCode == 404)
                 {
@@ -216,14 +224,17 @@ namespace iiMenu.Libraries.Core
             }
 
             bool accepted = false;
-            Prompt($"Download the {label}?{FormatSize(size)}", ("Download", () => accepted = true), ("No", () => asked.Remove(filePath)));
+            Prompt($"Download the {label}?{FormatSize(size)}", ("Download", () => accepted = true),
+                ("No", () => { if (Current()) asked.Remove(filePath); }));
 
-            while (!accepted && asked.Contains(filePath))
+            while (!accepted && Current() && asked.Contains(filePath))
                 yield return null;
 
-            if (!accepted)
+            if (!Current()) yield break;
+            if (!accepted || !asked.Contains(filePath))
             {
-                pending.Remove(filePath);
+                if (optional) Finish(filePath, null);
+                else pending.Remove(filePath);
                 yield break;
             }
 
