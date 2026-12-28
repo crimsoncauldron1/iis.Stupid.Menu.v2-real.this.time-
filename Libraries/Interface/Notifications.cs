@@ -85,6 +85,27 @@ namespace iiMenu.Libraries.Interface
             Logs.Log("Notifications loaded");
         }
 
+        private void OnEnable()
+        {
+            Canvas.willRenderCanvases += FollowHead;
+            Application.onBeforeRender += FollowHead;
+        }
+
+        private void OnDisable()
+        {
+            Canvas.willRenderCanvases -= FollowHead;
+            Application.onBeforeRender -= FollowHead;
+        }
+
+        private void FollowHead()
+        {
+            if (canvas == null || mainCamera == null) return;
+
+            Transform head = mainCamera.transform;
+            canvas.transform.SetPositionAndRotation(head.TransformPoint(0f, 0f, 1.6f), head.rotation * Quaternion.Euler(0, 90, 0));
+            canvas.transform.localScale = Vector3.one * (scaleWithPlayer ? References.Player.scale : 1f);
+        }
+
         private void Init()
         {
             mainCamera = References.MainCamera.gameObject;
@@ -161,10 +182,6 @@ namespace iiMenu.Libraries.Interface
                 }
 
                 canvas.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 2f;
-
-                canvas.transform.position = mainCamera.transform.TransformPoint(0f, 0f, 1.6f);
-                canvas.transform.rotation = mainCamera.transform.rotation * Quaternion.Euler(0, 90, 0);
-                canvas.transform.localScale = Vector3.one * (scaleWithPlayer ? References.Player.scale : 1f);
 
                 UpdateNotificationExpiry();
 
