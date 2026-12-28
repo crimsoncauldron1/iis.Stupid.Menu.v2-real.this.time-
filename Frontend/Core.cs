@@ -499,7 +499,7 @@ namespace iiMenu.Frontend
                         }
 
                         // Voice detection cuts out the quiet parts of music, and the game turns it back on with every room
-                        bool media = Voices.Get().PostProcessors.ContainsKey("Media");
+                        bool media = Voices.Get().PostProcessors.ContainsKey("Media") || Modules.Categories.Sound.Microphone.FaceTracking.Sending;
                         if (primaryRecorder != null && (media ? primaryRecorder.VoiceDetection : voiceDetectionOff))
                         {
                             primaryRecorder.VoiceDetection = !media;

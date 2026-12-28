@@ -28,6 +28,7 @@ using POpusCodec.Enums;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
+using iiMenu.Libraries.Controls;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Modules.Classes;
@@ -583,6 +584,7 @@ namespace iiMenu.Modules.Categories.Sound
         public static void DisableVoiceJammer()
         {
             Voices.Get().PostProcessors.Remove(VoiceJammerProcessor);
+            if (FaceTracking.Enabled) return;
             ForceJammerChannels(ForceChannels.NoForce);
 
             if (!Manager.GetIndex("High Quality Microphone").enabled)
@@ -635,6 +637,132 @@ namespace iiMenu.Modules.Categories.Sound
 
                 buffer[i] = voice + noise;
                 buffer[i + 1] = voice - noise;
+            }
+        }
+
+        /// <summary>
+        /// The game picks everyone's face from how loud their voice is. This hides a tone in your voice that is as loud as the
+        /// face you are making. It is flipped between the ears, so it cancels out where the voice is played as mono.
+        /// </summary>
+        public static class FaceTracking
+        {
+            private const float ToneFrequency = 100f;
+            private const float MouthOpen = 0.08f;
+            private const float MouthWide = 0.6f;
+            private const float BlinkTime = 0.25f;
+            private const float SpeechTail = 0.3f;
+            private const float ClosingTime = 0.25f;
+            private const float ClosedLoudness = 0.0008f;
+            private const float ScreamLoudness = 0.25f;
+
+            // The game's faces from quiet to loud, without the ones that frown. The last face also shuts the eyes.
+            private static readonly int[] OpenFaces = { 1, 2, 4, 5, 7, 8 };
+
+            public static bool Enabled { get; private set; }
+            public static float Sensitivity = 1f;
+
+            /// <summary>True while your microphone has to keep sending, however quiet it is.</summary>
+            public static bool Sending => Enabled && (Time.unscaledTime < sendUntil || Time.unscaledTime < speakUntil);
+
+            private static float loudness, lastPeak, sendUntil, speakUntil, eyesShutAt, startedAt;
+            private static double phase;
+            private static int face;
+            private static bool eyesShut, warned;
+
+            public static void Enable()
+            {
+                Enabled = true;
+                warned = false;
+                startedAt = Time.unscaledTime;
+                loudness = lastPeak = sendUntil = speakUntil = 0f;
+                face = -1;
+                Voices.LastProcessor = AddTone;
+            }
+
+            public static void Disable()
+            {
+                Enabled = false;
+                Voices.LastProcessor = null;
+                FaceTracker.Close();
+                if (Voices.Get().PostProcessors.ContainsKey(VoiceJammerProcessor)) return;
+
+                ForceJammerChannels(ForceChannels.NoForce);
+                if (Manager.GetIndex("High Quality Microphone").enabled)
+                    SetMicrophoneQuality(30000, 24000);
+                else
+                    SetMicrophoneQuality(20000, 16000);
+            }
+
+            public static void Update()
+            {
+                // At any other quality Opus throws away the difference between the ears, and the tone with it.
+                SetMicrophoneQuality(30000, 16000);
+                ForceJammerChannels(ForceChannels.Stereo);
+
+                bool found = FaceTracker.Read(out float mouth, out float eyes);
+                if (!warned && (!VoiceRecorder.enabled || !found && Time.unscaledTime > startedAt + 5f))
+                {
+                    warned = true;
+                    Notifications.SendFormat("yellow", "FACE", VoiceRecorder.enabled
+                        ? "No face tracking found. In Virtual Desktop, turn on Forward tracking data to PC in the Streaming tab. In Steam Link, set the OSC Port to Custom."
+                        : "Face Tracking does not work with Legacy Microphone.");
+                }
+
+                warned |= found;
+
+                loudness = found ? LoudnessFor(mouth * Sensitivity, eyes) : 0f;
+                if (loudness > 0f)
+                    sendUntil = Time.unscaledTime + ClosingTime;
+            }
+
+            private static float LoudnessFor(float mouth, float eyes)
+            {
+                if (eyes < (eyesShut ? 0.45f : 0.6f))
+                {
+                    eyesShut = false;
+                    eyesShutAt = Time.unscaledTime;
+                }
+                else
+                    eyesShut = true;
+
+                float step = (MouthWide - MouthOpen) / OpenFaces.Length;
+                float exact = (mouth - MouthOpen) / step;
+                if (exact < face - 0.3f || exact > face + 1.3f)
+                    face = Mathf.Clamp(Mathf.FloorToInt(exact), -1, OpenFaces.Length - 1);
+
+                if (face < 0) return 0f;
+                if (eyesShut && Time.unscaledTime > eyesShutAt + BlinkTime) return ScreamLoudness;
+
+                MouthFlapLevel level = References.LocalRig.myMouthFlap.mouthFlapLevels[OpenFaces[face]];
+                return (level.minRequiredVolume + level.maxRequiredVolume) / 2f;
+            }
+
+            private static void AddTone(float[] buffer)
+            {
+                foreach (float sample in buffer)
+                    if (Mathf.Abs(sample) > voiceThreshold)
+                    {
+                        speakUntil = Time.unscaledTime + SpeechTail;
+                        break;
+                    }
+
+                if (Time.unscaledTime < speakUntil || Time.unscaledTime >= sendUntil)
+                {
+                    lastPeak = 0f;
+                    return;
+                }
+
+                // A sine is 2 / pi as loud on average as it is at its peak.
+                float peak = Mathf.Max(loudness, ClosedLoudness) * Mathf.PI / 2f;
+                double turn = 2d * Math.PI * ToneFrequency / Voices.Get().OutputRate;
+                for (int i = 0; i + 1 < buffer.Length; i += 2)
+                {
+                    float tone = (float)Math.Sin(phase) * Mathf.Lerp(lastPeak, peak, 8f * i / buffer.Length);
+                    buffer[i] = tone;
+                    buffer[i + 1] = -tone;
+                    phase = (phase + turn) % (2d * Math.PI);
+                }
+                lastPeak = peak;
             }
         }
 

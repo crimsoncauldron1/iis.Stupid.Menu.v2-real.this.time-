@@ -173,6 +173,8 @@ namespace iiMenu.Libraries.Audio
 
         /// <summary>Called with everything that is about to be sent, and with the clips that are only meant for the photon bots.</summary>
         public static readonly Dictionary<string, Action<float[], float[]>> OutputProcessors = new Dictionary<string, Action<float[], float[]>>();
+        /// <summary>Called last, so what it adds is only sent by you and not by the photon bots.</summary>
+        public static Action<float[]> LastProcessor;
         private float[] botBuffer;
 
         public bool PostProcessClip { get; set; }
@@ -581,6 +583,7 @@ namespace iiMenu.Libraries.Audio
 
             foreach (var process in OutputProcessors.Values)
                 process(buffer, botBuffer);
+            LastProcessor?.Invoke(buffer);
 
             return true;
         }
