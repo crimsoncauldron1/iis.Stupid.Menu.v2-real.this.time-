@@ -60,6 +60,8 @@ namespace iiMenu.Modules.Classes
         private LightingPass pass;
 
         private RayMap sunMap;
+        private RayMap farSunMap;
+        private Vector3 mapDirection;
         private RayMap rainMap;
 
         private Vector3 sunDirection = Vector3.down;
@@ -105,6 +107,10 @@ namespace iiMenu.Modules.Classes
         private readonly List<Material> shared = new List<Material>();
 
         private Camera mirror;
+        private Camera probe;
+        private RenderTexture probeCube;
+        private int probeSide;
+        private float nextProbe;
         private readonly RenderTexture[] mirrorTextures = new RenderTexture[MaxViews];
         private readonly Vector4[] mirrorEyes = new Vector4[MaxViews];
         private readonly Matrix4x4[] mirrorMatrices = new Matrix4x4[MaxViews];
@@ -123,11 +129,17 @@ namespace iiMenu.Modules.Classes
         /// </summary>
         private sealed class RayMap : IDisposable
         {
-            private const int Hits = 2;
+            private const int Hits = 5;
+            private const float FadeTime = 0.3f;
 
             public readonly int Size;
             public readonly float Width;
-            public readonly Texture2D Texture;
+            public Texture2D Texture { get; private set; }
+            public Texture2D OldTexture { get; private set; }
+            public Matrix4x4 OldMatrix { get; private set; }
+            private Matrix4x4 shownMatrix;
+            private float shownTime;
+            private static readonly HashSet<int> lids = new HashSet<int>();
             public Vector3 Origin { get; private set; }
             public Quaternion Rotation { get; private set; }
 
@@ -137,6 +149,7 @@ namespace iiMenu.Modules.Classes
             private NativeArray<RaycastHit> results;
             private JobHandle handle;
             private bool running;
+            private float ceiling;
 
             public RayMap(int size, float width)
             {
@@ -144,11 +157,18 @@ namespace iiMenu.Modules.Classes
                 Width = width;
                 pixels = new float[size * size];
                 Texture = new Texture2D(size, size, TextureFormat.RFloat, false, true) { hideFlags = HideFlags.HideAndDontSave };
+                OldTexture = new Texture2D(size, size, TextureFormat.RFloat, false, true) { hideFlags = HideFlags.HideAndDontSave };
                 commands = new NativeArray<RaycastCommand>(size * size, Allocator.Persistent);
                 results = new NativeArray<RaycastHit>(size * size * Hits, Allocator.Persistent);
             }
 
             public bool Running => running;
+
+            /// <summary>1 right after an update, 0 once the new picture has fully faded in.</summary>
+            public float Fade => shownTime <= 0f ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - shownTime) / FadeTime);
+
+            public Matrix4x4 Matrix => Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0f), Quaternion.identity, new Vector3(1f / Width, 1f / Width, 1f)) *
+                Matrix4x4.TRS(Origin, Rotation, Vector3.one).inverse;
 
             public void Cast(Vector3 center, Vector3 direction, float back, float distance, int mask)
             {
@@ -162,9 +182,10 @@ namespace iiMenu.Modules.Classes
                 local.y = Mathf.Round(local.y / texel) * texel;
 
                 Rotation = rotation;
+                ceiling = center.y + 5f;
                 Origin = rotation * local - direction * back;
 
-                QueryParameters query = new QueryParameters(mask, false, QueryTriggerInteraction.Ignore, false);
+                QueryParameters query = new QueryParameters(mask, false, QueryTriggerInteraction.Ignore, true);
                 Vector3 right = rotation * Vector3.right;
                 Vector3 up = rotation * Vector3.up;
                 for (int y = 0; y < Size; y++)
@@ -195,13 +216,12 @@ namespace iiMenu.Modules.Classes
                     counts[id] = count + 1;
                 }
 
-                int lid = 0;
                 foreach (KeyValuePair<int, int> entry in counts)
                 {
-                    if (entry.Value < pixels.Length * 0.4f) continue;
-                    BoxCollider box = Resources.InstanceIDToObject(entry.Key) as BoxCollider;
-                    if (box != null && box.GetComponent<Renderer>() == null)
-                        lid = entry.Key;
+                    if (entry.Value < pixels.Length * 0.25f) continue;
+                    Collider cover = Resources.InstanceIDToObject(entry.Key) as Collider;
+                    if (cover != null && (cover is BoxCollider || cover.bounds.min.y > ceiling) && cover.GetComponent<Renderer>() == null)
+                        lids.Add(entry.Key);
                 }
 
                 for (int i = 0; i < pixels.Length; i++)
@@ -212,15 +232,19 @@ namespace iiMenu.Modules.Classes
                     {
                         RaycastHit candidate = results[i * Hits + hit];
                         if (candidate.colliderInstanceID == 0) break;
-                        if (candidate.colliderInstanceID == lid || candidate.distance >= best) continue;
+                        if (lids.Contains(candidate.colliderInstanceID) || candidate.distance >= best) continue;
                         best = candidate.distance;
                         result = value(candidate);
                     }
                     pixels[i] = result;
                 }
 
+                (Texture, OldTexture) = (OldTexture, Texture);
                 Texture.SetPixelData(pixels, 0);
                 Texture.Apply(false);
+                OldMatrix = shownMatrix;
+                shownMatrix = Matrix;
+                shownTime = shownTime == 0f ? -1f : Time.unscaledTime;
                 return true;
             }
 
@@ -244,6 +268,7 @@ namespace iiMenu.Modules.Classes
                 if (commands.IsCreated) commands.Dispose();
                 if (results.IsCreated) results.Dispose();
                 if (Texture != null) Destroy(Texture);
+                if (OldTexture != null) Destroy(OldTexture);
             }
         }
 
@@ -260,6 +285,7 @@ namespace iiMenu.Modules.Classes
             material = target;
             pass = feature;
             sunMap = new RayMap(64, 40f);
+            farSunMap = new RayMap(64, 130f);
             rainMap = new RayMap(48, 30f);
             Application.onBeforeRender += OnBeforeRender;
         }
@@ -305,8 +331,11 @@ namespace iiMenu.Modules.Classes
             float? heading = null;
             if (LightingDriver.SunAngle > 0)
                 heading = (LightingDriver.SunAngle - 1) * 15f;
+            float? height = null;
+            if (LightingDriver.SunHeight > 0)
+                height = (LightingDriver.SunHeight - 1) * 5f;
 
-            skyClock.Update(BetterDayNightManager.instance, ownSky, heading, head);
+            skyClock.Update(BetterDayNightManager.instance, ownSky, heading, height, head);
             sunDirection = skyClock.LightDirection;
 
             Color sun = skyClock.LightColor * Mathf.Lerp(1f, 0.30f, ownSky ? Mathf.Max(rain, storm) : rain);
@@ -343,20 +372,37 @@ namespace iiMenu.Modules.Classes
             {
                 if (sunMap.Finish(hit => hit.distance, 1e4f))
                 {
-                    Matrix4x4 toLocal = Matrix4x4.TRS(sunMap.Origin, sunMap.Rotation, Vector3.one).inverse;
-                    Matrix4x4 toMap = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0f), Quaternion.identity, new Vector3(1f / sunMap.Width, 1f / sunMap.Width, 1f));
-                    material.SetMatrix("_SunMatrix", toMap * toLocal);
+                    material.SetMatrix("_SunMatrix", sunMap.Matrix);
                     material.SetTexture("_SunMap", sunMap.Texture);
+                    material.SetTexture("_SunMapOld", sunMap.OldTexture);
+                    material.SetMatrix("_SunMatrixOld", sunMap.OldMatrix);
                     material.SetVector("_SunMapSize", new Vector4(sunMap.Size, 0f, 0f, 0f));
-                    material.SetVector("_SunDirection", sunMap.Rotation * Vector3.forward);
                     sunShare = sunMap.Share(SunBack - 2f);
                 }
 
-                if (!sunMap.Running)
-                    sunMap.Cast(head, sunDirection, SunBack, SunBack + 60f, mask);
+                if (farSunMap.Finish(hit => hit.distance, 1e4f))
+                {
+                    material.SetMatrix("_SunFarMatrix", farSunMap.Matrix);
+                    material.SetTexture("_SunFarMap", farSunMap.Texture);
+                    material.SetTexture("_SunFarMapOld", farSunMap.OldTexture);
+                    material.SetMatrix("_SunFarMatrixOld", farSunMap.OldMatrix);
+                    material.SetVector("_SunFarSize", new Vector4(farSunMap.Size, 0f, 0f, 0f));
+                }
+
+                // The grid turns with the light, so hold it still until the light has moved enough to matter
+                if (Vector3.Angle(mapDirection, sunDirection) > 0.75f)
+                    mapDirection = sunDirection;
+
+                if (!farSunMap.Running && farSunMap.Fade <= 0f)
+                    farSunMap.Cast(head, mapDirection, SunBack * 2f, SunBack * 2f + 100f, mask);
+
+                if (!sunMap.Running && sunMap.Fade <= 0f)
+                    sunMap.Cast(head, mapDirection, SunBack, SunBack + 60f, mask);
+
+                material.SetVector("_SunFade", new Vector4(sunMap.Fade, farSunMap.Fade, 0f, 0f));
             }
-            else
-                material.SetVector("_SunDirection", sunDirection);
+
+            material.SetVector("_SunDirection", sunDirection);
 
             if (rain > 0f || LightingDriver.LensRain)
             {
@@ -427,6 +473,15 @@ namespace iiMenu.Modules.Classes
                 {
                     if (volume.surfacePlane.up.y < 0.98f) continue;
                     bounds.SetMinMax(bounds.min, new Vector3(bounds.max.x, volume.surfacePlane.position.y, bounds.max.z));
+                }
+
+                // The trigger can be narrower than the water people see
+                foreach (MeshRenderer sheet in volume.GetComponentsInChildren<MeshRenderer>())
+                {
+                    Bounds seen = sheet.bounds;
+                    if (!sheet.enabled || seen.size.y > 0.3f || Mathf.Abs(seen.max.y - bounds.max.y) > 0.5f) continue;
+                    bounds.SetMinMax(Vector3.Min(bounds.min, new Vector3(seen.min.x, bounds.min.y, seen.min.z)),
+                        new Vector3(Mathf.Max(bounds.max.x, seen.max.x), seen.max.y, Mathf.Max(bounds.max.z, seen.max.z)));
                 }
 
                 water.Add(bounds);
@@ -874,6 +929,7 @@ namespace iiMenu.Modules.Classes
             try
             {
                 RenderMirrors();
+                RenderProbe();
                 mirrorFails = 0;
             }
             catch (Exception e)
@@ -888,7 +944,7 @@ namespace iiMenu.Modules.Classes
             cameras.Clear();
             foreach (Camera seen in pass.viewed)
             {
-                if (seen != null && seen.isActiveAndEnabled && seen != mirror)
+                if (seen != null && seen.isActiveAndEnabled && seen != mirror && seen != probe)
                     cameras.Add(seen);
             }
             pass.viewed.Clear();
@@ -948,6 +1004,64 @@ namespace iiMenu.Modules.Classes
             material.SetMatrixArray("_PlanarVP", mirrorMatrices);
             material.SetFloat("_PlanarFloor", slot > 0 ? planarFloor : 0f);
             material.SetFloat("_FloorY", floorY);
+        }
+
+        // One side of a cube map per step. It does not depend on where the player looks, so reflections hold still.
+        private void RenderProbe()
+        {
+            bool wanted = cameras.Count > 0 && ((pass.gloss.Count > 0 && LightingDriver.SlipReflection > 0f) ||
+                (water.Count > 0 && LightingDriver.Planar > 0f && (LightingDriver.Fast || water.Count > 1)));
+            if (!wanted)
+            {
+                probeSide = 0;
+                material.SetFloat("_ProbeReady", 0f);
+                return;
+            }
+
+            bool ready = probeSide >= 6;
+            if (ready && Time.unscaledTime < nextProbe) return;
+            nextProbe = Time.unscaledTime + (LightingDriver.Fast ? 0.35f : 0.12f);
+
+            if (probe == null)
+            {
+                GameObject holder = new GameObject("Lighting_ProbeCamera");
+                holder.transform.SetParent(transform, false);
+                probe = holder.AddComponent<Camera>();
+                probe.enabled = false;
+                UniversalAdditionalCameraData data = probe.GetUniversalAdditionalCameraData();
+                data.renderShadows = false;
+                data.renderPostProcessing = false;
+                data.allowXRRendering = false;
+                probe.stereoTargetEye = StereoTargetEyeMask.None;
+                probe.allowMSAA = false;
+                probe.allowHDR = false;
+                pass.probeCamera = probe;
+
+                probeCube = new RenderTexture(128, 128, 24, RenderTextureFormat.RGB111110Float)
+                {
+                    dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false,
+                    filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave
+                };
+                material.SetTexture("_ProbeCube", probeCube);
+            }
+
+            Camera view = cameras[0];
+            // Every side has to be taken from one spot, or the sides do not line up
+            if (probeSide % 6 == 0)
+                probe.transform.position = view.transform.position;
+            // Far enough out to leave the player's own body out of the picture
+            probe.nearClipPlane = 0.8f;
+            probe.farClipPlane = view.farClipPlane;
+            probe.cullingMask = view.cullingMask & ~LightingPass.OverlayMask;
+            probe.clearFlags = view.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : view.clearFlags;
+            probe.backgroundColor = view.backgroundColor;
+            probe.RenderToCubemap(probeCube, 1 << (probeSide % 6));
+
+            probeSide = probeSide == 11 ? 6 : probeSide + 1;
+            if (probeSide < 6) return;
+            probeCube.GenerateMips();
+            material.SetVector("_ProbePosition", probe.transform.position);
+            material.SetFloat("_ProbeReady", 1f);
         }
 
         private void RenderMirror(Camera view, int slot, Vector3 eye, Matrix4x4 projection, float height, float scale)
@@ -1032,8 +1146,14 @@ namespace iiMenu.Modules.Classes
 
             RestoreDomes();
             sunMap?.Dispose();
+            farSunMap?.Dispose();
             rainMap?.Dispose();
 
+            if (probeCube != null)
+            {
+                probeCube.Release();
+                Destroy(probeCube);
+            }
             if (skyTexture != null) Destroy(skyTexture);
             foreach (RenderTexture texture in mirrorTextures)
             {

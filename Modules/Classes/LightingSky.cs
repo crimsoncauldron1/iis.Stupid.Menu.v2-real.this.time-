@@ -66,7 +66,8 @@ namespace iiMenu.Modules.Classes
 
         /// <param name="ownSky">True when the procedural sky is showing, false when the game's sky or a picture is.</param>
         /// <param name="heading">Compass direction the light comes from, or null to follow the time of day.</param>
-        public void Update(BetterDayNightManager clock, bool ownSky, float? heading, Vector3 head)
+        /// <param name="height">Degrees above the horizon, or null to follow the time of day.</param>
+        public void Update(BetterDayNightManager clock, bool ownSky, float? heading, float? height, Vector3 head)
         {
             float dt = Time.unscaledDeltaTime;
             float target = 60f;
@@ -92,8 +93,14 @@ namespace iiMenu.Modules.Classes
             if (heading.HasValue)
                 east = Mathf.Sin(angle * Mathf.Deg2Rad) >= 0f == Mathf.Cos(angle * Mathf.Deg2Rad) >= 0f ? heading.Value : heading.Value + 180f;
 
-            Sun = OnArc(angle, east, SunTilt);
-            Moon = OnArc(angle + 180f, east, MoonTilt);
+            // No tilt with a fixed heading, or the sun would jump across the zenith at noon
+            Sun = OnArc(angle, east, heading.HasValue ? 0f : SunTilt);
+            Moon = OnArc(angle + 180f, east, heading.HasValue ? 0f : MoonTilt);
+            if (height.HasValue)
+            {
+                Sun = OnArc(height.Value, heading ?? SunriseHeading, 0f);
+                Moon = -Sun;
+            }
             Stars = Matrix4x4.Rotate(Quaternion.Inverse(Quaternion.AngleAxis(-(angle + drift), Axis(SunriseHeading, SunTilt))));
 
             float sunHeight = Mathf.Asin(Mathf.Clamp(Sun.y, -1f, 1f)) * Mathf.Rad2Deg;
@@ -116,12 +123,8 @@ namespace iiMenu.Modules.Classes
             else
             {
                 Vector3 baked = Vector3.Slerp(Baked(index, head), Baked(next, head), Mathf.SmoothStep(0f, 1f, blend));
-                if (heading.HasValue)
-                {
-                    float yaw = heading.Value * Mathf.Deg2Rad;
-                    float height = 35f * Mathf.Deg2Rad;
-                    baked = -new Vector3(Mathf.Sin(yaw) * Mathf.Cos(height), Mathf.Sin(height), Mathf.Cos(yaw) * Mathf.Cos(height));
-                }
+                if (heading.HasValue || height.HasValue)
+                    baked = -OnArc(Mathf.Max(height ?? 35f, 5f), heading ?? Mathf.Atan2(-baked.x, -baked.z) * Mathf.Rad2Deg, 0f);
 
                 bakedLight = ready ? Vector3.Slerp(bakedLight, baked, 1f - Mathf.Exp(-dt * 0.8f)) : baked;
                 LightDirection = bakedLight.normalized;

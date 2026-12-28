@@ -41,7 +41,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 6f;
+        private const float ShaderVersion = 7f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -73,6 +73,7 @@ namespace iiMenu.Modules.Classes
         public static float AmbientOcclusionRadius = 0.6f;
         public static float SunShadow = 0.5f;
         public static int SunAngle;
+        public static int SunHeight;
         public static float Subsurface = 0.4f;
         public static float Rim = 0.35f;
         public static float Anisotropy = 0.5f;

@@ -71,6 +71,7 @@ namespace iiMenu.Modules.Classes
         public int divisor = 2;
         public bool excludeOverlay;
         public Camera planarCamera;
+        public Camera probeCamera;
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
         public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
@@ -103,7 +104,7 @@ namespace iiMenu.Modules.Classes
             if (material == null || camera.cameraType != CameraType.Game || data.cameraData.renderType != CameraRenderType.Base)
                 return;
 
-            if (planarCamera != null && camera == planarCamera)
+            if ((planarCamera != null && camera == planarCamera) || (probeCamera != null && camera == probeCamera))
             {
                 if (sky)
                     renderer.EnqueuePass(skyPass);
