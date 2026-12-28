@@ -3,13 +3,12 @@ Shader "iiMenu/GorillaFur"
     Properties
     {
         _Coat ("Body albedo", 2D) = "white" {}
-        _Noise ("Strand heights", 2D) = "white" {}
+        _GlowMap ("Body emission", 2D) = "black" {}
+        _Noise ("Strand heights", 2D) = "black" {}
         _FaceMask ("Head exclusion", 2D) = "black" {}
         _Tint ("Body tint", Color) = (1,1,1,1)
-        _Glow ("Emission", Color) = (0,0,0,0)
-        _Length ("Coat length", Float) = 0.013
-        _Density ("Coverage", Float) = 1
-        _Layers ("Shell count", Float) = 20
+        _Glow ("Emission tint", Color) = (0,0,0,0)
+        _ShellParams ("Length, density, layers", Vector) = (0.012,1,16,0)
     }
 
     SubShader
@@ -21,102 +20,114 @@ Shader "iiMenu/GorillaFur"
             ZTest LEqual
             ZWrite On
             Blend Off
+
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            #pragma instancing_options nolightprobe nolightmap nolodfade
-            #pragma multi_compile _ IIMENU_STEREO_INSTANCING IIMENU_STEREO_MULTIVIEW
-            #if defined(IIMENU_STEREO_INSTANCING)
-                #define STEREO_INSTANCING_ON 1
-            #elif defined(IIMENU_STEREO_MULTIVIEW)
-                #define STEREO_MULTIVIEW_ON 1
+            #pragma multi_compile _ IIMENU_STEREO_INSTANCING
+            #if !defined(FUR_D3D11)
+                #if defined(IIMENU_STEREO_INSTANCING)
+                    #define STEREO_INSTANCING_ON 1
+                #endif
+                #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #else
+                // Direct3D standalone build. Match the per-camera fields in the bundle.
+                #if defined(IIMENU_STEREO_INSTANCING)
+                    cbuffer UnityStereoViewBuffer : register(b1)
+                    {
+                        float4x4 unity_StereoMatrixVP[2] : packoffset(c32);
+                    };
+                #endif
+                cbuffer FurGlobals : register(b0) {
+                    float4x4 unity_MatrixVP;
             #endif
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+                float4x4 _FurToWorld, _WorldToHead;
+                float4 _Drape, _ShellParams, _ViewPos, _Tint, _Coat_ST, _Glow, _GlowMap_ST;
+            #if defined(FUR_D3D11)
+                };
+            #endif
 
-            TEXTURE2D(_Coat);
-            SAMPLER(sampler_Coat);
-            TEXTURE2D(_Noise);
-            SAMPLER(sampler_Noise);
-            TEXTURE2D(_FaceMask);
-            SAMPLER(sampler_FaceMask);
-            CBUFFER_START(UnityPerMaterial)
-                float4x4 _WorldToHead;
-                float4 _Coat_ST, _Tint, _Glow, _Drape;
-                float _Length, _Density, _Layers;
-            CBUFFER_END
+            #if defined(FUR_D3D11) && defined(FUR_VERTEX)
+                Texture2D _FaceMask : register(t0);
+                SamplerState sampler_FaceMask : register(s0);
+            #else
+                Texture2D _Noise, _FaceMask, _Coat, _GlowMap;
+                SamplerState sampler_Noise, sampler_FaceMask, sampler_Coat, sampler_GlowMap;
+            #endif
 
             struct Attributes
             {
                 float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
+                uint instance : SV_InstanceID;
             };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 uvHeight : TEXCOORD0;
                 float3 head : TEXCOORD1;
-                half4 lightRim : TEXCOORD2;
-                UNITY_VERTEX_OUTPUT_STEREO
+                float2 lightRim : TEXCOORD2;
+                #if defined(IIMENU_STEREO_INSTANCING)
+                    uint eye : SV_RenderTargetArrayIndex;
+                #endif
             };
 
-            // Head-local projected UVs stay fixed when a skin's albedo tiles or scrolls.
+            // Sample the projected mask before extrusion, then again across face triangles.
             float furMask(float3 head)
             {
-                float2 uv = head.xy / 0.6 + 0.5;
-                float face = SAMPLE_TEXTURE2D_LOD(_FaceMask, sampler_FaceMask, uv, 0).r;
+                if (head.z <= -0.01 || head.z >= 0.39 || abs(head.x) > 0.21 || abs(head.y) > 0.30)
+                    return 1;
+                float face = _FaceMask.SampleLevel(sampler_FaceMask, head.xy / 0.6 + 0.5, 0).r;
                 float front = smoothstep(-0.01, 0.025, head.z) * (1 - smoothstep(0.34, 0.39, head.z));
                 return lerp(1, face, front);
             }
 
             Varyings vert(Attributes v)
             {
-                Varyings o = (Varyings)0;
-                UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                // Unity removes the stereo eye bit from unity_InstanceID.
-                float index = 0;
-                #if UNITY_ANY_INSTANCING_ENABLED
-                    index = unity_InstanceID;
+                Varyings o;
+                uint layer = v.instance;
+                #if defined(IIMENU_STEREO_INSTANCING)
+                    o.eye = layer & 1;
+                    layer >>= 1;
                 #endif
-                // Outer shells first. Depth writes reject covered inner fragments.
-                float h = 1 - (index + 0.5) / _Layers;
-                float3 p = TransformObjectToWorld(v.positionOS);
-                float3 n = TransformObjectToWorldNormal(v.normalOS);
+                // The layers all have the same transform. Only height varies per instance.
+                float h = 1 - (layer + 0.5) / max(1, _ShellParams.z);
+                float3 p = mul(_FurToWorld, float4(v.positionOS, 1)).xyz;
+                float3 n = normalize(mul((float3x3)_FurToWorld, v.normalOS));
                 o.head = mul(_WorldToHead, float4(p, 1)).xyz;
-                float mask = furMask(o.head);
                 float3 bend = _Drape.xyz - n * dot(n, _Drape.xyz);
-                p += (n + bend * h) * (_Length * h * mask);
-                o.positionCS = TransformWorldToHClip(p);
+                p += (n + bend * h) * (_ShellParams.x * h * furMask(o.head));
+                #if defined(IIMENU_STEREO_INSTANCING)
+                    o.positionCS = mul(unity_StereoMatrixVP[o.eye], float4(p, 1));
+                #else
+                    o.positionCS = mul(unity_MatrixVP, float4(p, 1));
+                #endif
                 o.uvHeight = float3(v.uv, h);
-                Light sun = GetMainLight();
-                half3 view = GetWorldSpaceNormalizeViewDir(p);
-                half rim = 1 - saturate(dot(n, view));
-                half3 diffuse = max(SampleSH(n), 0.36h) + sun.color * saturate(0.35h + 0.65h * dot(n, sun.direction));
-                o.lightRim = half4(diffuse, rim * rim * rim);
+                float rim = 1 - saturate(dot(n, normalize(_ViewPos.xyz - p)));
+                o.lightRim = float2(0.82 + 0.22 * n.y, rim * rim * rim);
                 return o;
             }
 
-            half4 frag(Varyings i) : SV_Target
+            #if !defined(FUR_VERTEX)
+            float4 frag(Varyings i) : SV_Target
             {
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float h = i.uvHeight.z;
                 float2 uv = i.uvHeight.xy;
-                // Sample the same continuous height field at every depth. Bilinear filtering
-                // narrows each tuft toward the tips. Limit mip averaging to avoid solid sheets.
-                float noiseVal = SAMPLE_TEXTURE2D_LOD(_Noise, sampler_Noise, uv * 3.0, 0).r;
-                float mask = furMask(i.head);
-                clip(min(mask - 0.001, (noiseVal - 1 + _Density) - h * _Density - 0.0001));
-                half3 albedo = SAMPLE_TEXTURE2D(_Coat, sampler_Coat, TRANSFORM_TEX(uv, _Coat)).rgb;
-                half ao = lerp(0.42h, 1.12h, smoothstep(0, 1, h));
-                half3 pigment = albedo * _Tint.rgb;
-                half3 color = pigment * i.lightRim.rgb * ao + albedo * _Glow.rgb;
-                color += (0.012h + 0.065h * i.lightRim.a) * (0.25h + 0.75h * h);
-                return half4(color, 1);
+                float noiseVal = _Noise.SampleLevel(sampler_Noise, uv * 3, 0).r;
+                clip(noiseVal - lerp(1, h, _ShellParams.y) - 0.0001);
+                clip(furMask(i.head) - 0.001);
+                float3 base = _Coat.Sample(sampler_Coat, uv * _Coat_ST.xy + _Coat_ST.zw).rgb;
+                float ao = lerp(0.45, 1.12, smoothstep(0, 1, h));
+                float3 color = base * _Tint.rgb * (i.lightRim.x * ao);
+                color += (0.007 + 0.049 * i.lightRim.y) * (0.25 + 0.75 * h);
+                if (_Glow.a > 0)
+                    color += _Glow.rgb * _GlowMap.Sample(sampler_GlowMap, uv * _GlowMap_ST.xy + _GlowMap_ST.zw).rgb;
+                return float4(color, 1);
             }
+            #endif
             ENDHLSL
         }
     }

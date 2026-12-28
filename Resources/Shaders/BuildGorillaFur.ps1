@@ -17,17 +17,17 @@ Copy-Item "$PSScriptRoot/../Server/Shaders/GorillaFur.shader" "$project/Assets/S
 Set-Content "$project/Packages/manifest.json" '{"dependencies":{"com.unity.render-pipelines.universal":"17.2.0"}}' -Encoding Ascii
 Write-Host "Building in $project"
 $process = Start-Process -FilePath $Unity -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
-    "-batchmode", "-quit", "-projectPath", ('"' + $project + '"'), "-buildTarget", "Win64",
+    "-batchmode", "-quit", "-force-d3d11", "-projectPath", ('"' + $project + '"'), "-buildTarget", "Win64",
     "-executeMethod", "BuildGorillaFur.Build", "-logFile", ('"' + $log + '"'))
 if ($process.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern "FUR_BUNDLE_OK" -Quiet)) {
     throw "Fur build failed. See $log"
 }
-Copy-Item "$project/Output/gorillafur-v2" "$PSScriptRoot/../Server/AssetBundles/gorillafur-v2" -Force
-Write-Host "Built Resources/Server/AssetBundles/gorillafur-v2. Publish this file with the server assets."
+Copy-Item "$project/Output/gorillafur-v3" "$PSScriptRoot/../Server/AssetBundles/gorillafur-v3" -Force
+Write-Host "Built Resources/Server/AssetBundles/gorillafur-v3. Publish this file with the server assets."
 if ($GamePath) {
     if (!(Test-Path -LiteralPath "$GamePath/Gorilla Tag.exe")) { throw "Invalid Gorilla Tag folder" }
     $cache = Join-Path $GamePath "iisStupidMenu/AssetBundles"
     New-Item -ItemType Directory -Path $cache -Force | Out-Null
-    Copy-Item "$project/Output/gorillafur-v2" "$cache/gorillafur-v2" -Force
+    Copy-Item "$project/Output/gorillafur-v3" "$cache/gorillafur-v3" -Force
     Write-Host "Updated local shader cache for testing."
 }
