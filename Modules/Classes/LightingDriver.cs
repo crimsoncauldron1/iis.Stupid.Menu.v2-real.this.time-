@@ -40,6 +40,8 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
+        private const float ShaderVersion = 3f;
+
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
         public const int ViewCombined = LightingPass.ViewCombined;
@@ -90,6 +92,21 @@ namespace iiMenu.Modules.Classes
         public static string Sky = LightingEnvironment.SkyOff;
         public static float SkyRotation;
         public static float SkyExposure = 1f;
+        public static float Moonlight = 1f;
+        public static float Stars = 1f;
+        public static float StarSpeed = 0.3f;
+        public static float Twinkle = 1f;
+        public static float DiscSize = 1f;
+        public static float SkyGlow = 1f;
+        public static float Clouds = 1f;
+        public static float CloudSpeed = 1f;
+        public static float MoonPhase = 45f;
+        public static bool ExcludeOverlay;
+        public static float MapSaturation = 1f;
+
+        public static readonly string[] MoonPhaseNames = { "Full", "Gibbous", "Half", "Crescent" };
+        private static readonly float[] moonPhaseAngles = { 8f, 45f, 90f, 125f };
+        public static void SetMoonPhase(int index) => MoonPhase = moonPhaseAngles[index];
 
         private static LightingDriver instance;
 
@@ -215,7 +232,14 @@ namespace iiMenu.Modules.Classes
         private static bool ValidateBundle(AssetBundle bundle)
         {
             Shader shader = bundle != null ? bundle.LoadAsset<Shader>(ShaderName) : null;
-            return shader != null && shader.isSupported && shader.FindPropertyIndex("_LightingVersion") >= 0;
+            return shader != null && shader.isSupported && HasVersion(shader);
+        }
+
+        // Older downloads are missing effects, so they get replaced
+        private static bool HasVersion(Shader shader)
+        {
+            int index = shader.FindPropertyIndex("_LightingVersion");
+            return index >= 0 && shader.GetPropertyDefaultFloatValue(index) >= ShaderVersion;
         }
 
         private void OnBundleReady(AssetBundle bundle)
@@ -232,6 +256,9 @@ namespace iiMenu.Modules.Classes
             }
 
             material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            Texture2D moon = bundle.LoadAsset<Texture2D>("Assets/Moon.png");
+            if (moon != null)
+                material.SetTexture("_MoonTex", moon);
             pass = ScriptableObject.CreateInstance<LightingPass>();
             pass.name = "Shaders";
             pass.hideFlags = HideFlags.HideAndDontSave;
@@ -299,6 +326,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_Exposure", Exposure);
             material.SetFloat("_Saturation", Saturation);
             material.SetFloat("_ReferenceFinish", ReferenceFinish);
+            material.SetFloat("_MapSaturation", MapSaturation - 1f);
             material.SetFloat("_ShadowStrength", ShadowStrength);
             material.SetFloat("_ShadowWidth", ShadowWidth);
 
@@ -321,11 +349,13 @@ namespace iiMenu.Modules.Classes
 
             pass.viewMode = ViewMode;
             pass.divisor = Fast ? 4 : 2;
+            pass.excludeOverlay = ExcludeOverlay;
             pass.volume = Fog > 0f || Rays > 0f;
             pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
             pass.bloom = Bloom > 0f;
             pass.motionBlur = MotionBlur > 0f;
-            pass.composite = pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
+            pass.playerMask = MapSaturation != 1f;
+            pass.composite = pass.playerMask || pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
                 ShadowStrength > 0f || ReferenceFinish > 0f || Bounce > 0f || Reflection > 0f || Blur > 0f || Exposure != 0f || Saturation != 1f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
@@ -336,6 +366,8 @@ namespace iiMenu.Modules.Classes
         {
             if (destroyed || pass == null || featuresField == null)
                 return;
+            if (ExcludeOverlay)
+                LightingOverlay.Refresh();
             if (camera.cameraType != CameraType.Game || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline))
                 return;
 
@@ -355,7 +387,7 @@ namespace iiMenu.Modules.Classes
         {
             if (destroyed || material == null)
                 return;
-            if (ShadowStrength <= 0f && SunShadow <= 0f && Subsurface <= 0f && Rim <= 0f && (MotionBlur <= 0f || !MotionPlayers))
+            if (ShadowStrength <= 0f && SunShadow <= 0f && Subsurface <= 0f && Rim <= 0f && MotionBlur <= 0f)
                 return;
 
             if (Time.unscaledTime >= nextRigScan)
@@ -365,6 +397,13 @@ namespace iiMenu.Modules.Classes
                 if (lastPositions.Count > 64)
                     lastPositions.Clear();
             }
+
+            // The shader keeps the first entry sharp, so the local player goes first
+            VRRig local = References.LocalRig;
+            int localIndex = Array.IndexOf(rigs, local);
+            if (localIndex > 0)
+                (rigs[0], rigs[localIndex]) = (rigs[localIndex], rigs[0]);
+            material.SetFloat("_MotionLocal", localIndex >= 0 && local.isActiveAndEnabled && local.mainSkin && local.mainSkin.enabled ? 1f : 0f);
 
             int count = 0;
             foreach (VRRig rig in rigs)

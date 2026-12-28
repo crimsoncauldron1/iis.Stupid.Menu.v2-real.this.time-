@@ -63,13 +63,12 @@ namespace iiMenu.Modules.Classes
         private RayMap rainMap;
 
         private Vector3 sunDirection = Vector3.down;
-        private Color sunColor = Color.white;
-        private Color fogColor = Color.gray;
-        private float day = 1f;
+        private readonly LightingSky skyClock = new LightingSky();
+        private float cloudDrift;
         private float rain;
+        private float storm;
         private float lens;
         private float fogBase;
-        private bool sunReady;
         private float sunShare = 1f;
         private float sunOpen = 1f;
 
@@ -87,6 +86,9 @@ namespace iiMenu.Modules.Classes
         private string skyLoaded = SkyOff;
         private Task<Radiance> skyTask;
 
+        private float nextPlayerScan;
+        private readonly List<LightingPass.EmissiveDraw> playerParts = new List<LightingPass.EmissiveDraw>();
+        private readonly List<Renderer> rigRenderers = new List<Renderer>();
         private float nextEmissiveScan;
         private Renderer[] scanning = Array.Empty<Renderer>();
         private int scanned;
@@ -272,12 +274,13 @@ namespace iiMenu.Modules.Classes
 
             try
             {
-                UpdateSun();
+                UpdateSun(head);
                 UpdateMaps(head);
                 UpdateWater(head);
                 UpdateRain(head);
                 UpdateSky();
                 UpdateEmissive();
+                UpdatePlayers();
             }
             catch (Exception e)
             {
@@ -287,75 +290,37 @@ namespace iiMenu.Modules.Classes
 
         #region Sun and maps
 
-        // Directions the game's own lightmaps were baked with, so shadows fall the same way as the baked ones
-        private static void BakedSun(string time, out Vector3 direction, out Color color, out float light)
+        private void UpdateSun(Vector3 head)
         {
-            time = (time ?? "").ToLowerInvariant().Replace(" ", "");
-            if (time.Contains("night"))
-            {
-                direction = new Vector3(0.30f, -0.90f, 0.22f);
-                color = new Color(0.16f, 0.22f, 0.40f);
-                light = 0f;
-            }
-            else if (time.Contains("sunrise") || time.Contains("dawn"))
-            {
-                direction = new Vector3(-0.486f, -0.806f, -0.342f);
-                color = new Color(1f, 0.62f, 0.38f);
-                light = 0.75f;
-            }
-            else if (time.Contains("10am") || time.Contains("morning"))
-            {
-                direction = new Vector3(-0.347f, -0.896f, -0.277f);
-                color = new Color(1f, 0.88f, 0.70f);
-                light = 1f;
-            }
-            else if (time.Contains("3pm") || time.Contains("afternoon"))
-            {
-                direction = new Vector3(0.346f, -0.922f, 0.179f);
-                color = new Color(1f, 0.90f, 0.74f);
-                light = 1f;
-            }
-            else if (time.Contains("sunset") || time.Contains("evening") || time.Contains("dusk"))
-            {
-                direction = new Vector3(0.541f, -0.817f, 0.197f);
-                color = new Color(1f, 0.55f, 0.30f);
-                light = 0.6f;
-            }
-            else
-            {
-                direction = new Vector3(0.18f, -0.96f, 0.14f);
-                color = new Color(1f, 0.95f, 0.85f);
-                light = 1f;
-            }
-        }
-
-        private void UpdateSun()
-        {
-            BetterDayNightManager clock = BetterDayNightManager.instance;
-            BakedSun(clock != null ? clock.currentTimeOfDay : null, out Vector3 direction, out Color color, out float light);
-
+            bool ownSky = skyLoaded == SkyProcedural;
+            float? heading = null;
             if (LightingDriver.SunAngle > 0)
-            {
-                float yaw = (LightingDriver.SunAngle - 1) * 15f * Mathf.Deg2Rad;
-                float height = 35f * Mathf.Deg2Rad;
-                direction = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(height), -Mathf.Sin(height), Mathf.Cos(yaw) * Mathf.Cos(height));
-            }
+                heading = (LightingDriver.SunAngle - 1) * 15f;
 
-            color *= Mathf.Lerp(1f, 0.30f, rain);
+            skyClock.Update(BetterDayNightManager.instance, ownSky, heading, head);
+            sunDirection = skyClock.LightDirection;
 
-            float step = sunReady ? 1f - Mathf.Exp(-Time.unscaledDeltaTime * 0.7f) : 1f;
-            sunReady = true;
-            sunDirection = Vector3.Slerp(sunDirection, direction.normalized, step);
-            sunColor = Color.Lerp(sunColor, color, step);
-            day = Mathf.Lerp(day, light, step);
+            Color sun = skyClock.LightColor * Mathf.Lerp(1f, 0.30f, ownSky ? Mathf.Max(rain, storm) : rain);
+            float day = skyClock.Day;
 
             Color fog = Color.Lerp(new Color(0.05f, 0.07f, 0.12f), new Color(0.52f, 0.60f, 0.70f), day);
-            fog = Color.Lerp(fog, new Color(sunColor.r, sunColor.g, sunColor.b) * Mathf.Lerp(0.2f, 0.7f, day), 0.25f);
-            fogColor = Color.Lerp(fog, new Color(0.30f, 0.34f, 0.39f) * Mathf.Lerp(0.25f, 1f, day), rain * 0.7f);
+            fog = Color.Lerp(fog, sun * Mathf.Lerp(0.2f, 0.7f, day), 0.25f);
+            fog = Color.Lerp(fog, new Color(0.30f, 0.34f, 0.39f) * Mathf.Lerp(0.25f, 1f, day), rain * 0.7f);
 
-            material.SetVector("_SunColor", new Vector4(sunColor.r, sunColor.g, sunColor.b, day));
-            material.SetVector("_FogColor", fogColor);
+            material.SetVector("_SunColor", new Vector4(sun.r, sun.g, sun.b, day));
+            material.SetVector("_FogColor", fog);
             material.SetVector("_Wind", new Vector4(0.12f, 0f, 0.05f, 0f));
+
+            if (!ownSky) return;
+
+            cloudDrift += Time.unscaledDeltaTime * 0.006f * LightingDriver.CloudSpeed;
+            material.SetVector("_SkySun", new Vector4(skyClock.Sun.x, skyClock.Sun.y, skyClock.Sun.z, 1f));
+            material.SetVector("_SkyMoon", skyClock.Moon);
+            material.SetMatrix("_SkyStars", skyClock.Stars);
+            material.SetFloat("_SkyDrift", cloudDrift);
+            material.SetVector("_SkyTune", new Vector4(LightingDriver.Stars, LightingDriver.Twinkle, LightingDriver.DiscSize, LightingDriver.SkyGlow));
+            material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, material.GetTexture("_MoonTex") != null ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Fast ? 1f : 0f));
+            material.SetFloat("_SkyStorm", storm);
         }
 
         private void UpdateMaps(Vector3 head)
@@ -402,7 +367,7 @@ namespace iiMenu.Modules.Classes
 
             // Caves and rooms are baked dark already, so sun shadows fade out where no sun gets in
             sunOpen = Mathf.MoveTowards(sunOpen, Mathf.InverseLerp(0.04f, 0.25f, sunShare), Time.unscaledDeltaTime);
-            material.SetFloat("_SunShadow", LightingDriver.SunShadow * sunOpen * Mathf.Lerp(1f, 0.4f, rain));
+            material.SetFloat("_SunShadow", LightingDriver.SunShadow * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, rain));
 
             hasFloor = Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
             if (hasFloor)
@@ -483,6 +448,7 @@ namespace iiMenu.Modules.Classes
         {
             BetterDayNightManager clock = BetterDayNightManager.instance;
             bool raining = LightingDriver.CustomRain && clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining;
+            storm = Mathf.MoveTowards(storm, clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining ? 1f : 0f, Time.unscaledDeltaTime / 6f);
 
             if (raining && Time.time >= nextRainScan)
             {
@@ -765,6 +731,43 @@ namespace iiMenu.Modules.Classes
                 if (draw.Renderer == null || !draw.Renderer.enabled || !draw.Renderer.isVisible) continue;
                 pass.emissive.Add(draw);
                 if (pass.emissive.Count == (LightingDriver.Fast ? MaxEmissive / 4 : MaxEmissive)) break;
+            }
+        }
+
+        #endregion
+
+        #region Players
+
+        private void UpdatePlayers()
+        {
+            pass.players.Clear();
+            if (!pass.playerMask) return;
+
+            if (Time.time >= nextPlayerScan)
+            {
+                nextPlayerScan = Time.time + 1f;
+                playerParts.Clear();
+                foreach (VRRig rig in FindObjectsByType<VRRig>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    rig.GetComponentsInChildren(rigRenderers);
+                    foreach (Renderer renderer in rigRenderers)
+                    {
+                        if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)) continue;
+
+                        renderer.GetSharedMaterials(shared);
+                        for (int i = 0; i < shared.Count; i++)
+                        {
+                            if (shared[i] != null && shared[i].renderQueue < 3000)
+                                playerParts.Add(new LightingPass.EmissiveDraw { Renderer = renderer, Submesh = i });
+                        }
+                    }
+                }
+            }
+
+            foreach (LightingPass.EmissiveDraw part in playerParts)
+            {
+                if (part.Renderer != null && part.Renderer.enabled && part.Renderer.gameObject.activeInHierarchy && part.Renderer.isVisible)
+                    pass.players.Add(part);
             }
         }
 

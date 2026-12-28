@@ -1236,10 +1236,25 @@ namespace iiMenu.Modules.Categories
             snowObject.transform.Find("snow partic").gameObject.SetActive(enable);
         }
 
+        private static BetterDayNightManager.WeatherType[] normalWeather;
+
         public static void WeatherChange(bool rain)
         {
-            for (int i = 0; i < ManagerRegistry.BetterDayNightManager.weatherCycle.Length; i++)
-                ManagerRegistry.BetterDayNightManager.weatherCycle[i] = rain ? BetterDayNightManager.WeatherType.Raining : BetterDayNightManager.WeatherType.None;
+            BetterDayNightManager clock = ManagerRegistry.BetterDayNightManager;
+            BetterDayNightManager.WeatherType weather = rain ? BetterDayNightManager.WeatherType.Raining : BetterDayNightManager.WeatherType.None;
+            normalWeather ??= (BetterDayNightManager.WeatherType[])clock.weatherCycle.Clone();
+
+            Patches.Maps.ForcedWeather.weather = weather;
+            Array.Fill(clock.weatherCycle, weather);
+        }
+
+        public static void ResetWeather()
+        {
+            Patches.Maps.ForcedWeather.weather = null;
+            if (normalWeather == null) return;
+
+            normalWeather.CopyTo(ManagerRegistry.BetterDayNightManager.weatherCycle, 0);
+            normalWeather = null;
         }
 
         public static void DisableFog() =>
@@ -4915,6 +4930,7 @@ namespace iiMenu.Modules.Categories
 
             tabCanvas = new GameObject("iiMenu_TF2TabMenu") { layer = 5 };
             Canvas canvas = tabCanvas.AddComponent<Canvas>();
+            LightingOverlay.Track(tabCanvas);
             if (XRSettings.isDeviceActive)
             {
                 canvas.renderMode = RenderMode.WorldSpace;
@@ -5238,6 +5254,7 @@ namespace iiMenu.Modules.Categories
 
             feedCanvas = new GameObject("iiMenu_TF2Killfeed");
             Canvas canvas = feedCanvas.AddComponent<Canvas>();
+            LightingOverlay.Track(feedCanvas);
             if (XRSettings.isDeviceActive)
             {
                 canvas.renderMode = RenderMode.WorldSpace;
@@ -5365,6 +5382,7 @@ namespace iiMenu.Modules.Categories
 
             tf2HudCanvas = new GameObject("iiMenu_TF2SpeakHud");
             Canvas canvas = tf2HudCanvas.AddComponent<Canvas>();
+            LightingOverlay.Track(tf2HudCanvas);
             tf2HudCanvas.AddComponent<CanvasScaler>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.worldCamera = References.MainCamera;

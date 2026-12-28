@@ -176,6 +176,7 @@ namespace iiMenu.Libraries.Interface
 
             root = new GameObject("iiMenu_UtilityRing");
             Canvas canvas = root.AddComponent<Canvas>();
+            iiMenu.Modules.Classes.LightingOverlay.Track(root);
             canvas.renderMode = RenderMode.WorldSpace;
             root.GetComponent<RectTransform>().sizeDelta = new Vector2(1100f, 1200f);
 

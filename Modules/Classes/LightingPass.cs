@@ -20,6 +20,8 @@
  */
 
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -64,25 +66,31 @@ namespace iiMenu.Modules.Classes
         public bool bloom;
         public bool emissiveMask;
         public bool motionBlur;
+        public bool playerMask;
         public bool sky;
         public int divisor = 2;
+        public bool excludeOverlay;
         public Camera planarCamera;
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
+        public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
         public readonly HashSet<Camera> viewed = new HashSet<Camera>();
 
         private EffectsPass effectsPass;
         private SkyPass skyPass;
+        private OverlayPass overlayPass;
 
         public override void Create()
         {
             effectsPass = new EffectsPass(this);
             skyPass = new SkyPass(this);
+            overlayPass = new OverlayPass();
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
             Camera camera = data.cameraData.camera;
+            HideOverlay(renderer, false);
             if (material == null || camera.cameraType != CameraType.Game || data.cameraData.renderType != CameraRenderType.Base)
                 return;
 
@@ -107,6 +115,108 @@ namespace iiMenu.Modules.Classes
                 renderer.EnqueuePass(skyPass);
             if (composite)
                 renderer.EnqueuePass(effectsPass);
+            if (composite && excludeOverlay && HideOverlay(renderer, true))
+                renderer.EnqueuePass(overlayPass);
+        }
+
+        // Transparent FX holds no objects of the game but every camera draws it. The menu's buttons use Ignore Raycast,
+        // and First Person Only holds the menu's text when it is hidden from the camera.
+        public const int OverlayLayer = 1;
+        public const int OverlayMask = (1 << OverlayLayer) | (1 << 2) | (1 << 19);
+
+        private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static readonly FieldInfo[] drawPasses = new[] { "m_DepthPrepass", "m_DepthNormalPrepass", "m_RenderOpaqueForwardOnlyPass",
+            "m_RenderOpaqueForwardPass", "m_RenderOpaqueForwardWithRenderingLayersPass", "m_RenderTransparentForwardPass" }
+            .Select(name => typeof(UniversalRenderer).GetField(name, Private)).Where(field => field != null).ToArray();
+
+        private readonly Dictionary<object, int> hidden = new Dictionary<object, int>();
+
+        // Takes the overlay layers out of the normal draw passes, so they can be drawn after the effects instead
+        private bool HideOverlay(ScriptableRenderer renderer, bool hide)
+        {
+            if (!hide && hidden.Count == 0)
+                return true;
+
+            bool any = false;
+            foreach (FieldInfo field in drawPasses)
+            {
+                object draw = renderer is UniversalRenderer ? field.GetValue(renderer) : null;
+                if (draw == null || hidden.ContainsKey(draw) == hide)
+                    continue;
+
+                any |= SetHidden(draw, hide);
+            }
+            return any;
+        }
+
+        private bool SetHidden(object draw, bool hide)
+        {
+            FieldInfo settings = null;
+            for (System.Type type = draw.GetType(); type != null && settings == null; type = type.BaseType)
+                settings = type.GetField("m_FilteringSettings", Private);
+            if (settings == null)
+                return false;
+
+            FilteringSettings filter = (FilteringSettings)settings.GetValue(draw);
+            if (hide)
+            {
+                hidden[draw] = filter.layerMask;
+                filter.layerMask &= ~OverlayMask;
+            }
+            else
+            {
+                filter.layerMask = hidden[draw];
+                hidden.Remove(draw);
+            }
+            settings.SetValue(draw, filter);
+            return true;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            foreach (object draw in hidden.Keys.ToArray())
+                SetHidden(draw, false);
+        }
+
+        private sealed class OverlayPass : ScriptableRenderPass
+        {
+            private static readonly List<ShaderTagId> tags = new List<ShaderTagId>
+            {
+                new ShaderTagId("SRPDefaultUnlit"), new ShaderTagId("UniversalForward"), new ShaderTagId("UniversalForwardOnly")
+            };
+
+            private sealed class Data
+            {
+                public RendererListHandle Opaque;
+                public RendererListHandle Transparent;
+            }
+
+            public OverlayPass() => renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                UniversalResourceData resources = frame.Get<UniversalResourceData>();
+                UniversalRenderingData rendering = frame.Get<UniversalRenderingData>();
+                UniversalCameraData camera = frame.Get<UniversalCameraData>();
+                UniversalLightData light = frame.Get<UniversalLightData>();
+
+                RendererListHandle List(RenderQueueRange range, SortingCriteria sorting) => graph.CreateRendererList(new RendererListParams(rendering.cullResults,
+                    RenderingUtils.CreateDrawingSettings(tags, rendering, camera, light, sorting), new FilteringSettings(range, OverlayMask)));
+
+                using IRasterRenderGraphBuilder builder = graph.AddRasterRenderPass("Lighting Overlay", out Data data);
+                data.Opaque = List(RenderQueueRange.opaque, camera.defaultOpaqueSortFlags);
+                data.Transparent = List(RenderQueueRange.transparent, SortingCriteria.CommonTransparent);
+                builder.UseRendererList(data.Opaque);
+                builder.UseRendererList(data.Transparent);
+                builder.SetRenderAttachment(resources.activeColorTexture, 0);
+                builder.SetRenderAttachmentDepth(resources.activeDepthTexture);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc((Data pass, RasterGraphContext context) =>
+                {
+                    context.cmd.DrawRendererList(pass.Opaque);
+                    context.cmd.DrawRendererList(pass.Transparent);
+                });
+            }
         }
 
         private static void Draw(CommandBuffer cmd, Material material, int pass, bool stereo, RTHandle source, RTHandle target, MaterialPropertyBlock block, bool clear = false)
@@ -130,6 +240,8 @@ namespace iiMenu.Modules.Classes
             public static readonly int Volume = Shader.PropertyToID("_LightingVolume");
             public static readonly int Bloom = Shader.PropertyToID("_LightingBloom");
             public static readonly int Emissive = Shader.PropertyToID("_LightingEmissive");
+            public static readonly int Players = Shader.PropertyToID("_LightingPlayers");
+            public static readonly int MaskExact = Shader.PropertyToID("_MaskExact");
             public static readonly int CurrentVP = Shader.PropertyToID("_CurrentVP");
             public static readonly int PreviousVP = Shader.PropertyToID("_PreviousVP");
         }
@@ -186,6 +298,7 @@ namespace iiMenu.Modules.Classes
                 public TextureHandle Volume;
                 public TextureHandle VolumeBlurred;
                 public TextureHandle Emissive;
+                public TextureHandle Players;
                 public readonly TextureHandle[] Bloom = new TextureHandle[BloomLevels];
                 public readonly Vector2Int[] BloomSize = new Vector2Int[BloomLevels];
                 public readonly Matrix4x4[] Current = new Matrix4x4[2];
@@ -197,6 +310,7 @@ namespace iiMenu.Modules.Classes
                 public bool UseVolume;
                 public bool UseBloom;
                 public bool UseEmissive;
+                public bool UsePlayers;
             }
 
             public EffectsPass(LightingPass owner)
@@ -236,6 +350,7 @@ namespace iiMenu.Modules.Classes
                 data.UseOcclusion = owner.occlusion || owner.volume;
                 data.UseBloom = owner.bloom;
                 data.UseEmissive = owner.bloom && owner.emissiveMask;
+                data.UsePlayers = owner.playerMask;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
                 data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / owner.divisor), Mathf.Max(1, descriptor.height / owner.divisor));
 
@@ -267,6 +382,12 @@ namespace iiMenu.Modules.Classes
                 {
                     data.Emissive = Texture(graph, descriptor, data.Half, GraphicsFormat.R8_UNorm, "_LightingEmissiveMask");
                     builder.UseTexture(data.Emissive, AccessFlags.ReadWrite);
+                }
+
+                if (data.UsePlayers)
+                {
+                    data.Players = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingPlayerMask");
+                    builder.UseTexture(data.Players, AccessFlags.ReadWrite);
                 }
 
                 if (data.UseBloom)
@@ -313,6 +434,16 @@ namespace iiMenu.Modules.Classes
                 }
             }
 
+            private static void DrawMask(CommandBuffer cmd, Material material, RTHandle target, List<EmissiveDraw> draws, bool stereo)
+            {
+                CoreUtils.SetRenderTarget(cmd, target, ClearFlag.Color, Color.clear);
+                foreach (EmissiveDraw draw in draws)
+                {
+                    if (draw.Renderer != null)
+                        cmd.DrawRenderer(draw.Renderer, material, draw.Submesh, Pass.EmissiveMask + (stereo ? 1 : 0));
+                }
+            }
+
             private void Render(CommandBuffer cmd, Data data)
             {
                 Material material = owner.material;
@@ -344,16 +475,21 @@ namespace iiMenu.Modules.Classes
 
                 if (data.UseEmissive)
                 {
-                    CoreUtils.SetRenderTarget(cmd, data.Emissive, ClearFlag.Color, Color.clear);
-                    foreach (EmissiveDraw draw in owner.emissive)
-                    {
-                        if (draw.Renderer != null)
-                            cmd.DrawRenderer(draw.Renderer, material, draw.Submesh, Pass.EmissiveMask + (data.Stereo ? 1 : 0));
-                    }
+                    DrawMask(cmd, material, data.Emissive, owner.emissive, data.Stereo);
                     cmd.SetGlobalTexture(Ids.Emissive, data.Emissive);
                 }
                 else
                     cmd.SetGlobalTexture(Ids.Emissive, TextureXR.GetBlackTexture());
+
+                if (data.UsePlayers)
+                {
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Size));
+                    cmd.SetGlobalFloat(Ids.MaskExact, 1f);
+                    DrawMask(cmd, material, data.Players, owner.players, data.Stereo);
+                    cmd.SetGlobalFloat(Ids.MaskExact, 0f);
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
+                    cmd.SetGlobalTexture(Ids.Players, data.Players);
+                }
 
                 if (data.UseBloom)
                 {
