@@ -21,6 +21,7 @@
 using iiMenu.Core;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
+using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.Networking.Bots;
 using iiMenu.Modules;
 using iiMenu.Modules.Classes;
@@ -33,10 +34,13 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using UnityEngine;
+using UnityEngine.Networking;
+using Valve.Newtonsoft.Json.Linq;
 using static iiMenu.Frontend.Prompts;
 using FortniteEmotes = iiMenu.Modules.Categories.Movement.FortniteEmotes;
 using Logs = iiMenu.Core.Logs;
@@ -66,6 +70,14 @@ namespace iiMenu.Libraries.Networking
         public static string Room = "";
         public static string Nickname = "gorilla{RAND(4)}";
         public static bool JoinMyRoom = true;
+
+        // Phantom accounts: the bots run on pooled accounts the Phantom auth server logs in,
+        // instead of local account files. The player links their Phantom plan once (a code
+        // typed on the dashboard) and the token is cached; the plan's amount is the bot cap.
+        public const string PhantomAuthBase = "https://relay.phantomalts.site";
+        public static bool UsePhantom;
+        public static string PhantomToken { get; private set; }
+        public static int PhantomPlan;
 
         public static bool CopyMicrophone;
         public static bool PlaySoundboard;
@@ -170,6 +182,9 @@ namespace iiMenu.Libraries.Networking
             public string unityVersion;
             public string[] regions;
             public string customServer;
+            public bool phantomEnabled;
+            public string phantomAuthBase;
+            public string phantomToken;
         }
 
         /// <summary>Every constant the engine needs, read from the game itself at runtime.</summary>
@@ -215,7 +230,10 @@ namespace iiMenu.Libraries.Networking
                 steamAppId = SteamAppId,
                 unityVersion = Application.unityVersion,
                 regions = GetLiveRegions(),
-                customServer = CustomServers.Enabled ? CustomServers.Address : null
+                customServer = CustomServers.Enabled ? CustomServers.Address : null,
+                phantomEnabled = UsePhantom && !string.IsNullOrEmpty(PhantomToken),
+                phantomAuthBase = PhantomAuthBase,
+                phantomToken = PhantomToken
             };
         }
 
@@ -263,7 +281,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "30";
+        private const string EngineVersion = "31";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -549,7 +567,7 @@ namespace iiMenu.Libraries.Networking
                 room = room,
                 regionName = regionName,
                 zoneName = CurrentZoneName(),
-                botCount = BotCount, region = Region,
+                botCount = UsePhantom && PhantomPlan > 0 ? Mathf.Min(BotCount, PhantomPlan) : BotCount, region = Region,
                 nickname = nick,
                 hideHands = HideHands,
                 emoting = emote != null,
@@ -654,6 +672,7 @@ namespace iiMenu.Libraries.Networking
             if (Enabled) return;
             Enabled = true;
 
+            LoadPhantomToken();
             EnsureUserFiles();
 
             EnsureEngine(() =>
@@ -1032,6 +1051,114 @@ namespace iiMenu.Libraries.Networking
             Module status = Manager.GetIndex("External Photon Bots Status");
             if (status != null)
                 status.displayName = text ?? "External Photon Bots are off";
+        }
+        #endregion
+
+        #region Phantom link
+        private static bool tokenLoaded;
+        private static bool linking;
+        private static string PhantomTokenFile => $"{PluginInfo.BaseDirectory}/iiMenu_PhantomKey.txt";
+
+        public static void LoadPhantomToken()
+        {
+            if (tokenLoaded) return;
+            tokenLoaded = true;
+            try { if (File.Exists(PhantomTokenFile)) PhantomToken = File.ReadAllText(PhantomTokenFile).Trim(); } catch { }
+            if (!string.IsNullOrEmpty(PhantomToken))
+                Coroutines.instance.StartCoroutine(FetchPhantomStatus());
+        }
+
+        public static void LinkPhantom()
+        {
+            if (linking)
+            {
+                Notifications.SendFormat("yellow", "PHANTOM", "Already waiting for you to enter the code on the dashboard.");
+                return;
+            }
+            linking = true;
+            Coroutines.instance.StartCoroutine(DoLink());
+        }
+
+        private static IEnumerator DoLink()
+        {
+            string code = null, linkId = null;
+            using (UnityWebRequest req = new UnityWebRequest($"{PhantomAuthBase}/phantom/link/start", "POST") { downloadHandler = new DownloadHandlerBuffer() })
+            {
+                yield return req.SendWebRequest();
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    try { JObject j = JObject.Parse(req.downloadHandler.text); code = (string)j["code"]; linkId = (string)j["linkId"]; }
+                    catch (Exception e) { Logs.LogError($"Phantom link parse failed: {e.Message}"); }
+                }
+            }
+
+            if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(linkId))
+            {
+                Notifications.SendFormat("red", "PHANTOM", "Could not start linking, try again later.");
+                linking = false;
+                yield break;
+            }
+
+            Prompt($"Log in at ph.iidk.online, open your dashboard and enter this code to link your menu:\n\n{code}\n\nWaiting for you to enter it...", ("Cancel", () => linking = false));
+            Notifications.SendFormat("green", "PHANTOM", $"Enter {code} on your Phantom dashboard to link.");
+
+            for (int i = 0; i < 200 && linking; i++)
+            {
+                yield return new WaitForSecondsRealtime(3f);
+                if (!linking) yield break;
+
+                string status = null;
+                using (UnityWebRequest poll = UnityWebRequest.Get($"{PhantomAuthBase}/phantom/link/poll?linkId={UnityWebRequest.EscapeURL(linkId)}"))
+                {
+                    yield return poll.SendWebRequest();
+                    if (poll.result != UnityWebRequest.Result.Success) continue;
+                    try
+                    {
+                        JObject j = JObject.Parse(poll.downloadHandler.text);
+                        status = (string)j["status"];
+                        if (status == "linked")
+                        {
+                            PhantomToken = (string)j["token"];
+                            try { File.WriteAllText(PhantomTokenFile, PhantomToken); } catch { }
+                        }
+                    }
+                    catch { continue; }
+                }
+
+                if (status == "linked")
+                {
+                    linking = false;
+                    yield return FetchPhantomStatus();
+                    Notifications.SendFormat("green", "PHANTOM", "Menu linked to your Phantom account.");
+                    yield break;
+                }
+                if (status == "expired")
+                {
+                    linking = false;
+                    Notifications.SendFormat("red", "PHANTOM", "Link code expired, try linking again.");
+                    yield break;
+                }
+            }
+            linking = false;
+        }
+
+        public static IEnumerator FetchPhantomStatus()
+        {
+            if (string.IsNullOrEmpty(PhantomToken)) yield break;
+            using UnityWebRequest req = UnityWebRequest.Get($"{PhantomAuthBase}/phantom/lite-status?token={UnityWebRequest.EscapeURL(PhantomToken)}");
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;
+            try
+            {
+                JObject j = JObject.Parse(req.downloadHandler.text);
+                PhantomPlan = (int?)j["limit"] ?? 0;
+                string tier = (string)j["tier"] ?? "none";
+                int remaining = (int?)j["remaining"] ?? PhantomPlan;
+                Notifications.SendFormat("green", "PHANTOM", PhantomPlan > 0
+                    ? $"Phantom plan: {tier}, up to {PhantomPlan} bots ({remaining} accounts left this month)."
+                    : "No active Phantom plan on this account.");
+            }
+            catch (Exception e) { Logs.Debug(e); }
         }
         #endregion
 
