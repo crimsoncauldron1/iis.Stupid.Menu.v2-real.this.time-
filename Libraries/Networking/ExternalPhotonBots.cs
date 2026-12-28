@@ -427,7 +427,6 @@ namespace iiMenu.Libraries.Networking
             public int tpSeq;
             public Vector3[] slotTargets;
             public Quaternion[] slotRotations;
-            public EngineConfig config;
             public bool hold;
             public bool joinOnly;
             public bool roomPublic;
@@ -554,7 +553,6 @@ namespace iiMenu.Libraries.Networking
                 tpSeq = tpSeq,
                 slotTargets = BuildSlotArray(SlotTargets),
                 slotRotations = BuildRotArray(SlotRotations),
-                config = BuildConfig(),
                 hold = hold,
                 joinOnly = follow,
                 roomPublic = roomPublic,
@@ -1008,7 +1006,7 @@ namespace iiMenu.Libraries.Networking
         }
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
-            Broadcast("{\"t\":\"legs\",\"d\":" + JsonUtility.ToJson(legs) + "}");
+            Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
 
         private static void Broadcast(string json)
         {
@@ -1111,7 +1109,7 @@ namespace iiMenu.Libraries.Networking
                     ? "Engine not running, restart it"
                     : count == 0 ? "Engine running, waiting for bots" : $"{count} bot{(count == 1 ? "" : "s")} connected");
 
-            Broadcast("{\"t\":\"state\",\"d\":" + CurrentState() + "}");
+            Broadcast("{\"t\":\"state\",\"d\":" + CurrentState()[..^1] + ",\"config\":" + Files.ToJson(BuildConfig()) + "}}");
         }
 
         private static void Handle(string text)

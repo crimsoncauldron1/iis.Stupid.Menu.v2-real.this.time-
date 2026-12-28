@@ -22,6 +22,7 @@ using Photon.Pun;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
+using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Entities;
 using iiMenu.Libraries.Networking.Bots;
 using iiMenu.Modules.Categories;
@@ -141,7 +142,7 @@ namespace iiMenu.Libraries.Networking
         }
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
-            Host.Broadcast("{\"t\":\"legs\",\"d\":" + JsonUtility.ToJson(legs) + "}");
+            Host.Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
 
         [Serializable]
         private class SyncJoin
@@ -779,7 +780,7 @@ namespace iiMenu.Libraries.Networking
                     {
                         case "state": state = JsonUtility.FromJson<State>(data); break;
                         case "legs":
-                            legs = JsonUtility.FromJson<HumanRig.LegsPacket>(data);
+                            legs = Files.FromJson<HumanRig.LegsPacket>(data);
                             legsArrived = Time.unscaledTime;
                             legsPending = true;
                             break;

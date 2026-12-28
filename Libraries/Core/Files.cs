@@ -20,10 +20,14 @@
  */
 
 using iiMenu.Core;
+using Valve.Newtonsoft.Json;
+using Valve.Newtonsoft.Json.Serialization;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -31,6 +35,19 @@ namespace iiMenu.Libraries.Core
 {
     public static class Files
     {
+        private class FieldResolver : DefaultContractResolver
+        {
+            protected override List<MemberInfo> GetSerializableMembers(Type type) =>
+                type.GetFields(BindingFlags.Instance | BindingFlags.Public).ToList<MemberInfo>();
+        }
+
+        private static readonly JsonSerializerSettings fields = new JsonSerializerSettings { ContractResolver = new FieldResolver() };
+
+        /// <summary>For objects made of other objects. JsonUtility leaves those out when the class comes from a plugin.</summary>
+        public static string ToJson(object value) => JsonConvert.SerializeObject(value, fields);
+
+        public static T FromJson<T>(string json) => JsonConvert.DeserializeObject<T>(json, fields);
+
         public static string GetFileExtension(string fileName)
         {
             if (string.IsNullOrEmpty(fileName))

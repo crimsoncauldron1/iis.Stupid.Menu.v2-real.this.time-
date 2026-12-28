@@ -186,7 +186,7 @@ namespace iiMenu.Modules.Categories
                 {
                     if (extension == ".json")
                     {
-                        Recording recording = JsonUtility.FromJson<Recording>(File.ReadAllText(file));
+                        Recording recording = Files.FromJson<Recording>(File.ReadAllText(file));
                         if (recording != null && recording.frames != null && recording.frames.Count > 1)
                             entries.Add(new Entry { key = name, title = string.IsNullOrEmpty(recording.name) ? name : recording.name, recording = recording });
 
@@ -509,7 +509,7 @@ namespace iiMenu.Modules.Categories
                             name = $"Animation #{entries.Count + 1}";
 
                         finished.name = name;
-                        File.WriteAllText(Path.Combine(Folder, Movement.FormatMacroName(name) + ".json"), JsonUtility.ToJson(finished));
+                        File.WriteAllText(Path.Combine(Folder, Movement.FormatMacroName(name) + ".json"), Files.ToJson(finished));
                         Reload();
                     }), ("Cancel", null))), ("No", null));
             }
