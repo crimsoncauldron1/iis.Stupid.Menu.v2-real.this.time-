@@ -103,6 +103,7 @@ namespace iiMenu.Libraries.Core
                 return;
 
             asked.Add(filePath);
+            pending[filePath] = new List<Action<AssetBundle>> { onReady };
 
             if (string.IsNullOrEmpty(label))
             {
@@ -215,7 +216,10 @@ namespace iiMenu.Libraries.Core
                 yield return null;
 
             if (!accepted)
+            {
+                pending.Remove(filePath);
                 yield break;
+            }
 
             StartDownload(url, filePath, timeoutSeconds, validate);
         }
