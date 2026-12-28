@@ -27,6 +27,7 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.Networking;
 using iiMenu.Modules.Classes;
 using iiMenu.Patches.Netcode;
 using iiMenu.Patches.Rigs;
@@ -69,6 +70,7 @@ namespace iiMenu.Modules.Categories
         public static bool friendSided;
         public static int friendProjectileScale = 1;
         public static bool clientSided;
+        public static bool sendWithBots;
 
         public static Coroutine ProjectileWatcherCoroutine;
         static int projectileFrameSent;
@@ -376,9 +378,39 @@ namespace iiMenu.Modules.Categories
                         }
                     }
                 }
+                else if (sendWithBots && Networking.InRoom && !clientSided && !friendSided)
+                    SendWithBots(projectile, position, velocity, color, growingSnowballSize, options, hand);
             }
             catch (Exception e) { Logs.LogError($"Projectile error: {e.Message}. Full exception:\n{e}"); }
         }
+        private static void SendWithBots(ProjectileEntry projectile, Vector3 position, Vector3 velocity, Color? color, int size, RaiseEventOptions options, ThrowableHand hand)
+        {
+            if (!PhotonBots.CanSendShots && !ExternalPhotonBots.CanSendShots)
+                return;
+
+            GrowingSnowballThrowable snowball = projectile.Throwable as GrowingSnowballThrowable;
+            CallLimiter limiter = References.LocalRig.fxSettings.GetCallLimiter((int)FXType.Projectile);
+            Color32 color32 = color ?? CalculateProjectileColor();
+
+            BotShot shot = new BotShot
+            {
+                position = position,
+                velocity = Vector3.ClampMagnitude(velocity, 10000f),
+                throwable = projectile.ThrowableIndex,
+                model = targetProjectileIndex,
+                r = color32.r, g = color32.g, b = color32.b,
+                size = snowball != null && size == -1 ? snowball.MaxSizeLevel : size,
+                hand = (int)hand,
+                snowball = snowball != null ? (projectile.ThrowableRight ?? projectile.ThrowableLeft).gameObject.name : "",
+                targets = options?.TargetActors ?? Array.Empty<int>(),
+                limit = limiter.callHistoryLength,
+                cooldown = Mathf.Max(limiter.timeCooldown, projDebounceType * limiter.callHistoryLength) + 0.05f
+            };
+
+            if (!PhotonBots.SendShot(shot))
+                ExternalPhotonBots.SendShot(shot);
+        }
+
         static IEnumerator ProjectileWatcher()
         {
             int frameAtStart = projectileFrameSent;

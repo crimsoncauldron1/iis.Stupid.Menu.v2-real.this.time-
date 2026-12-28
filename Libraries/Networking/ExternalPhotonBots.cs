@@ -92,6 +92,7 @@ namespace iiMenu.Libraries.Networking
         public static int EmoteVolume = 5;
         public static int SerializationRate = 10;
         public static bool SnappySerialization;
+        public static bool InstantTeleport;
         // How the bots report ping/fps/target-fps in their body: 0 = match mine, 1 = all zero, 2 = random.
         public static readonly string[] StatsModeNames = { "Match Mine", "Zero", "Random" };
         public static int StatsMode;
@@ -129,8 +130,6 @@ namespace iiMenu.Libraries.Networking
         }
 
         public static bool TakeTurns;
-        public static bool LaunchProjectiles;
-        public static int FireDelay = 5;
         public static bool SpamHandTaps;
         public static int TapDelay = 2;
 
@@ -302,7 +301,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "35";
+        private const string EngineVersion = "36";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -503,9 +502,7 @@ namespace iiMenu.Libraries.Networking
             public bool hasWardrobe;
             public Vector3 wardrobe;
             public int colorReturnFrames;
-            public bool takeTurns, fire, tap;
-            public int fireDelay, throwable, fireR, fireG, fireB;
-            public Vector3 fireVelocity;
+            public bool takeTurns, tap, instantTeleport;
             public int tapDelay, tapSound, tapRpcIndex;
         }
 
@@ -592,12 +589,6 @@ namespace iiMenu.Libraries.Networking
             SO_NetworkVoiceSettings voice = NetworkSystem.Instance.VoiceSettingsSO;
             HumanBody.Rig dance = emote != null ? emote.Pose() : default;
 
-            // Growing snowballs are thrown through an event the engine does not have
-            ThrowableProjectiles.ProjectileEntry throwable = LaunchProjectiles ? ThrowableProjectiles.GetPreferredProjectileEntry() : null;
-            if (throwable?.Throwable is GrowingSnowballThrowable)
-                throwable = ThrowableProjectiles.GetAll().FirstOrDefault(entry => entry.Throwable != null && !(entry.Throwable is GrowingSnowballThrowable));
-            Color32 fireColor = LaunchProjectiles ? Projectile.CalculateProjectileColor() : Color.white;
-
             return JsonUtility.ToJson(new State
             {
                 pos = bodyPos,
@@ -619,6 +610,7 @@ namespace iiMenu.Libraries.Networking
                 grabPos = BotGrab.Position,
                 serializationRate = SerializationRate,
                 snappy = SnappySerialization,
+                instantTeleport = InstantTeleport,
                 statsMode = StatsMode,
                 myPing = Photon.Pun.PhotonNetwork.GetPing(),
                 myFps = Mathf.RoundToInt(1f / Mathf.Max(0.0001f, Time.smoothDeltaTime)),
@@ -654,10 +646,6 @@ namespace iiMenu.Libraries.Networking
                 wardrobe = wardrobe != null ? wardrobe.transform.position : Vector3.zero,
                 colorReturnFrames = LocalPlayer.colorReturnFrames,
                 takeTurns = TakeTurns,
-                fire = LaunchProjectiles, fireDelay = FireDelay,
-                throwable = throwable?.ThrowableIndex ?? -1,
-                fireVelocity = Vector3.ClampMagnitude(References.RightHand.forward * Projectile.ShootStrength, 10000f),
-                fireR = fireColor.r, fireG = fireColor.g, fireB = fireColor.b,
                 tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId, tapRpcIndex = TapRpcIndex
             });
         }
@@ -1068,6 +1056,15 @@ namespace iiMenu.Libraries.Networking
             }
         }
 
+        public static bool CanSendShots
+        {
+            get { lock (clients) return clients.Count > 0; }
+        }
+
+        // The engine knows which bots are in the room, so it picks the one that launches this
+        public static void SendShot(BotShot shot) =>
+            Broadcast("{\"t\":\"fire\",\"d\":" + JsonUtility.ToJson(shot) + "}");
+
         public static void SendLegs(HumanRig.LegsPacket legs) =>
             Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
 
@@ -1259,7 +1256,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             if (Time.unscaledTime < nextSend) return;
-            bool moving = LaunchProjectiles || CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
+            bool moving = CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
             nextSend = Time.unscaledTime + 1f / (moving ? 30f : 10f);
 
             int count;

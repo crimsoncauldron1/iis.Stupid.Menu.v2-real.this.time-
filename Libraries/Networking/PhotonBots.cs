@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 using Photon.Pun;
+using Photon.Realtime;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
@@ -33,6 +34,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
@@ -50,6 +52,18 @@ using Module = iiMenu.Modules.Module;
 
 namespace iiMenu.Libraries.Networking
 {
+    /// <summary>One projectile that a bot launches for the player.</summary>
+    [Serializable]
+    public class BotShot
+    {
+        public Vector3 position, velocity;
+        public int throwable, model, size, hand, limit;
+        public byte r, g, b;
+        public string snowball;
+        public int[] targets;
+        public float cooldown;
+    }
+
     public static class PhotonBots
     {
         public const int Port = 17321;
@@ -62,12 +76,10 @@ namespace iiMenu.Libraries.Networking
         public static int Radius = 3;
         public static int OrbitSpeed = 3;
         public static int WalkSpeed = 4;
-        public static int FireDelay = 5;
         public static bool CopyMicrophone;
         public static bool PlaySoundboard;
         public static bool MicVisualizer;
         public static int VisualizerStrength = 5;
-        public static bool LaunchProjectiles;
         public static bool TakeTurns;
         public static bool SpamHandTaps;
         public static int TapDelay = 2;
@@ -132,7 +144,7 @@ namespace iiMenu.Libraries.Networking
             public Vector3 aim;
             public Vector3 head;
             public Vector3 headForward;
-            public int mode, radius, orbitSpeed, walkSpeed, fireDelay, projectile, tapDelay, tapSound;
+            public int mode, radius, orbitSpeed, walkSpeed, tapDelay, tapSound;
             public int emote, emoteSeq, tpSeq, emoteVolume, micVolume;
             public float micLevel;
             public int grab;
@@ -143,9 +155,12 @@ namespace iiMenu.Libraries.Networking
             public Vector3[] slotTargets;
             public Quaternion[] slotRotations;
             public bool takeTurns, tap;
-            public bool fire, mic, spazArms, spazRig, jumpscare;
+            public bool mic, spazArms, spazRig, jumpscare;
             public string room, customServer;
         }
+
+        public static bool CanSendShots => Enabled && isHost && ConnectedCount > 0;
+        public static bool SendShot(BotShot shot) => CanSendShots && Host.SendShot(shot);
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
             Host.Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
@@ -495,6 +510,33 @@ namespace iiMenu.Libraries.Networking
                 SendAll(Frame(0x1, bytes, bytes.Length));
             }
 
+            private static readonly Dictionary<int, Queue<float>> shotTimes = new Dictionary<int, Queue<float>>();
+            private static int nextShooter;
+
+            public static bool SendShot(BotShot shot)
+            {
+                Connection[] snapshot;
+                lock (connections) snapshot = connections.ToArray();
+
+                for (int i = 0; i < snapshot.Length; i++)
+                {
+                    int slot = (nextShooter + i) % snapshot.Length;
+                    if (!shotTimes.TryGetValue(slot, out Queue<float> times))
+                        shotTimes[slot] = times = new Queue<float>();
+
+                    while (times.Count > 0 && Time.unscaledTime >= times.Peek() + shot.cooldown) times.Dequeue();
+                    if (times.Count >= shot.limit) continue;
+
+                    times.Enqueue(Time.unscaledTime);
+                    nextShooter = slot + 1;
+                    byte[] bytes = Encoding.UTF8.GetBytes("{\"t\":\"fire\",\"d\":" + JsonUtility.ToJson(shot) + "}");
+                    _ = Send(snapshot[slot], Frame(0x1, bytes, bytes.Length), true);
+                    return true;
+                }
+
+                return false;
+            }
+
             private static void SendSlots()
             {
                 Connection[] snapshot;
@@ -562,9 +604,7 @@ namespace iiMenu.Libraries.Networking
                     spazArms = SpazArms, spazRig = SpazRig, jumpscare = JumpscareMe,
                     aimPos = hand.position,
                     aim = hand.forward,
-                    mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed, fireDelay = FireDelay,
-                    projectile = Projectile.ProjectileMode,
-                    fire = LaunchProjectiles,
+                    mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed,
                     takeTurns = TakeTurns,
                     tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId,
                     mic = CopyMicrophone || PlaySoundboard,
@@ -597,7 +637,7 @@ namespace iiMenu.Libraries.Networking
             private static HumanRig.LegsPacket legs;
             private static float legsArrived, nextLegsColor;
             private static bool legsPending, playingLegs;
-            private static long fireTurn, tapTurn;
+            private static long tapTurn;
             private static bool leftTap;
             private static float nextJoin;
             private static float nextOptimize;
@@ -752,6 +792,7 @@ namespace iiMenu.Libraries.Networking
                             legsArrived = Time.unscaledTime;
                             legsPending = true;
                             break;
+                        case "fire": Fire(JsonUtility.FromJson<BotShot>(data)); break;
                         case "slot": slot = JsonUtility.FromJson<Slot>(data); break;
                         case "sync":
                             pendingSync = JsonUtility.FromJson<SyncJoin>(data);
@@ -916,7 +957,6 @@ namespace iiMenu.Libraries.Networking
                     References.LocalRig.transform.rotation = Quaternion.Euler(0f, spinAngle, 0f);
                 }
 
-                Fire(s);
                 Tap(s);
                 OverrideRig(s);
             }
@@ -1152,16 +1192,16 @@ namespace iiMenu.Libraries.Networking
                 iiMenu.Core.Security.RPCProtection();
             }
 
-            private static void Fire(State s)
+            private static void Fire(BotShot shot)
             {
-                if (!s.fire || !Turn(s, Mathf.Max(1, s.fireDelay) / 10f, ref fireTurn)) return;
+                if (playingLegs || !PhotonNetwork.InRoom || References.LocalRig == null || References.Player == null) return;
 
-                Projectile.ProjectileMode = s.projectile;
-                ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.GetPreferredProjectileEntry();
+                ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.GetAll().FirstOrDefault(e => e.ThrowableIndex == shot.throwable);
                 if (entry == null) return;
 
-                Vector3 velocity = References.Player.RigidbodyVelocity + s.aim.normalized * Projectile.ShootStrength;
-                Projectile.SendProjectile(entry, References.LocalRig.rightHandTransform.position, velocity, Projectile.CalculateProjectileColor());
+                Projectile.targetProjectileIndex = shot.model;
+                Projectile.SendProjectile(entry, shot.position, shot.velocity, new Color32(shot.r, shot.g, shot.b, 255), shot.size,
+                    shot.targets?.Length > 0 ? new RaiseEventOptions { TargetActors = shot.targets } : null, (ThrowableProjectiles.ThrowableHand)shot.hand);
             }
         }
         #endregion
