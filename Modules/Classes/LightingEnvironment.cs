@@ -685,7 +685,7 @@ namespace iiMenu.Modules.Classes
         // A small height map around the player in which hands, bodies and rain push the water and the waves travel on
         private void UpdateRipples(Vector3 head)
         {
-            int sea = LightingDriver.Planar <= 0f || LightingDriver.Fast ? -1 : water.FindIndex(bounds =>
+            int sea = LightingDriver.Planar <= 0f ? -1 : water.FindIndex(bounds =>
                 head.y > bounds.max.y - 3f && head.y < bounds.max.y + 12f &&
                 head.x > bounds.min.x - 6f && head.x < bounds.max.x + 6f && head.z > bounds.min.z - 6f && head.z < bounds.max.z + 6f);
             if (sea < 0)
