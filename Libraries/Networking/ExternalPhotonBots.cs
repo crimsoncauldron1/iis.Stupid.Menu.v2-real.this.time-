@@ -57,13 +57,14 @@ namespace iiMenu.Libraries.Networking
     {
         public const int Port = 17322;
 
-        public static readonly string[] ModeNames = { "Idle", "Follow", "Orbit", "Walk Towards" };
+        public static readonly string[] ModeNames = { "Idle", "Follow", "Orbit", "Walk Towards", "Swarm" };
         public static readonly string[] RegionNames = { "Auto", "us", "usw", "eu" };
 
         public static int Mode;
         public static int Radius = 3;
         public static int OrbitSpeed = 3;
         public static int WalkSpeed = 4;
+        public static int SwarmRange = 30;
         public static int BotCount = 1;
         public static int Region;
 
@@ -281,7 +282,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "31";
+        private const string EngineVersion = "32";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -428,7 +429,7 @@ namespace iiMenu.Libraries.Networking
         {
             public Vector3 pos;
             public Vector3 forward;
-            public int mode, radius, orbitSpeed, walkSpeed;
+            public int mode, radius, orbitSpeed, walkSpeed, swarmRange;
             public string room;
             public string regionName;
             public string zoneName;
@@ -563,7 +564,7 @@ namespace iiMenu.Libraries.Networking
             {
                 pos = bodyPos,
                 forward = forward.sqrMagnitude > 0.001f ? forward.normalized : Vector3.forward,
-                mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed,
+                mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed, swarmRange = SwarmRange,
                 room = room,
                 regionName = regionName,
                 zoneName = CurrentZoneName(),
