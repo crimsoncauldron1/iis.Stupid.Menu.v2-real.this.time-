@@ -77,7 +77,6 @@ namespace iiMenu.Modules.Classes
         private float storm;
         private float lens;
         private float snow;
-        private float snowCover;
         private float fogBase;
         private float sunShare = 1f;
         private float sunOpen = 1f;
@@ -459,8 +458,6 @@ namespace iiMenu.Modules.Classes
             Color fog = Color.Lerp(new Color(0.05f, 0.07f, 0.12f), new Color(0.52f, 0.60f, 0.70f), day);
             fog = Color.Lerp(fog, sun * Mathf.Lerp(0.2f, 0.7f, day), 0.25f);
             fog = Color.Lerp(fog, new Color(0.30f, 0.34f, 0.39f) * Mathf.Lerp(0.25f, 1f, day), rain * 0.7f);
-            fog = Color.Lerp(fog, new Color(0.66f, 0.71f, 0.77f) * Mathf.Lerp(0.2f, 1f, day), snow * 0.6f);
-            sun *= Mathf.Lerp(1f, 0.6f, snow);
 
             material.SetVector("_SunColor", new Vector4(sun.r, sun.g, sun.b, day));
             material.SetVector("_FogColor", fog);
@@ -521,7 +518,7 @@ namespace iiMenu.Modules.Classes
 
             material.SetVector("_SunDirection", sunDirection);
 
-            if (rain > 0f || snow > 0f || snowCover > 0f || LightingDriver.LensRain)
+            if (rain > 0f || snow > 0f || LightingDriver.LensRain)
             {
                 if (rainMap.Finish(hit => hit.point.y, -1e4f))
                 {
@@ -539,7 +536,7 @@ namespace iiMenu.Modules.Classes
 
             // Caves and rooms are baked dark already, so sun shadows fade out where no sun gets in
             sunOpen = Mathf.MoveTowards(sunOpen, Mathf.InverseLerp(0.04f, 0.25f, sunShare), Time.unscaledDeltaTime);
-            material.SetFloat("_SunShadow", LightingDriver.On(LightingDriver.SunShadow) * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, Mathf.Max(rain, snow * 0.6f)));
+            material.SetFloat("_SunShadow", LightingDriver.On(LightingDriver.SunShadow) * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, rain));
 
             hasFloor = Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
             if (hasFloor)
@@ -1011,8 +1008,9 @@ namespace iiMenu.Modules.Classes
         private void UpdateRain(Vector3 head)
         {
             BetterDayNightManager clock = BetterDayNightManager.instance;
-            bool raining = LightingDriver.CustomRain && clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining;
-            storm = Mathf.MoveTowards(storm, clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining ? 1f : 0f, Time.unscaledDeltaTime / 6f);
+            bool wet = clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining;
+            bool raining = LightingDriver.CustomRain && wet;
+            storm = Mathf.MoveTowards(storm, wet ? 1f : 0f, Time.unscaledDeltaTime / 6f);
 
             if ((raining || LightingDriver.CustomSnow) && Time.time >= nextRainScan)
             {
@@ -1041,24 +1039,25 @@ namespace iiMenu.Modules.Classes
             foreach (ParticleSystemRenderer particles in snowRenderers)
             {
                 if (particles == null) continue;
-                particles.enabled = !LightingDriver.CustomSnow;
-                snowing |= LightingDriver.CustomSnow && particles.gameObject.activeInHierarchy;
+                // The game snows in place of rain, and Enable Snow switches its weather script off
+                TimeOfDayDependentAudio weather = particles.GetComponentInParent<TimeOfDayDependentAudio>(true);
+                bool replace = LightingDriver.CustomSnow && weather != null && (wet || !weather.enabled);
+                particles.enabled = !replace;
+                snowing |= replace && particles.gameObject.activeInHierarchy;
             }
 
             if (!LightingDriver.CustomSnow)
                 snowRenderers.Clear();
 
             float dt = Time.unscaledDeltaTime;
-            rain = Mathf.MoveTowards(rain, raining && here ? 1f : 0f, dt / 4f);
+            rain = Mathf.MoveTowards(rain, raining && here && !snowing ? 1f : 0f, dt / 4f);
             lens = Mathf.MoveTowards(lens, LightingDriver.LensRain && rain > 0.2f && lensOpen ? 1f : 0f, dt / 1.5f);
 
             material.SetFloat("_Rain", rain);
             material.SetFloat("_LensRain", lens);
 
             snow = Mathf.MoveTowards(snow, snowing ? 1f : 0f, dt / 4f);
-            snowCover = Mathf.MoveTowards(snowCover, snowing ? 1f : 0f, dt / (snowing ? 45f : 12f));
             material.SetFloat("_Snow", snow);
-            material.SetFloat("_SnowCover", snowCover);
         }
 
         #endregion

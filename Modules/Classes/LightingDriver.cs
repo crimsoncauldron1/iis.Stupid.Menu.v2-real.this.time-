@@ -43,7 +43,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 11f;
+        private const float ShaderVersion = 12f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -120,7 +120,7 @@ namespace iiMenu.Modules.Classes
 
         public static readonly string[] MoonPhaseNames = { "Full", "Gibbous", "Half", "Crescent" };
         private static readonly float[] moonPhaseAngles = { 8f, 45f, 90f, 125f };
-        public static void SetMoonPhase(int index) => MoonPhase = moonPhaseAngles[index];
+        public static void SetMoonPhase(int index) => Set(() => MoonPhase = moonPhaseAngles[index]);
 
         private static LightingDriver instance;
 
@@ -366,6 +366,7 @@ namespace iiMenu.Modules.Classes
 
         public static void ApplySettings()
         {
+            Modules.Categories.Presets.OverrideShaders();
             if (instance != null)
                 instance.Apply();
         }
@@ -379,7 +380,7 @@ namespace iiMenu.Modules.Classes
         public static void SetSky(int index)
         {
             string[] names = LightingEnvironment.SkyNames();
-            Sky = names[Mathf.Clamp(index, 0, names.Length - 1)];
+            Set(() => Sky = names[Mathf.Clamp(index, 0, names.Length - 1)]);
         }
 
         public static void OpenSkyFolder()
