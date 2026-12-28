@@ -89,7 +89,7 @@ namespace iiMenu.Modules.Categories
             GunLibrary.Target(gunTarget =>
             {
                 adminEventDelay = Time.time + 0.1f;
-                Console.ExecuteCommand("kick", ReceiverGroup.All, GetPlayerFromVRRig(gunTarget).UserId);
+                Console.ExecuteCommand("kick", GetPlayerFromVRRig(gunTarget).ActorNumber);
             }, new GunLibrary.GunSettings { when = () => Time.time > adminEventDelay });
         }
         public static void AdminKickAll()
@@ -878,7 +878,7 @@ namespace iiMenu.Modules.Categories
                 if (gunTarget && !gunTarget.IsLocal())
                 {
                     adminEventDelay = Time.time + 0.1f;
-                    Console.ExecuteCommand("kick", ReceiverGroup.All, GetPlayerFromVRRig(gunTarget).UserId);
+                    Console.ExecuteCommand("kick", GetPlayerFromVRRig(gunTarget).ActorNumber);
                 }
                 else
                     Console.ExecuteCommand("strike", ReceiverGroup.All, Ray.point);

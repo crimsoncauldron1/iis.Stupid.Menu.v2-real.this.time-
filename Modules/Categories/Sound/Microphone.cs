@@ -100,10 +100,8 @@ namespace iiMenu.Modules.Categories.Sound
             mic.SamplingRate = (SamplingRate)samplingRate;
             mic.Bitrate = bitrate;
 
-            if (VoiceRecorder.enabled)
-                Voices.Get().SamplingRate = samplingRate;
-
-            Coroutines.instance.StartCoroutine(DelayReloadMicrophone());
+            if (mic.IsRecording)
+                Coroutines.instance.StartCoroutine(DelayReloadMicrophone());
         }
         public static void SetLowQualityMicrophone(bool on)
         {

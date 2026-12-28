@@ -44,7 +44,6 @@ namespace iiMenu.Modules.Classes
             public const int Occlusion = 2;
             public const int Volume = 4;
             public const int BlurOcclusion = 6;
-            public const int BlurVolume = 8;
             public const int BloomPrefilter = 10;
             public const int BloomDown = 12;
             public const int BloomUp = 14;
@@ -52,6 +51,9 @@ namespace iiMenu.Modules.Classes
             public const int Sky = 18;
             public const int SparklePick = 20;
             public const int Sparkle = 22;
+            public const int BlurBoth = 27;
+            public const int SparkleTile = 29;
+            public const int CloudLayer = 31;
         }
 
         public const int PassBakedEdges = 24;
@@ -77,7 +79,9 @@ namespace iiMenu.Modules.Classes
         public bool ownWater;
         public bool playerMask;
         public bool sky;
+        public bool pictureSky;
         public int divisor = 2;
+        public bool exact = true;
         public bool excludeOverlay;
         public Camera planarCamera;
         public Camera probeCamera;
@@ -91,6 +95,7 @@ namespace iiMenu.Modules.Classes
             public Matrix4x4 Matrix;
             public int Submesh;
             public float Gloss;
+            public Bounds Bounds;
         }
 
         public readonly List<GlossDraw> gloss = new List<GlossDraw>();
@@ -111,15 +116,17 @@ namespace iiMenu.Modules.Classes
             (camera.targetTexture == null || camera.stereoEnabled || camera == Camera.main) &&
             (viewMode == ViewCombined || (viewMode == ViewVR) == camera.stereoEnabled);
 
+        private static MaterialPropertyBlock fillBlock;
+
         // Runs one of the shader's plain texture passes, on part of the target if an area is given
         public static void Fill(CommandBuffer cmd, Material material, int pass, RenderTexture target, Rect? area = null)
         {
-            MaterialPropertyBlock block = new MaterialPropertyBlock();
-            block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
+            fillBlock ??= new MaterialPropertyBlock();
+            fillBlock.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
             cmd.SetRenderTarget(target);
             if (area.HasValue)
                 cmd.EnableScissorRect(area.Value);
-            cmd.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, block);
+            cmd.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, fillBlock);
             if (area.HasValue)
                 cmd.DisableScissorRect();
         }
@@ -276,6 +283,12 @@ namespace iiMenu.Modules.Classes
             public static readonly int Gloss = Shader.PropertyToID("_LightingGloss");
             public static readonly int Sparkle = Shader.PropertyToID("_LightingSparkle");
             public static readonly int Water = Shader.PropertyToID("_LightingWater");
+            public static readonly int SparkleTile = Shader.PropertyToID("_SparkleTile");
+            public static readonly int UseSparkleTile = Shader.PropertyToID("_UseSparkleTile");
+            public static readonly int Tile = Shader.PropertyToID("_Tile");
+            public static readonly int CloudTex = Shader.PropertyToID("_CloudTex");
+            public static readonly int UseCloudTex = Shader.PropertyToID("_UseCloudTex");
+            public static readonly int BlurStep = Shader.PropertyToID("_BlurStep");
             public static readonly int UseWater = Shader.PropertyToID("_UseWater");
             public static readonly int UseGloss = Shader.PropertyToID("_UseGloss");
             public static readonly int MaskValue = Shader.PropertyToID("_MaskValue");
@@ -292,7 +305,10 @@ namespace iiMenu.Modules.Classes
             private sealed class Data
             {
                 public TextureHandle Color;
+                public TextureHandle Clouds;
+                public Vector2Int CloudSize;
                 public bool Stereo;
+                public bool UseClouds;
             }
 
             public SkyPass(LightingPass owner)
@@ -315,9 +331,39 @@ namespace iiMenu.Modules.Classes
                 builder.UseTexture(data.Color, AccessFlags.ReadWrite);
                 if (resources.cameraDepthTexture.IsValid())
                     builder.UseTexture(resources.cameraDepthTexture);
+
+                // The clouds are soft enough for fewer pixels. Stars, sun and moon always get all of them.
+                data.UseClouds = !owner.exact && camera.camera != owner.probeCamera && !owner.pictureSky;
+                if (data.UseClouds)
+                {
+                    RenderTextureDescriptor descriptor = camera.cameraTargetDescriptor;
+                    descriptor.msaaSamples = 1;
+                    descriptor.bindMS = false;
+                    descriptor.depthStencilFormat = GraphicsFormat.None;
+                    descriptor.useMipMap = false;
+                    descriptor.graphicsFormat = GraphicsFormat.R16G16B16A16_SFloat;
+                    descriptor.width = Mathf.Max(1, descriptor.width / owner.divisor);
+                    descriptor.height = Mathf.Max(1, descriptor.height / owner.divisor);
+                    data.CloudSize = new Vector2Int(descriptor.width, descriptor.height);
+                    data.Clouds = UniversalRenderer.CreateRenderGraphTexture(graph, descriptor, "_LightingClouds", false, FilterMode.Bilinear);
+                    builder.UseTexture(data.Clouds, AccessFlags.ReadWrite);
+                }
+
                 builder.AllowPassCulling(false);
-                builder.SetRenderFunc((Data pass, UnsafeGraphContext context) =>
-                    Draw(CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), owner.material, Pass.Sky, pass.Stereo, null, pass.Color, block));
+                builder.AllowGlobalStateModification(true);
+                builder.SetRenderFunc((Data pass, UnsafeGraphContext context) => Render(CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), pass));
+            }
+
+            private void Render(CommandBuffer cmd, Data data)
+            {
+                cmd.SetGlobalFloat(Ids.UseCloudTex, data.UseClouds ? 1f : 0f);
+                if (data.UseClouds)
+                {
+                    cmd.SetGlobalVector(Ids.SourceTexel, new Vector4(1f / data.CloudSize.x, 1f / data.CloudSize.y, data.CloudSize.x, data.CloudSize.y));
+                    Draw(cmd, owner.material, Pass.CloudLayer, data.Stereo, null, data.Clouds, block);
+                    cmd.SetGlobalTexture(Ids.CloudTex, data.Clouds);
+                }
+                Draw(cmd, owner.material, Pass.Sky, data.Stereo, null, data.Color, block);
             }
         }
 
@@ -325,12 +371,14 @@ namespace iiMenu.Modules.Classes
         {
             private readonly LightingPass owner;
             private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+            private readonly RenderTargetIdentifier[] targets = new RenderTargetIdentifier[2];
             private readonly Dictionary<long, Matrix4x4[]> history = new Dictionary<long, Matrix4x4[]>();
 
             private sealed class Data
             {
                 public TextureHandle Color;
                 public TextureHandle Source;
+                public TextureHandle Target;
                 public TextureHandle Occlusion;
                 public TextureHandle OcclusionBlurred;
                 public TextureHandle Volume;
@@ -340,15 +388,21 @@ namespace iiMenu.Modules.Classes
                 public TextureHandle Gloss;
                 public TextureHandle Water;
                 public TextureHandle SparklePick;
+                public TextureHandle SparkleCells;
+                public TextureHandle SparkleTile;
+                public Vector2Int Cells;
                 public TextureHandle Sparkle;
                 public readonly TextureHandle[] Bloom = new TextureHandle[BloomLevels];
                 public readonly Vector2Int[] BloomSize = new Vector2Int[BloomLevels];
                 public readonly Matrix4x4[] Current = new Matrix4x4[2];
                 public readonly Matrix4x4[] Previous = new Matrix4x4[2];
+                public readonly Plane[] LeftPlanes = new Plane[6];
+                public readonly Plane[] RightPlanes = new Plane[6];
                 public Vector2Int Size;
                 public Vector2Int Half;
                 public Vector2Int Quarter;
                 public bool Stereo;
+                public bool Copy;
                 public bool UseOcclusion;
                 public bool UseVolume;
                 public bool UseBloom;
@@ -395,7 +449,7 @@ namespace iiMenu.Modules.Classes
                 data.UseVolume = owner.volume;
                 data.UseOcclusion = owner.occlusion || owner.volume;
                 data.UseBloom = owner.bloom;
-                data.UseEmissive = owner.bloom && owner.emissiveMask;
+                data.UseEmissive = owner.bloom && owner.emissiveMask && owner.emissive.Count > 0;
                 data.UsePlayers = owner.playerMask;
                 data.UseGloss = owner.gloss.Count > 0;
                 data.UseWater = owner.ownWater && owner.water.Count > 0;
@@ -408,8 +462,15 @@ namespace iiMenu.Modules.Classes
                 if (resources.cameraDepthTexture.IsValid())
                     builder.UseTexture(resources.cameraDepthTexture);
 
-                data.Source = Texture(graph, descriptor, data.Size, descriptor.graphicsFormat, "_LightingSource");
-                builder.UseTexture(data.Source, AccessFlags.ReadWrite);
+                TextureHandle spare = Texture(graph, descriptor, data.Size, descriptor.graphicsFormat, "_LightingSource");
+                builder.UseTexture(spare, AccessFlags.ReadWrite);
+
+                // The picture is drawn into the spare texture, which then takes the place of the camera's own. That needs no copy.
+                data.Copy = resources.isActiveTargetBackBuffer || !camera.resolveFinalTarget || camera.cameraTargetDescriptor.msaaSamples > 1;
+                data.Source = data.Copy ? spare : data.Color;
+                data.Target = data.Copy ? data.Color : spare;
+                if (!data.Copy)
+                    resources.cameraColor = spare;
 
                 if (data.UseOcclusion)
                 {
@@ -441,6 +502,9 @@ namespace iiMenu.Modules.Classes
 
                 if (data.UseGloss)
                 {
+                    GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix() * camera.GetViewMatrix(), data.LeftPlanes);
+                    if (data.Stereo)
+                        GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix(1) * camera.GetViewMatrix(1), data.RightPlanes);
                     data.Gloss = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingGlossMask");
                     builder.UseTexture(data.Gloss, AccessFlags.ReadWrite);
                 }
@@ -456,6 +520,11 @@ namespace iiMenu.Modules.Classes
                     data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
                     data.SparklePick = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparklePick");
                     data.Sparkle = Texture(graph, descriptor, owner.smallSparkle ? new Vector2Int(Mathf.Max(1, data.Quarter.x / 2), Mathf.Max(1, data.Quarter.y / 2)) : data.Quarter, half4, "_LightingSparkleLines");
+                    data.Cells = new Vector2Int((data.Quarter.x + 7) / 8, (data.Quarter.y + 7) / 8);
+                    data.SparkleCells = Texture(graph, descriptor, data.Cells, GraphicsFormat.R8_UNorm, "_LightingSparkleCells");
+                    data.SparkleTile = Texture(graph, descriptor, new Vector2Int((data.Cells.x + 3) / 4, (data.Cells.y + 3) / 4), GraphicsFormat.R8_UNorm, "_LightingSparkleTile");
+                    builder.UseTexture(data.SparkleCells, AccessFlags.ReadWrite);
+                    builder.UseTexture(data.SparkleTile, AccessFlags.ReadWrite);
                     builder.UseTexture(data.SparklePick, AccessFlags.ReadWrite);
                     builder.UseTexture(data.Sparkle, AccessFlags.ReadWrite);
                 }
@@ -466,7 +535,7 @@ namespace iiMenu.Modules.Classes
                     for (int i = 0; i < BloomLevels; i++)
                     {
                         data.BloomSize[i] = size;
-                        data.Bloom[i] = Texture(graph, descriptor, size, half4, "_LightingBloomLevel" + i);
+                        data.Bloom[i] = Texture(graph, descriptor, size, owner.exact ? half4 : GraphicsFormat.B10G11R11_UFloatPack32, "_LightingBloomLevel" + i);
                         builder.UseTexture(data.Bloom[i], AccessFlags.ReadWrite);
                         size = new Vector2Int(Mathf.Max(1, size.x / 2), Mathf.Max(1, size.y / 2));
                     }
@@ -515,13 +584,27 @@ namespace iiMenu.Modules.Classes
                 }
             }
 
+            private void BlurBoth(CommandBuffer cmd, Material material, Data data, Vector2 step, RTHandle occlusion, RTHandle volume)
+            {
+                block.Clear();
+                block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
+                cmd.SetGlobalVector(Ids.BlurStep, step);
+                targets[0] = new RenderTargetIdentifier(occlusion.nameID, 0, CubemapFace.Unknown, -1);
+                targets[1] = new RenderTargetIdentifier(volume.nameID, 0, CubemapFace.Unknown, -1);
+                cmd.SetRenderTarget(targets, BuiltinRenderTextureType.None, 0, CubemapFace.Unknown, -1);
+                cmd.DrawProcedural(Matrix4x4.identity, material, Pass.BlurBoth + (data.Stereo ? 1 : 0), MeshTopology.Triangles, 3, 1, block);
+                cmd.SetGlobalTexture(Ids.Occlusion, occlusion);
+                cmd.SetGlobalTexture(Ids.Volume, volume);
+            }
+
             private void Render(CommandBuffer cmd, Data data)
             {
                 Material material = owner.material;
                 if (material == null)
                     return;
 
-                Blitter.BlitCameraTexture(cmd, data.Color, data.Source);
+                if (data.Copy)
+                    Blitter.BlitCameraTexture(cmd, data.Color, data.Source);
                 cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
 
                 if (data.UseOcclusion)
@@ -534,11 +617,15 @@ namespace iiMenu.Modules.Classes
                 {
                     Draw(cmd, material, Pass.Volume, data.Stereo, data.Source, data.Volume, block);
                     cmd.SetGlobalTexture(Ids.Volume, data.Volume);
-                    Draw(cmd, material, Pass.BlurVolume, data.Stereo, data.Source, data.VolumeBlurred, block);
-                    cmd.SetGlobalTexture(Ids.Volume, data.VolumeBlurred);
+                    if (owner.exact)
+                        BlurBoth(cmd, material, data, Vector2.zero, data.OcclusionBlurred, data.VolumeBlurred);
+                    else
+                    {
+                        BlurBoth(cmd, material, data, Vector2.right, data.OcclusionBlurred, data.VolumeBlurred);
+                        BlurBoth(cmd, material, data, Vector2.up, data.Occlusion, data.Volume);
+                    }
                 }
-
-                if (data.UseOcclusion)
+                else if (data.UseOcclusion)
                 {
                     Draw(cmd, material, Pass.BlurOcclusion, data.Stereo, data.Source, data.OcclusionBlurred, block);
                     cmd.SetGlobalTexture(Ids.Occlusion, data.OcclusionBlurred);
@@ -570,7 +657,7 @@ namespace iiMenu.Modules.Classes
                     CoreUtils.SetRenderTarget(cmd, data.Gloss, ClearFlag.Color, Color.clear);
                     foreach (GlossDraw draw in owner.gloss)
                     {
-                        if (draw.Mesh == null) continue;
+                        if (draw.Mesh == null || (!GeometryUtility.TestPlanesAABB(data.LeftPlanes, draw.Bounds) && !(data.Stereo && GeometryUtility.TestPlanesAABB(data.RightPlanes, draw.Bounds)))) continue;
                         cmd.SetGlobalFloat(Ids.MaskValue, draw.Gloss);
                         cmd.DrawMesh(draw.Mesh, draw.Matrix, material, draw.Submesh, Pass.EmissiveMask + (data.Stereo ? 1 : 0));
                     }
@@ -593,6 +680,14 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Size));
                     Draw(cmd, material, Pass.SparklePick, data.Stereo, data.Source, data.SparklePick, block);
                     cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Quarter));
+                    cmd.SetGlobalVector(Ids.Tile, new Vector4(8f, 0f, 4f, 0f));
+                    Draw(cmd, material, Pass.SparkleTile, data.Stereo, data.SparklePick, data.SparkleCells, block);
+                    cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Cells));
+                    cmd.SetGlobalVector(Ids.Tile, new Vector4(4f, 4f, 6f, 0f));
+                    Draw(cmd, material, Pass.SparkleTile, data.Stereo, data.SparkleCells, data.SparkleTile, block);
+                    cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Quarter));
+                    cmd.SetGlobalTexture(Ids.SparkleTile, data.SparkleTile);
+                    cmd.SetGlobalFloat(Ids.UseSparkleTile, 1f);
                     Draw(cmd, material, Pass.Sparkle, data.Stereo, data.SparklePick, data.Sparkle, block);
                     cmd.SetGlobalTexture(Ids.Sparkle, data.Sparkle);
                 }
@@ -623,7 +718,7 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalMatrixArray(Ids.PreviousVP, data.Previous);
                 }
 
-                Draw(cmd, material, Pass.Composite, data.Stereo, data.Source, data.Color, block);
+                Draw(cmd, material, Pass.Composite, data.Stereo, data.Source, data.Target, block);
             }
         }
     }
