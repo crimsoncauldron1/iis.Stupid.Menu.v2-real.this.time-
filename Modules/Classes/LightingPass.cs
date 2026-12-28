@@ -65,6 +65,7 @@ namespace iiMenu.Modules.Classes
         public bool emissiveMask;
         public bool motionBlur;
         public bool sky;
+        public int divisor = 2;
         public Camera planarCamera;
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
@@ -236,7 +237,7 @@ namespace iiMenu.Modules.Classes
                 data.UseBloom = owner.bloom;
                 data.UseEmissive = owner.bloom && owner.emissiveMask;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
-                data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / 2), Mathf.Max(1, descriptor.height / 2));
+                data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / owner.divisor), Mathf.Max(1, descriptor.height / owner.divisor));
 
                 data.Color = resources.activeColorTexture;
                 builder.UseTexture(data.Color, AccessFlags.ReadWrite);

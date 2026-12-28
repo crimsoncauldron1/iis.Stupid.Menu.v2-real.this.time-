@@ -764,7 +764,7 @@ namespace iiMenu.Modules.Classes
             {
                 if (draw.Renderer == null || !draw.Renderer.enabled || !draw.Renderer.isVisible) continue;
                 pass.emissive.Add(draw);
-                if (pass.emissive.Count == MaxEmissive) break;
+                if (pass.emissive.Count == (LightingDriver.Fast ? MaxEmissive / 4 : MaxEmissive)) break;
             }
         }
 
@@ -805,7 +805,7 @@ namespace iiMenu.Modules.Classes
             int slot = 0;
             int used = -1;
 
-            if (LightingDriver.Planar > 0f && cameras.Count > 0)
+            if (LightingDriver.Planar > 0f && !LightingDriver.Fast && cameras.Count > 0)
             {
                 Vector3 head = cameras[0].transform.position;
                 int count = Mathf.Min(MaxWater, water.Count);

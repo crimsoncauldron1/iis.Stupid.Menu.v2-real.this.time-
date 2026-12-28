@@ -65,6 +65,7 @@ namespace iiMenu.Modules.Classes
         public static float ShadowWidth = 0.42f;
         public static int ViewMode = ViewCombined;
 
+        public static bool Fast;
         public static float AmbientOcclusion = 0.7f;
         public static float AmbientOcclusionRadius = 0.6f;
         public static float SunShadow = 0.5f;
@@ -290,10 +291,10 @@ namespace iiMenu.Modules.Classes
             if (material == null || pass == null)
                 return;
 
-            material.SetFloat("_Bounce", Bounce);
+            material.SetFloat("_Bounce", Fast ? 0f : Bounce);
             material.SetFloat("_Reflection", Reflection);
-            material.SetInt("_Steps", Steps);
-            material.SetFloat("_Blur", Blur);
+            material.SetInt("_Steps", Fast ? Mathf.Min(Steps, 6) : Steps);
+            material.SetFloat("_Blur", Fast ? 0f : Blur);
             material.SetFloat("_Focus", Focus);
             material.SetFloat("_Exposure", Exposure);
             material.SetFloat("_Saturation", Saturation);
@@ -319,6 +320,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
 
             pass.viewMode = ViewMode;
+            pass.divisor = Fast ? 4 : 2;
             pass.volume = Fog > 0f || Rays > 0f;
             pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
             pass.bloom = Bloom > 0f;

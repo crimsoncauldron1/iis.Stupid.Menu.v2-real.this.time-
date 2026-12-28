@@ -3252,6 +3252,7 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Shader Settings", method =() => CurrentCategoryName = "Visual Settings", isTogglable = false, toolTip = "Returns you back to the visual settings.", legal = true},
 
+                new Module { name = "Fast Shaders", aliases = new[] { "Low Quality Shaders" }, enableMethod =() => LightingDriver.Set(() => LightingDriver.Fast = true), disableMethod =() => LightingDriver.Set(() => LightingDriver.Fast = false), toolTip = "Renders the shaders at lower quality for slow PCs. Turns off mirrors, bounced light and depth of field.", legal = true},
                 ButtonHelper.Create("Change Lighting View", () => LightingDriver.ViewNames, LightingDriver.ViewCombined, Visual.ApplyLightingView, "Chooses which view the shaders render on: desktop, VR, or both.", legal: true, overlapText: "Change Shader View"),
                 ButtonHelper.CreateNumeric("Change Lighting Bounce", 0, 40, Mathf.RoundToInt(LightingDriver.Bounce / 0.05f), Visual.ApplyLightingBounce, v => (v * 0.05f).ToString("0.00"), "Changes the strength of the shader bounced light. 0 turns it off.", legal: true, overlapText: "Change Shader Bounce"),
                 ButtonHelper.CreateNumeric("Change Lighting Reflections", 0, 20, Mathf.RoundToInt(LightingDriver.Reflection / 0.05f), Visual.ApplyLightingReflection, v => (v * 0.05f).ToString("0.00"), "Changes the strength of the shader screen-space reflections. 0 turns them off.", legal: true, overlapText: "Change Shader Reflections"),
