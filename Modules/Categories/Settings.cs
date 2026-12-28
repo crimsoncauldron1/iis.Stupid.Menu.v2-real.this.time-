@@ -3742,7 +3742,7 @@ namespace iiMenu.Modules.Categories
                     new Module {
                         name = "Admin Kick Player",
                         displayName = $"Admin Kick {targetName}",
-                        method =() => Console.ExecuteCommand("kick", ReceiverGroup.All, player.UserId),
+                        method =() => Console.ExecuteCommand("kick", player.ActorNumber),
                         isTogglable = false,
                         toolTip = $"Kicks {targetName} if they're using the menu.",
                         legal = true
