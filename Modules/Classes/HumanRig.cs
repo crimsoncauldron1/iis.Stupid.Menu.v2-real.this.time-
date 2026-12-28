@@ -72,7 +72,8 @@ namespace iiMenu.Modules.Classes
         private const float CrouchSpeed = 1.2f;
         private const float CrouchLean = 25f;
         private const float DoubleRigRate = 72f;
-        private const float BotRate = 30f;
+        // The legs move when the bot sends, so both halves go out together at the rate that is set for the bots
+        private static float BotRate => PhotonBots.Enabled && PhotonBots.ConnectedCount > 0 ? PhotonBots.SerializationRate : ExternalPhotonBots.SerializationRate;
         private const float BotDelay = 0.03f;
 
         private static bool UsesBot => Mode == 1;
@@ -100,7 +101,7 @@ namespace iiMenu.Modules.Classes
         private static bool sendLegs;
         private static bool warned;
         private static HumanBody.Rig ownPose;
-        private static bool ownElbows, shownAsLegs;
+        private static bool ownElbows, shownAsLegs, armsPosed;
 
         /// <summary>Where the feet are, straight under the head.</summary>
         public static Vector3 Feet
@@ -187,6 +188,12 @@ namespace iiMenu.Modules.Classes
             HumanBody.Rig top;
             if (ownArms)
             {
+                if (armsPosed)
+                {
+                    armsPosed = false;
+                    rig.myIk.ResetIKData();
+                }
+
                 rig.enabled = true;
                 rig.PostTick();
                 rig.enabled = false;
@@ -203,6 +210,7 @@ namespace iiMenu.Modules.Classes
                 if (!Emoting)
                     AimTop(ref top);
                 Pose(rig, top);
+                armsPosed = true;
             }
 
             HumanBody.Rig bottom = HumanBody.Legs(human, top);
@@ -292,7 +300,7 @@ namespace iiMenu.Modules.Classes
             ik.rightElbowDirection = pose.right.elbow;
         }
 
-        private static bool HoldBackOwnRig()
+        public static bool HoldBackOwnRig()
         {
             Serialization.MassSerialize(true, new[] { References.LocalRig.GetPhotonView() });
             return false;
@@ -301,7 +309,7 @@ namespace iiMenu.Modules.Classes
         private static void Send(VRRig rig, HumanBody.Rig bottom)
         {
             if (Time.unscaledTime < nextSend) return;
-            nextSend = Time.unscaledTime + 1f / (UsesBot ? BotRate : DoubleRigRate);
+            nextSend = Time.unscaledTime + 1f / Mathf.Max(1f, UsesBot ? BotRate : DoubleRigRate);
 
             if (UsesBot)
             {
