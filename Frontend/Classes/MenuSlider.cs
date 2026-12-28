@@ -110,6 +110,8 @@ namespace iiMenu.Frontend.Classes
             {
                 // The click that opened this page must be let go first, unless it was already dragging a slider when the menu reloaded
                 bool reloaded = Time.frameCount - lastDragFrame <= 2;
+                if (!dragging)
+                    Physics.SyncTransforms();
                 if (!dragging && (!released && !reloaded || Time.time <= buttonCooldown || !track.Raycast(ray.Value, out _, 512f)))
                     return null;
 
