@@ -146,6 +146,13 @@ namespace iiMenu.Modules.Categories
         public static bool TransparentVisuals => visualAlpha < 0.999f;
 
         public static void ApplyTracerThickness(int steps) => tracerWidth = steps * 0.0025f;
+        public static float nameTagScale = 1f;
+        public static void ApplyNameTagScale(int tenths)
+        {
+            nameTagScale = tenths / 10f;
+            PlayerCards(false);
+        }
+
         public static void ApplyVisualTransparency(int tenths) => visualAlpha = tenths / 10f;
         public static float breadcrumbLength = 10f;
         public static void ApplyBreadcrumbLength(int seconds) => breadcrumbLength = seconds;
@@ -184,7 +191,7 @@ namespace iiMenu.Modules.Categories
             if (nameTagChams)
                 tmp.Chams();
 
-            nameTag.transform.localScale = new Vector3(0.25f, 0.25f, 0.25f) * vrrig.scaleFactor;
+            nameTag.transform.localScale = new Vector3(0.25f, 0.25f, 0.25f) * (vrrig.scaleFactor * nameTagScale);
 
             nameTag.transform.position = GetNameTagPosition(vrrig);
             nameTag.transform.LookAt(References.MainCamera.transform.position);
@@ -3219,7 +3226,7 @@ namespace iiMenu.Modules.Categories
                 frames.Clear();
 
             frames.Add(Time.frameCount);
-            return (0.25f + frames.Count * 0.15f * GlobalScale.Factor(GetNameTagTransform(rig).position)) * rig.scaleFactor;
+            return (0.25f + frames.Count * 0.15f * nameTagScale * GlobalScale.Factor(GetNameTagTransform(rig).position)) * rig.scaleFactor;
         }
         public static bool NameTagOptimize()
         {
@@ -3332,6 +3339,8 @@ namespace iiMenu.Modules.Categories
             badge.numCapVertices = 5;
             badge.startColor = badge.endColor = new Color32(255, 255, 255, 35);
             badge.sortingOrder = 2;
+            foreach (LineRenderer line in card.GetComponentsInChildren<LineRenderer>())
+                line.widthMultiplier *= nameTagScale;
             return card;
         }
 
@@ -3382,6 +3391,8 @@ namespace iiMenu.Modules.Categories
                     }
                     continue;
                 }
+                root.position += root.up * (0.42f * rig.scaleFactor * (1f - nameTagScale));
+                root.localScale *= nameTagScale;
                 var panel = root.GetChild(1).GetComponent<LineRenderer>();
                 panel.startColor = Color.Lerp(Color.black, start, 0.23f);
                 panel.endColor = Color.Lerp(Color.black, end, 0.42f);
@@ -3970,19 +3981,20 @@ namespace iiMenu.Modules.Categories
                         nameBgColor.a = 0.6f;
                         nameBgTr.GetComponent<LineRenderer>().material.color = nameBgColor;
 
-                        float finalScale = 0.15f * vrrig.scaleFactor;
+                        float tagScale = vrrig.scaleFactor * nameTagScale;
+                        float finalScale = 0.15f * tagScale;
                         textCont.transform.localScale = new Vector3(finalScale, finalScale, finalScale);
                         bgCont.transform.localScale = new Vector3(finalScale, finalScale, finalScale);
 
                         LineRenderer infoRenderer = infoBgTr.GetComponent<LineRenderer>();
-                        infoRenderer.startWidth = 0.05f * vrrig.scaleFactor;
-                        infoRenderer.endWidth = 0.05f * vrrig.scaleFactor;
+                        infoRenderer.startWidth = 0.05f * tagScale;
+                        infoRenderer.endWidth = 0.05f * tagScale;
                         infoRenderer.SetPosition(0, new Vector3(0f, -bgHeight, 0f));
                         infoRenderer.SetPosition(1, new Vector3(0f, bgHeight, 0f));
 
                         LineRenderer nameRenderer = nameBgTr.GetComponent<LineRenderer>();
-                        nameRenderer.startWidth = 0.1f * vrrig.scaleFactor;
-                        nameRenderer.endWidth = 0.1f * vrrig.scaleFactor;
+                        nameRenderer.startWidth = 0.1f * tagScale;
+                        nameRenderer.endWidth = 0.1f * tagScale;
                         nameRenderer.SetPosition(0, new Vector3(0f, -nameBgHeight, 0f));
                         nameRenderer.SetPosition(1, new Vector3(0f, nameBgHeight, 0f));
 
@@ -4077,7 +4089,7 @@ namespace iiMenu.Modules.Categories
                 bg.transform.localScale = new Vector3(size.x + paddingX, size.y + paddingY, 1f);
                 bg.transform.localPosition = new Vector3(tmp.textBounds.center.x, tmp.textBounds.center.y, 0.01f);
 
-                container.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f) * vrrig.scaleFactor;
+                container.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f) * (vrrig.scaleFactor * nameTagScale);
 
                 Vector3 tagPosition = GetNameTagPosition(vrrig);
                 container.transform.position = tagPosition;

@@ -3243,6 +3243,7 @@ namespace iiMenu.Modules
                 new Module { name = "GOOMPS Hide Noise", toolTip = "Plays a sound when GOOMPS hides someone."},
                 new Module { name = "GOOMPS Mute Intruders", toolTip = "Mutes players while GOOMPS is hiding them."},
                 ButtonHelper.CreateNumeric("Change Visual Transparency", 1, 10, 10, Visual.ApplyVisualTransparency, v => (v * 10) + "%", "Changes how opaque visual mods are. 100% is fully solid.", legal: true),
+                ButtonHelper.CreateNumeric("Change Nametag Scale", 1, 40, 10, Visual.ApplyNameTagScale, v => (v / 10f).ToString("0.0") + "x", "Changes how big name tags are. 1.0x is the default.", legal: true),
                 new Module { name = "Nametag Chams", enableMethod =() => Visual.nameTagChams = true, disableMethod =() => Visual.nameTagChams = false, toolTip = "Make name tags show through objects."},
                 new Module { name = "Anchor Name Tags", enableMethod =() => Visual.anchorNameTag = true, disableMethod =() => Visual.anchorNameTag = false, toolTip = "Anchors nametags to the player's rig instead of the head.", legal = true},
                 new Module { name = "Show Self Nametag", enableMethod =() => Visual.selfNameTag = true, disableMethod =() => Visual.selfNameTag = false, toolTip = "Makes all the name tag mods render for you as well.", legal = true},
