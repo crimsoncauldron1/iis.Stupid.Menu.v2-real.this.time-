@@ -574,7 +574,7 @@ namespace iiMenu.Modules.Categories.Sound
                 Prompt("The narration has been saved in your Soundboard!", true, ("Ok", null));
             }, text, path));
         }
-        private const string VoiceJammerProcessor = "VoiceJammer";
+        public const string VoiceJammerProcessor = "VoiceJammer";
         private static readonly System.Random jammerRandom = new System.Random();
 
         public static void EnableVoiceJammer() =>

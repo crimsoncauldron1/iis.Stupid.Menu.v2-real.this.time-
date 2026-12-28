@@ -486,7 +486,7 @@ namespace iiMenu.Frontend
                     else if (VoiceRecorder.enabled)
                     {
                         bool enabled = (Voices.Get().AudioClips.Any() && !Soundboard.disableLocalSoundboard)
-                         || Voices.Get().PostProcessors.Any()
+                         || Voices.Get().PostProcessors.Keys.Any(key => key != Modules.Categories.Sound.Microphone.VoiceJammerProcessor)
                          || Voices.Get().Pitch != 1f;
 
                         // Checked against the recorder, since other mods turn echo off behind our back
