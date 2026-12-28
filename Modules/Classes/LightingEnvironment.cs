@@ -21,7 +21,9 @@
 
 using GorillaLocomotion;
 using GorillaLocomotion.Swimming;
+using GorillaTag.Rendering;
 using iiMenu.Core;
+using iiMenu.Extensions;
 using iiMenu.Libraries.Interface;
 using System;
 using System.Collections.Generic;
@@ -32,6 +34,7 @@ using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
@@ -78,6 +81,28 @@ namespace iiMenu.Modules.Classes
         private readonly List<Bounds> water = new List<Bounds>();
         private readonly Vector4[] waterMin = new Vector4[MaxWater];
         private readonly Vector4[] waterMax = new Vector4[MaxWater];
+
+        private readonly List<(MeshRenderer sheet, uint layers, int index)> sheets = new List<(MeshRenderer, uint, int)>();
+        private bool sheetsHidden;
+
+        private const int RippleSize = 256;
+        private const float RippleWidth = 14f;
+        private const float RippleStep = 1f / 60f;
+        private const int MaxDrops = 32;
+        private readonly RenderTexture[] ripples = new RenderTexture[2];
+        private readonly Vector4[] drops = new Vector4[MaxDrops];
+        private readonly Dictionary<Transform, Vector3> touched = new Dictionary<Transform, Vector3>();
+        private CommandBuffer rippleCommands;
+        private Vector2Int rippleCorner;
+        private float rippleHeight;
+        private float rippleTime;
+        private float rippleAwake;
+
+        private float nextBaked;
+        private bool baking;
+        private long bakedBytes;
+        private readonly Dictionary<Texture2D, Texture2D> baked = new Dictionary<Texture2D, Texture2D>();
+        private readonly Dictionary<Texture2D, Texture2D> bakedFrom = new Dictionary<Texture2D, Texture2D>();
 
         private float nextRainScan;
         private readonly List<ParticleSystemRenderer> rainRenderers = new List<ParticleSystemRenderer>();
@@ -288,6 +313,7 @@ namespace iiMenu.Modules.Classes
             farSunMap = new RayMap(64, 130f);
             rainMap = new RayMap(48, 30f);
             Application.onBeforeRender += OnBeforeRender;
+            RenderPipelineManager.beginCameraRendering += OnCamera;
         }
 
         private static int BlockingLayers()
@@ -312,6 +338,8 @@ namespace iiMenu.Modules.Classes
                 UpdateMaps(head);
                 UpdateWater(head);
                 UpdateRain(head);
+                UpdateRipples(head);
+                UpdateBaked();
                 UpdateSky();
                 UpdateEmissive();
                 UpdatePlayers();
@@ -446,6 +474,9 @@ namespace iiMenu.Modules.Classes
             if (LightingDriver.Planar <= 0f && LightingDriver.Caustics <= 0f)
             {
                 material.SetInt("_WaterCount", 0);
+                ShowSheets();
+                sheets.Clear();
+                pass.water.Clear();
                 water.Clear();
                 return;
             }
@@ -453,7 +484,8 @@ namespace iiMenu.Modules.Classes
             if (Time.time < nextWater) return;
             nextWater = Time.time + 1.5f;
 
-            water.Clear();
+            ShowSheets();
+            List<(Bounds bounds, List<MeshRenderer> sheets)> seas = new List<(Bounds, List<MeshRenderer>)>();
             foreach (WaterVolume volume in FindObjectsByType<WaterVolume>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (volume.LiquidType != GTPlayer.LiquidType.Water) continue;
@@ -475,6 +507,7 @@ namespace iiMenu.Modules.Classes
                     bounds.SetMinMax(bounds.min, new Vector3(bounds.max.x, volume.surfacePlane.position.y, bounds.max.z));
                 }
 
+                List<MeshRenderer> surfaces = new List<MeshRenderer>();
                 // The trigger can be narrower than the water people see
                 foreach (MeshRenderer sheet in volume.GetComponentsInChildren<MeshRenderer>())
                 {
@@ -482,12 +515,16 @@ namespace iiMenu.Modules.Classes
                     if (!sheet.enabled || seen.size.y > 0.3f || Mathf.Abs(seen.max.y - bounds.max.y) > 0.5f) continue;
                     bounds.SetMinMax(Vector3.Min(bounds.min, new Vector3(seen.min.x, bounds.min.y, seen.min.z)),
                         new Vector3(Mathf.Max(bounds.max.x, seen.max.x), seen.max.y, Mathf.Max(bounds.max.z, seen.max.z)));
+                    if (sheet.sharedMaterial != null && sheet.sharedMaterial.shader.name.IndexOf("WaterSurface", StringComparison.OrdinalIgnoreCase) >= 0)
+                        surfaces.Add(sheet);
                 }
 
-                water.Add(bounds);
+                seas.Add((bounds, surfaces));
             }
 
-            water.Sort((a, b) => a.SqrDistance(head).CompareTo(b.SqrDistance(head)));
+            seas.Sort((a, b) => a.bounds.SqrDistance(head).CompareTo(b.bounds.SqrDistance(head)));
+            water.Clear();
+            water.AddRange(seas.Select(sea => sea.bounds));
             int count = Mathf.Min(MaxWater, water.Count);
             for (int i = 0; i < MaxWater; i++)
             {
@@ -500,6 +537,326 @@ namespace iiMenu.Modules.Classes
             material.SetInt("_WaterCount", count);
             material.SetVectorArray("_WaterMin", waterMin);
             material.SetVectorArray("_WaterMax", waterMax);
+
+            sheets.Clear();
+            pass.water.Clear();
+            if (LightingDriver.Planar <= 0f) return;
+            for (int i = 0; i < count; i++)
+            {
+                foreach (MeshRenderer sheet in seas[i].sheets)
+                {
+                    sheets.Add((sheet, sheet.renderingLayerMask, i));
+                    for (int part = 0; part < sheet.sharedMaterials.Length; part++)
+                        pass.water.Add(new LightingPass.EmissiveDraw { Renderer = sheet, Submesh = part });
+                }
+            }
+        }
+
+        // The game's flat sheet and blue tint are swapped for the shader's water, only in views that get the shader and are above water
+        private void OnCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (this == null || material == null || pass == null) return;
+
+            bool own = sheets.Count > 0 && LightingDriver.Planar > 0f && camera.cameraType == CameraType.Game && pass.Covers(camera) &&
+                camera != probe && camera != mirror && !water.Any(sea => sea.Contains(camera.transform.position));
+            if (camera == mirror) return;
+
+            pass.ownWater = own;
+            for (int i = 0; i < MaxWater; i++)
+                waterMax[i].w = 0f;
+            if (own)
+            {
+                foreach ((MeshRenderer sheet, uint _, int index) in sheets)
+                {
+                    if (sheet == null) continue;
+                    sheet.renderingLayerMask = 0;
+                    waterMax[index].w = 1f;
+                }
+                sheetsHidden = true;
+            }
+            else
+                ShowSheets();
+
+            SetGameTint(!own);
+            material.SetVectorArray("_WaterMax", waterMax);
+        }
+
+        private void ShowSheets()
+        {
+            if (!sheetsHidden) return;
+            sheetsHidden = false;
+            foreach ((MeshRenderer sheet, uint layers, int _) in sheets)
+            {
+                if (sheet != null)
+                    sheet.renderingLayerMask = layers;
+            }
+        }
+
+        private static void SetGameTint(bool shown)
+        {
+            if (ZoneShaderSettings.liquidType_previousValue != ZoneShaderSettings.EZoneLiquidType.Water ||
+                Shader.IsKeywordEnabled("_GLOBAL_ZONE_LIQUID_TYPE__WATER") == shown) return;
+            ZoneShaderSettings.SetGlobalKeyword("_GLOBAL_ZONE_LIQUID_TYPE__WATER", shown);
+            ZoneShaderSettings.SetGlobalKeyword("_GLOBAL_ZONE_LIQUID_TYPE__NONE", !shown);
+        }
+
+        // A small height map around the player in which hands, bodies and rain push the water and the waves travel on
+        private void UpdateRipples(Vector3 head)
+        {
+            int sea = LightingDriver.Planar <= 0f || LightingDriver.Fast ? -1 : water.FindIndex(bounds =>
+                head.y > bounds.max.y - 3f && head.y < bounds.max.y + 12f &&
+                head.x > bounds.min.x - 6f && head.x < bounds.max.x + 6f && head.z > bounds.min.z - 6f && head.z < bounds.max.z + 6f);
+            if (sea < 0)
+            {
+                material.SetVector("_RippleArea", Vector4.zero);
+                touched.Clear();
+                rippleAwake = 0f;
+                return;
+            }
+
+            const float texel = RippleWidth / RippleSize;
+            float height = water[sea].max.y;
+            Vector2Int corner = new Vector2Int(Mathf.FloorToInt(head.x / texel) - RippleSize / 2, Mathf.FloorToInt(head.z / texel) - RippleSize / 2);
+            int count = 0;
+
+            void Touch(Transform part, float radius)
+            {
+                if (part == null) return;
+                Vector3 position = part.position;
+                bool known = touched.TryGetValue(part, out Vector3 last);
+                touched[part] = position;
+                float near = 1f - Mathf.Abs(position.y - height) / (radius + 0.08f);
+                float speed = known ? Vector3.Distance(position, last) / Mathf.Max(0.004f, Time.unscaledDeltaTime) : 0f;
+                if (near <= 0f || speed < 0.05f || count == MaxDrops) return;
+                drops[count++] = new Vector4(position.x / texel - corner.x, position.z / texel - corner.y, radius / texel, Mathf.Min(0.006f, speed * 0.0018f) * near);
+            }
+
+            if (touched.Count > 256)
+                touched.Clear();
+            foreach (VRRig rig in Players.ActiveRigs)
+            {
+                if (rig == null || (rig.transform.position - head).sqrMagnitude > RippleWidth * RippleWidth) continue;
+                Touch(rig.leftHandTransform, 0.12f);
+                Touch(rig.rightHandTransform, 0.12f);
+                Touch(rig.bodyTransform, 0.24f);
+                if (rig.headMesh != null)
+                    Touch(rig.headMesh.transform, 0.18f);
+            }
+
+            bool raining = rain > 0.1f && rainMap.Texture != null;
+            if (count > 0 || raining)
+                rippleAwake = Time.unscaledTime + 8f;
+            if (Time.unscaledTime > rippleAwake)
+            {
+                material.SetVector("_RippleArea", Vector4.zero);
+                return;
+            }
+
+            if (rippleCommands == null)
+            {
+                rippleCommands = new CommandBuffer { name = "Lighting Ripples" };
+                for (int i = 0; i < 2; i++)
+                    ripples[i] = new RenderTexture(RippleSize, RippleSize, 0, RenderTextureFormat.RGFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                rippleHeight = float.NaN;
+            }
+
+            Vector2Int shift = corner - rippleCorner;
+            if (rippleHeight != height || material.GetVector("_RippleArea").z == 0f)
+            {
+                rippleHeight = height;
+                shift = Vector2Int.zero;
+                rippleCorner = corner;
+                foreach (RenderTexture texture in ripples)
+                {
+                    rippleCommands.SetRenderTarget(texture);
+                    rippleCommands.ClearRenderTarget(false, true, Color.clear);
+                }
+                Graphics.ExecuteCommandBuffer(rippleCommands);
+                rippleCommands.Clear();
+            }
+
+            rippleTime = Mathf.Min(rippleTime + Time.unscaledDeltaTime, RippleStep * 3f);
+            int touches = count;
+            while (rippleTime >= RippleStep)
+            {
+                rippleTime -= RippleStep;
+                count = touches;
+                for (int i = 0; raining && i < 3 && count < MaxDrops; i++)
+                {
+                    if (UnityEngine.Random.value > rain) continue;
+                    Vector2 at = new Vector2(UnityEngine.Random.Range(4f, RippleSize - 4f), UnityEngine.Random.Range(4f, RippleSize - 4f));
+                    int x = Mathf.FloorToInt((((at.x + corner.x) * texel - rainMap.Origin.x) / rainMap.Width + 0.5f) * rainMap.Size);
+                    int z = Mathf.FloorToInt((((at.y + corner.y) * texel - rainMap.Origin.z) / rainMap.Width + 0.5f) * rainMap.Size);
+                    if (x < 0 || z < 0 || x >= rainMap.Size || z >= rainMap.Size || rainMap[x, z] > height + 0.3f) continue;
+                    drops[count++] = new Vector4(at.x, at.y, 1.4f, 0.02f);
+                }
+
+                material.SetVectorArray("_RippleDrops", drops);
+                material.SetInt("_RippleDropCount", count);
+                material.SetVector("_RippleShift", new Vector4(shift.x, shift.y, 0f, 0f));
+                material.SetTexture("_RippleMap", ripples[0]);
+                LightingPass.Fill(rippleCommands, material, LightingPass.PassRipple, ripples[1]);
+                Graphics.ExecuteCommandBuffer(rippleCommands);
+                rippleCommands.Clear();
+                (ripples[0], ripples[1]) = (ripples[1], ripples[0]);
+                rippleCorner = corner;
+                shift = Vector2Int.zero;
+            }
+
+            material.SetTexture("_RippleMap", ripples[0]);
+            material.SetVector("_RippleArea", new Vector4(rippleCorner.x * texel, rippleCorner.y * texel, 1f / RippleWidth, height));
+        }
+
+        #endregion
+
+        #region Baked shadows
+
+        // Each lightmap holds the current time of day in the color slot and the next one in the direction slot
+        private void UpdateBaked()
+        {
+            if (Time.unscaledTime < nextBaked) return;
+            nextBaked = Time.unscaledTime + 0.5f;
+
+            if (!LightingDriver.SmoothBaked || LightingDriver.Fast)
+            {
+                RestoreBaked();
+                return;
+            }
+
+            LightmapData[] lightmaps = LightmapSettings.lightmaps;
+            // Fullbright holds on to the replaced lightmaps, so nothing may be destroyed meanwhile
+            if (lightmaps.Any(data => data.lightmapColor == Texture2D.whiteTexture)) return;
+
+            HashSet<Texture2D> used = new HashSet<Texture2D>();
+            bool changed = false;
+            Texture2D missing = null;
+
+            Texture2D Swap(Texture2D texture)
+            {
+                if (texture == null) return texture;
+                if (bakedFrom.ContainsKey(texture))
+                {
+                    used.Add(texture);
+                    return texture;
+                }
+
+                if (baked.TryGetValue(texture, out Texture2D copy))
+                {
+                    changed = true;
+                    used.Add(copy);
+                    return copy;
+                }
+
+                if (missing == null && texture.width >= 256 && bakedBytes + BakedCost(texture) <= SystemInfo.graphicsMemorySize * 1048576L / 8)
+                    missing = texture;
+                return texture;
+            }
+
+            foreach (LightmapData data in lightmaps)
+            {
+                data.lightmapColor = Swap(data.lightmapColor);
+                data.lightmapDir = Swap(data.lightmapDir);
+            }
+
+            if (changed)
+                LightmapSettings.lightmaps = lightmaps;
+
+            foreach (Texture2D copy in bakedFrom.Keys.Where(copy => !used.Contains(copy)).ToArray())
+                ForgetBaked(copy);
+
+            if (missing != null && !baking)
+                StartCoroutine(SmoothBaked(missing));
+        }
+
+        private static bool BakedHdr(Texture2D texture) =>
+            GraphicsFormatUtility.IsHDRFormat(texture.graphicsFormat);
+
+        private static long BakedCost(Texture2D texture) => (long)texture.width * texture.height * (BakedHdr(texture) ? 8 : 4) * 4 / 3;
+
+        // Done in tiles over several frames so a change of the time of day does not stutter
+        private System.Collections.IEnumerator SmoothBaked(Texture2D source)
+        {
+            const int tiles = 4;
+            baking = true;
+            int width = source.width, height = source.height;
+            bool hdr = BakedHdr(source);
+            GraphicsFormat format = hdr ? GraphicsFormat.R16G16B16A16_SFloat :
+                GraphicsFormatUtility.IsSRGBFormat(source.graphicsFormat) ? GraphicsFormat.R8G8B8A8_SRGB : GraphicsFormat.R8G8B8A8_UNorm;
+
+            RenderTexture edges = new RenderTexture(width, height, 0, GraphicsFormat.R16G16B16A16_SFloat) { filterMode = FilterMode.Point };
+            RenderTexture smooth = new RenderTexture(new RenderTextureDescriptor(width, height, format, 0) { useMipMap = source.mipmapCount > 1, autoGenerateMips = false });
+            CommandBuffer cmd = new CommandBuffer { name = "Lighting Baked Shadows" };
+            Texture2D copy = null;
+            try
+            {
+                for (int i = 0; i < tiles * tiles * 2; i++)
+                {
+                    if (source == null) yield break;
+                    bool first = i < tiles * tiles;
+                    int tile = i % (tiles * tiles);
+                    material.SetTexture("_BakedMap", first ? (Texture)source : edges);
+                    material.SetVector("_BakedSize", new Vector4(1f / width, 1f / height, width, height));
+                    material.SetFloat("_BakedHdr", hdr ? 1f : 0f);
+                    LightingPass.Fill(cmd, material, first ? LightingPass.PassBakedEdges : LightingPass.PassBakedSmooth, first ? edges : smooth,
+                        new Rect(tile % tiles * width / tiles, tile / tiles * height / tiles, width / tiles, height / tiles));
+                    Graphics.ExecuteCommandBuffer(cmd);
+                    cmd.Clear();
+                    yield return null;
+                }
+
+                if (source == null) yield break;
+                if (smooth.useMipMap)
+                    smooth.GenerateMips();
+                copy = new Texture2D(width, height, format, smooth.mipmapCount, TextureCreationFlags.DontInitializePixels | TextureCreationFlags.DontUploadUponCreate |
+                    (smooth.useMipMap ? TextureCreationFlags.MipChain : TextureCreationFlags.None))
+                {
+                    name = source.name, filterMode = source.filterMode, wrapMode = source.wrapMode, anisoLevel = source.anisoLevel, hideFlags = HideFlags.HideAndDontSave
+                };
+                copy.Apply(false, true);
+                Graphics.CopyTexture(smooth, copy);
+                baked[source] = copy;
+                bakedFrom[copy] = source;
+                bakedBytes += BakedCost(copy);
+                nextBaked = 0f;
+            }
+            finally
+            {
+                baking = false;
+                cmd.Release();
+                if (material != null)
+                    material.SetTexture("_BakedMap", null);
+                edges.Release();
+                Destroy(edges);
+                smooth.Release();
+                Destroy(smooth);
+            }
+        }
+
+        private void ForgetBaked(Texture2D copy)
+        {
+            bakedBytes -= BakedCost(copy);
+            baked.Remove(bakedFrom[copy]);
+            bakedFrom.Remove(copy);
+            Destroy(copy);
+        }
+
+        private void RestoreBaked()
+        {
+            if (bakedFrom.Count == 0) return;
+
+            Texture2D Original(Texture2D texture) => texture != null && bakedFrom.TryGetValue(texture, out Texture2D original) ? original : texture;
+            LightmapData[] lightmaps = LightmapSettings.lightmaps;
+            foreach (LightmapData data in lightmaps)
+            {
+                data.lightmapColor = Original(data.lightmapColor);
+                data.lightmapDir = Original(data.lightmapDir);
+            }
+            LightmapSettings.lightmaps = lightmaps;
+
+            foreach (Texture2D copy in bakedFrom.Keys.ToArray())
+                ForgetBaked(copy);
+            if (BetterDayNightManager.instance != null)
+                BetterDayNightManager.instance.RequestRepopulateLightmaps();
         }
 
         #endregion
@@ -1137,6 +1494,18 @@ namespace iiMenu.Modules.Classes
         private void OnDestroy()
         {
             Application.onBeforeRender -= OnBeforeRender;
+            RenderPipelineManager.beginCameraRendering -= OnCamera;
+
+            ShowSheets();
+            SetGameTint(true);
+            RestoreBaked();
+            rippleCommands?.Release();
+            foreach (RenderTexture texture in ripples)
+            {
+                if (texture == null) continue;
+                texture.Release();
+                Destroy(texture);
+            }
 
             foreach (ParticleSystemRenderer particles in rainRenderers)
             {

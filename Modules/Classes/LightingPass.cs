@@ -50,7 +50,13 @@ namespace iiMenu.Modules.Classes
             public const int BloomUp = 14;
             public const int EmissiveMask = 16;
             public const int Sky = 18;
+            public const int SparklePick = 20;
+            public const int Sparkle = 22;
         }
+
+        public const int PassBakedEdges = 24;
+        public const int PassBakedSmooth = 25;
+        public const int PassRipple = 26;
 
         private const int BloomLevels = 5;
 
@@ -66,6 +72,8 @@ namespace iiMenu.Modules.Classes
         public bool bloom;
         public bool emissiveMask;
         public bool motionBlur;
+        public bool sparkle;
+        public bool ownWater;
         public bool playerMask;
         public bool sky;
         public int divisor = 2;
@@ -75,6 +83,7 @@ namespace iiMenu.Modules.Classes
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
         public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
+        public readonly List<EmissiveDraw> water = new List<EmissiveDraw>();
         public struct GlossDraw
         {
             public Mesh Mesh;
@@ -97,6 +106,23 @@ namespace iiMenu.Modules.Classes
             overlayPass = new OverlayPass();
         }
 
+        public bool Covers(Camera camera) =>
+            (camera.targetTexture == null || camera.stereoEnabled || camera == Camera.main) &&
+            (viewMode == ViewCombined || (viewMode == ViewVR) == camera.stereoEnabled);
+
+        // Runs one of the shader's plain texture passes, on part of the target if an area is given
+        public static void Fill(CommandBuffer cmd, Material material, int pass, RenderTexture target, Rect? area = null)
+        {
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
+            cmd.SetRenderTarget(target);
+            if (area.HasValue)
+                cmd.EnableScissorRect(area.Value);
+            cmd.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, block);
+            if (area.HasValue)
+                cmd.DisableScissorRect();
+        }
+
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
             Camera camera = data.cameraData.camera;
@@ -111,12 +137,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (!(camera.targetTexture == null || camera.stereoEnabled || camera == Camera.main))
-                return;
-
-            if (viewMode == ViewDesktop && camera.stereoEnabled)
-                return;
-            if (viewMode == ViewVR && !camera.stereoEnabled)
+            if (!Covers(camera))
                 return;
 
             viewed.Add(camera);
@@ -252,6 +273,9 @@ namespace iiMenu.Modules.Classes
             public static readonly int Emissive = Shader.PropertyToID("_LightingEmissive");
             public static readonly int Players = Shader.PropertyToID("_LightingPlayers");
             public static readonly int Gloss = Shader.PropertyToID("_LightingGloss");
+            public static readonly int Sparkle = Shader.PropertyToID("_LightingSparkle");
+            public static readonly int Water = Shader.PropertyToID("_LightingWater");
+            public static readonly int UseWater = Shader.PropertyToID("_UseWater");
             public static readonly int UseGloss = Shader.PropertyToID("_UseGloss");
             public static readonly int MaskValue = Shader.PropertyToID("_MaskValue");
             public static readonly int MaskExact = Shader.PropertyToID("_MaskExact");
@@ -313,12 +337,16 @@ namespace iiMenu.Modules.Classes
                 public TextureHandle Emissive;
                 public TextureHandle Players;
                 public TextureHandle Gloss;
+                public TextureHandle Water;
+                public TextureHandle SparklePick;
+                public TextureHandle Sparkle;
                 public readonly TextureHandle[] Bloom = new TextureHandle[BloomLevels];
                 public readonly Vector2Int[] BloomSize = new Vector2Int[BloomLevels];
                 public readonly Matrix4x4[] Current = new Matrix4x4[2];
                 public readonly Matrix4x4[] Previous = new Matrix4x4[2];
                 public Vector2Int Size;
                 public Vector2Int Half;
+                public Vector2Int Quarter;
                 public bool Stereo;
                 public bool UseOcclusion;
                 public bool UseVolume;
@@ -326,6 +354,8 @@ namespace iiMenu.Modules.Classes
                 public bool UseEmissive;
                 public bool UsePlayers;
                 public bool UseGloss;
+                public bool UseWater;
+                public bool UseSparkle;
             }
 
             public EffectsPass(LightingPass owner)
@@ -367,6 +397,8 @@ namespace iiMenu.Modules.Classes
                 data.UseEmissive = owner.bloom && owner.emissiveMask;
                 data.UsePlayers = owner.playerMask;
                 data.UseGloss = owner.gloss.Count > 0;
+                data.UseWater = owner.ownWater && owner.water.Count > 0;
+                data.UseSparkle = owner.sparkle;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
                 data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / owner.divisor), Mathf.Max(1, descriptor.height / owner.divisor));
 
@@ -410,6 +442,21 @@ namespace iiMenu.Modules.Classes
                 {
                     data.Gloss = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingGlossMask");
                     builder.UseTexture(data.Gloss, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseWater)
+                {
+                    data.Water = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingWaterMask");
+                    builder.UseTexture(data.Water, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseSparkle)
+                {
+                    data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
+                    data.SparklePick = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparklePick");
+                    data.Sparkle = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparkleLines");
+                    builder.UseTexture(data.SparklePick, AccessFlags.ReadWrite);
+                    builder.UseTexture(data.Sparkle, AccessFlags.ReadWrite);
                 }
 
                 if (data.UseBloom)
@@ -529,6 +576,24 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalFloat(Ids.MaskExact, 0f);
                     cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
                     cmd.SetGlobalTexture(Ids.Gloss, data.Gloss);
+                }
+
+                cmd.SetGlobalFloat(Ids.UseWater, data.UseWater ? 1f : 0f);
+                if (data.UseWater)
+                {
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Size));
+                    DrawMask(cmd, material, data.Water, owner.water, data.Stereo);
+                    cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
+                    cmd.SetGlobalTexture(Ids.Water, data.Water);
+                }
+
+                if (data.UseSparkle)
+                {
+                    cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Size));
+                    Draw(cmd, material, Pass.SparklePick, data.Stereo, data.Source, data.SparklePick, block);
+                    cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Quarter));
+                    Draw(cmd, material, Pass.Sparkle, data.Stereo, data.SparklePick, data.Sparkle, block);
+                    cmd.SetGlobalTexture(Ids.Sparkle, data.Sparkle);
                 }
 
                 if (data.UseBloom)

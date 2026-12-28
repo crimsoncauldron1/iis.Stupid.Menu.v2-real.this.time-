@@ -41,7 +41,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 7f;
+        private const float ShaderVersion = 8f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -83,10 +83,13 @@ namespace iiMenu.Modules.Classes
         public static float Planar = 0.8f;
         public static bool PlanarFloor;
         public static float Caustics = 0.6f;
-        public static float Fog = 0.1f;
+        public static float Fog = 0.05f;
         public static float Rays = 0.35f;
         public static float Bloom = 0.5f;
         public static bool BloomBright;
+        public static float Flare = 0.5f;
+        public static float Sparkle = 0.5f;
+        public static bool SmoothBaked = true;
         public static bool ToneMap;
         public static float MotionBlur;
         public static bool MotionPlayers = true;
@@ -402,6 +405,8 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_Fog", Fog);
             material.SetFloat("_Rays", Rays);
             material.SetFloat("_Bloom", Bloom);
+            material.SetFloat("_Flare", Flare);
+            material.SetFloat("_Sparkle", Fast ? 0f : Sparkle);
             material.SetFloat("_BloomMode", BloomBright ? 1f : 0f);
             material.SetFloat("_ToneMap", ToneMap ? 1f : 0f);
             material.SetFloat("_MotionBlur", MotionBlur);
@@ -413,9 +418,10 @@ namespace iiMenu.Modules.Classes
             pass.volume = Fog > 0f || Rays > 0f;
             pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
             pass.bloom = Bloom > 0f;
+            pass.sparkle = Sparkle > 0f && !Fast;
             pass.motionBlur = MotionBlur > 0f;
             pass.playerMask = MapSaturation != 1f;
-            pass.composite = pass.playerMask || RoughnessMap > 0f || SlipReflection > 0f || pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
+            pass.composite = pass.playerMask || RoughnessMap > 0f || SlipReflection > 0f || pass.occlusion || pass.bloom || Flare > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
                 ShadowStrength > 0f || ReferenceFinish > 0f || Bounce > 0f || Reflection > 0f || Blur > 0f || Exposure != 0f || Saturation != 1f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
