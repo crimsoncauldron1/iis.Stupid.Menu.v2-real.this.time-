@@ -369,7 +369,7 @@ namespace iiMenu.Libraries.Networking
 
                 if (!icons.TryGetValue(rig, out GameObject icon))
                 {
-                    icon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    icon = Modules.Classes.GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
                     UnityEngine.Object.Destroy(icon.GetComponent<Collider>());
 
                     if (iconMaterial == null)
