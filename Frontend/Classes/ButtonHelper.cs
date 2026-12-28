@@ -175,8 +175,7 @@ namespace iiMenu.Frontend.Classes
                 catch { v = Mathf.Clamp(defaultValue, min, max); }
                 button.value = v;
 
-                if (display != null)
-                    button.displayName = $"{label} {iiMenu.Extensions.Strings.Bracket("green", display(v))}";
+                button.displayName = $"{label} {iiMenu.Extensions.Strings.Bracket("green", display == null ? v.ToString() : display(v))}";
             }
 
             button.onValueChanged = () =>
