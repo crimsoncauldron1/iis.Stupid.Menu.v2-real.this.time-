@@ -52,17 +52,18 @@ namespace iiMenu.Modules.Classes
                 {
                     if (ticket != request || driver != null) return;
                     Shader shader = bundle != null ? bundle.LoadAsset<Shader>(ShaderPath) : null;
-                    module.SetEnabled(shader != null && shader.isSupported);
-                    if (module.enabled)
-                    {
-                        driver = new GameObject("Realistic Fur").AddComponent<RealisticFur>();
-                        DontDestroyOnLoad(driver.gameObject);
+                    module.SetEnabled(true);
+                    driver = new GameObject("Realistic Fur").AddComponent<RealisticFur>();
+                    DontDestroyOnLoad(driver.gameObject);
+                    if (shader != null && shader.isSupported)
                         driver.fur = new Material(shader);
-                    }
                     else
-                        Notifications.SendFormat("red", "REALISTIC FUR", "Fur shader unavailable or unsupported. Check the server bundle.");
+                    {
+                        driver.strands = new FurStrands();
+                        Notifications.SendFormat("yellow", "REALISTIC FUR", "Custom shader unavailable. Drawing strands with the current skin material.");
+                    }
                     Frontend.Core.ReloadMenu();
-                }, validate: bundle => bundle.LoadAsset<Shader>(ShaderPath) != null);
+                }, validate: bundle => bundle.LoadAsset<Shader>(ShaderPath) != null, optional: true);
         }
 
         public static void Disable()
@@ -76,6 +77,7 @@ namespace iiMenu.Modules.Classes
         }
 
         private Material fur;
+        private FurStrands strands;
         private readonly Dictionary<VRRig, Mesh> poses = new Dictionary<VRRig, Mesh>();
         private readonly List<VRRig> removed = new List<VRRig>();
         private MaterialPropertyBlock source, shell;
@@ -127,7 +129,7 @@ namespace iiMenu.Modules.Classes
 
             Camera camera = Camera.main;
             float distance = camera == null ? 0 : Vector3.Distance(camera.transform.position, skin.bounds.center);
-            if (distance >= 14f) return;
+            if (distance >= (strands == null ? 14f : 7f)) return;
             if (!poses.TryGetValue(rig, out Mesh mesh))
             {
                 mesh = new Mesh { name = "Fur pose" };
@@ -135,12 +137,24 @@ namespace iiMenu.Modules.Classes
                 poses.Add(rig, mesh);
             }
 
+            Material mat = skin.sharedMaterial;
+            skin.GetPropertyBlock(source, 0);
+            if (source.isEmpty) skin.GetPropertyBlock(source);
+            var profile = Profile(mat);
+            bool special = rig.setMatIndex > 0 || profile.length > 0;
+            if (profile.length == 0) profile = special ? (0.014f, 0.44f) : (0.024f, 0.94f);
+            if (strands != null)
+            {
+                strands.Draw(skin, mesh, source, profile.length, profile.opacity, distance);
+                return;
+            }
+
             // Bake once after IK. Only slot zero is body skin, leaving eyes and accessories alone.
             skin.BakeMesh(mesh, false);
             Bounds bounds = mesh.bounds;
             bounds.Expand(0.08f);
             mesh.bounds = bounds;
-            ReadSkin(rig, skin);
+            ReadSkin(rig, mat, special, profile);
             int layers = distance < 2.5f ? 14 : distance < 6f ? 8 : 4;
             Matrix4x4 matrix = skin.transform.localToWorldMatrix;
             for (int i = 1; i <= layers; i++)
@@ -173,18 +187,12 @@ namespace iiMenu.Modules.Classes
             return profile;
         }
 
-        private void ReadSkin(VRRig rig, SkinnedMeshRenderer skin)
+        private void ReadSkin(VRRig rig, Material mat, bool special, (float length, float opacity) profile)
         {
-            Material mat = skin.sharedMaterial;
-            skin.GetPropertyBlock(source, 0);
-            if (source.isEmpty) skin.GetPropertyBlock(source);
             shell.Clear();
 
             // Follow the actual mode material, including team colours and renderer overrides.
             // Avoid assuming paintbrawl, rock or hunt use fixed material indices.
-            var profile = Profile(mat);
-            bool special = rig.setMatIndex > 0 || profile.length > 0;
-            if (profile.length == 0) profile = special ? (0.014f, 0.44f) : (0.024f, 0.94f);
             Color tint = source.HasColor("_BaseColor") ? source.GetColor("_BaseColor") :
                 source.HasColor("_Color") ? source.GetColor("_Color") :
                 mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") :
@@ -214,6 +222,7 @@ namespace iiMenu.Modules.Classes
         private void OnDestroy()
         {
             foreach (Mesh mesh in poses.Values) Destroy(mesh);
+            strands?.Dispose();
             Destroy(fur);
         }
     }
