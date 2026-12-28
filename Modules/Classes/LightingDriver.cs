@@ -29,6 +29,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
@@ -113,6 +114,8 @@ namespace iiMenu.Modules.Classes
 
         private static string AssetsDirectory => Path.Combine(PluginInfo.BaseDirectory, AssetsFolder);
         private static string BundlePath => Path.Combine(AssetsDirectory, BundleFile);
+        private static string latestAssets;
+        private static string AssetsVersionPath => Path.Combine(AssetsDirectory, "version.txt");
         private static string AssetsZipPath => Path.Combine(AssetsDirectory, AssetsZipFile);
 
         private readonly FieldInfo featuresField = typeof(ScriptableRenderer).GetField(
@@ -146,12 +149,8 @@ namespace iiMenu.Modules.Classes
 
             if (File.Exists(BundlePath))
             {
-                AssetBundle existing = AssetBundleLoader.Load(BundlePath, ValidateBundle);
-                if (existing != null)
-                {
-                    OnBundleReady(existing);
-                    return;
-                }
+                StartCoroutine(UpdateAssets());
+                return;
             }
 
             Prompt("Download the shader assets?", ("Download", StartDownload), ("No", DisableSelf));
@@ -180,8 +179,61 @@ namespace iiMenu.Modules.Classes
             Destroy(gameObject);
         }
 
+        // The server's ETag for the zip is its git hash, so it changes with every new build
+        private static IEnumerator FindLatest()
+        {
+            using UnityWebRequest request = UnityWebRequest.Head(AssetsZipUrl);
+            request.timeout = 5;
+            yield return request.SendWebRequest();
+
+            if (request.result == UnityWebRequest.Result.Success)
+                latestAssets = request.GetResponseHeader("ETag");
+            else
+                Logs.LogWarning($"Shaders: could not check for new assets: {request.error}");
+        }
+
+        private static bool Outdated()
+        {
+            if (string.IsNullOrEmpty(latestAssets))
+                return false;
+
+            try { return !File.Exists(AssetsVersionPath) || File.ReadAllText(AssetsVersionPath) != latestAssets; }
+            catch (Exception e)
+            {
+                Logs.Debug(e);
+                return false;
+            }
+        }
+
+        private IEnumerator UpdateAssets()
+        {
+            if (latestAssets == null)
+                yield return FindLatest();
+
+            if (destroyed)
+                yield break;
+
+            if (!Outdated())
+            {
+                AssetBundle existing = AssetBundleLoader.Load(BundlePath, ValidateBundle);
+                if (existing != null)
+                {
+                    OnBundleReady(existing);
+                    yield break;
+                }
+            }
+
+            yield return DownloadAssets();
+        }
+
         private IEnumerator DownloadAssets()
         {
+            if (latestAssets == null)
+                yield return FindLatest();
+
+            try { File.Delete(AssetsZipPath); }
+            catch (Exception e) { Logs.Debug(e); }
+
             Notifications.SendFormat("yellow", "DOWNLOAD", "Downloading shader assets...");
             yield return iiMenu.Libraries.Core.Assets.DownloadToFile(AssetsZipUrl, AssetsZipPath, AssetsZipFile, 120);
 
@@ -194,6 +246,7 @@ namespace iiMenu.Modules.Classes
                 if (File.Exists(AssetsZipPath))
                 {
                     Directory.CreateDirectory(AssetsDirectory);
+                    AssetBundleLoader.Unload(BundlePath);
                     using (ZipArchive archive = ZipFile.OpenRead(AssetsZipPath))
                     {
                         foreach (ZipArchiveEntry entry in archive.Entries)
@@ -210,6 +263,8 @@ namespace iiMenu.Modules.Classes
                     }
 
                     File.Delete(AssetsZipPath);
+                    if (extractedBundle && latestAssets != null)
+                        File.WriteAllText(AssetsVersionPath, latestAssets);
                 }
             }
             catch (Exception e)
@@ -220,7 +275,7 @@ namespace iiMenu.Modules.Classes
             if (destroyed)
                 yield break;
 
-            AssetBundle bundle = extractedBundle ? AssetBundleLoader.Load(BundlePath, ValidateBundle) : null;
+            AssetBundle bundle = AssetBundleLoader.Load(BundlePath, ValidateBundle);
             if (bundle == null)
             {
                 FailModule("Could not download the shader assets. Enable Shaders to retry.");
