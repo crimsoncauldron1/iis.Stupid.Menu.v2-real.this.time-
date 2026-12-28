@@ -50,7 +50,7 @@ namespace iiMenu.Libraries.Interface
         private struct Vertex
         {
             public float x, y, z;
-            public uint color;
+            public float r, g, b, a;
             public float u, v;
         }
 
@@ -60,6 +60,9 @@ namespace iiMenu.Libraries.Interface
             public float x, y, u, v;
             public uint color;
         }
+
+        // The game renders in linear color and nothing converts vertex colors. Floats, since 8 bits are too coarse for dark colors.
+        private static readonly float[] linear = Enumerable.Range(0, 256).Select(value => Mathf.GammaToLinearSpace(value / 255f)).ToArray();
 
         private static bool contextCreated;
         private static IntPtr ownContext;
@@ -532,7 +535,15 @@ namespace iiMenu.Libraries.Interface
 
             ImVertex* source = (ImVertex*)drawList.VtxBuffer.Data;
             for (int i = 0; i < vertexCount; i++)
-                vertices[i] = new Vertex { x = source[i].x, y = source[i].y, color = source[i].color, u = source[i].u, v = source[i].v };
+            {
+                uint color = source[i].color;
+                vertices[i] = new Vertex
+                {
+                    x = source[i].x, y = source[i].y,
+                    r = linear[color & 255], g = linear[color >> 8 & 255], b = linear[color >> 16 & 255], a = (color >> 24) / 255f,
+                    u = source[i].u, v = source[i].v
+                };
+            }
 
             ushort* indexSource = (ushort*)drawList.IdxBuffer.Data;
             for (int i = 0; i < indexCount; i++)
@@ -541,7 +552,7 @@ namespace iiMenu.Libraries.Interface
             mesh.Clear();
             mesh.SetVertexBufferParams(vertexCount,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
             mesh.SetVertexBufferData(vertices, 0, 0, vertexCount, 0, MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds);
 
