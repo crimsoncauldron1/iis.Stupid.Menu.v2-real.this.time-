@@ -78,6 +78,8 @@ namespace iiMenu.Modules.Classes
         private float sunOpen = 1f;
 
         private float nextWater;
+        private float nextWaterScan;
+        private WaterVolume[] volumes = Array.Empty<WaterVolume>();
         private readonly List<Bounds> water = new List<Bounds>();
         private readonly Vector4[] waterMin = new Vector4[MaxWater];
         private readonly Vector4[] waterMax = new Vector4[MaxWater];
@@ -109,6 +111,9 @@ namespace iiMenu.Modules.Classes
 
         private float nextSkyScan;
         private readonly List<Renderer> domes = new List<Renderer>();
+        private MeshRenderer[] skyScanning = Array.Empty<MeshRenderer>();
+        private int skyScanned;
+        private readonly Dictionary<Material, bool> skyMaterials = new Dictionary<Material, bool>();
         private Texture2D skyTexture;
         private string skyLoaded = SkyOff;
         private Task<Radiance> skyTask;
@@ -127,7 +132,7 @@ namespace iiMenu.Modules.Classes
         private readonly List<LightingPass.EmissiveDraw> playerParts = new List<LightingPass.EmissiveDraw>();
         private readonly List<Renderer> rigRenderers = new List<Renderer>();
         private float nextEmissiveScan;
-        private int sceneCount;
+        private bool scenesChanged = true;
         private Renderer[] scanning = Array.Empty<Renderer>();
         private int scanned;
         private readonly List<LightingPass.EmissiveDraw> glowing = new List<LightingPass.EmissiveDraw>();
@@ -374,9 +379,12 @@ namespace iiMenu.Modules.Classes
             sunMap = new RayMap(64, 40f);
             farSunMap = new RayMap(64, 130f);
             rainMap = new RayMap(48, 30f);
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnScene;
             Application.onBeforeRender += OnBeforeRender;
             RenderPipelineManager.beginCameraRendering += OnCamera;
         }
+
+        private void OnScene(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode) => scenesChanged = true;
 
         private static int BlockingLayers()
         {
@@ -395,9 +403,10 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_LightingTime", Time.time % 3600f);
 
             // New maps bring new skies and lamps, so the searches do not wait for their timers then
-            if (sceneCount != UnityEngine.SceneManagement.SceneManager.sceneCount)
+            if (scenesChanged)
             {
-                sceneCount = UnityEngine.SceneManagement.SceneManager.sceneCount;
+                scenesChanged = false;
+                nextWaterScan = 0f;
                 nextSkyScan = Mathf.Min(nextSkyScan, Time.time + 1f);
                 nextEmissiveScan = Mathf.Min(nextEmissiveScan, Time.time + 1f);
             }
@@ -455,7 +464,7 @@ namespace iiMenu.Modules.Classes
             material.SetMatrix("_SkyStars", skyClock.Stars);
             material.SetFloat("_SkyDrift", cloudDrift);
             material.SetVector("_SkyTune", new Vector4(LightingDriver.Stars, LightingDriver.Twinkle, LightingDriver.DiscSize, LightingDriver.SkyGlow));
-            material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, material.GetTexture("_MoonTex") != null ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Fast ? 1f : 0f));
+            material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, material.GetTexture("_MoonTex") != null ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Quality >= LightingDriver.QualityMedium ? 1f : 0f));
             material.SetFloat("_SkyStorm", storm);
         }
 
@@ -556,9 +565,15 @@ namespace iiMenu.Modules.Classes
 
             ShowSheets();
             List<(Bounds bounds, List<MeshRenderer> sheets)> seas = new List<(Bounds, List<MeshRenderer>)>();
-            foreach (WaterVolume volume in FindObjectsByType<WaterVolume>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            if (Time.time >= nextWaterScan)
             {
-                if (volume.LiquidType != GTPlayer.LiquidType.Water) continue;
+                nextWaterScan = Time.time + 30f;
+                volumes = FindObjectsByType<WaterVolume>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            }
+
+            foreach (WaterVolume volume in volumes)
+            {
+                if (volume == null || !volume.gameObject.activeInHierarchy || volume.LiquidType != GTPlayer.LiquidType.Water) continue;
 
                 Bounds bounds = default;
                 bool any = false;
@@ -889,6 +904,8 @@ namespace iiMenu.Modules.Classes
                 if (source == null) yield break;
                 if (smooth.useMipMap)
                     smooth.GenerateMips();
+                yield return null;
+                if (source == null) yield break;
                 copy = new Texture2D(width, height, format, smooth.mipmapCount, TextureCreationFlags.DontInitializePixels | TextureCreationFlags.DontUploadUponCreate |
                     (smooth.useMipMap ? TextureCreationFlags.MipChain : TextureCreationFlags.None))
                 {
@@ -1041,6 +1058,7 @@ namespace iiMenu.Modules.Classes
 
             bool show = skyLoaded == SkyProcedural || skyTexture != null;
             pass.sky = show;
+            pass.pictureSky = skyLoaded != SkyProcedural;
             material.SetFloat("_SkyMode", !show ? 0f : skyLoaded == SkyProcedural ? 1f : 2f);
             material.SetFloat("_SkyRotation", LightingDriver.SkyRotation / 360f);
             material.SetFloat("_SkyExposure", LightingDriver.SkyExposure);
@@ -1051,16 +1069,30 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (Time.time >= nextSkyScan)
+            if (skyScanned >= skyScanning.Length && Time.time >= nextSkyScan)
             {
                 nextSkyScan = Time.time + 20f;
-                foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                {
-                    if (!renderer.enabled || domes.Contains(renderer)) continue;
-                    Material sky = renderer.sharedMaterial;
-                    if (sky != null && (sky.name.StartsWith("newsky", StringComparison.OrdinalIgnoreCase) || sky.name.IndexOf("skybox", StringComparison.OrdinalIgnoreCase) >= 0))
-                        domes.Add(renderer);
-                }
+                skyScanning = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                skyScanned = 0;
+                skyMaterials.Clear();
+            }
+
+            int stop = Mathf.Min(skyScanning.Length, skyScanned + (domes.Count == 0 ? 2000 : 250));
+            for (; skyScanned < stop; skyScanned++)
+            {
+                MeshRenderer renderer = skyScanning[skyScanned];
+                if (renderer == null || !renderer.enabled) continue;
+                Material sky = renderer.sharedMaterial;
+                if (sky == null) continue;
+                if (!skyMaterials.TryGetValue(sky, out bool isSky))
+                    skyMaterials[sky] = isSky = sky.name.StartsWith("newsky", StringComparison.OrdinalIgnoreCase) || sky.name.IndexOf("skybox", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isSky && !domes.Contains(renderer))
+                    domes.Add(renderer);
+            }
+            if (skyScanned >= skyScanning.Length && skyScanning.Length > 0)
+            {
+                skyScanning = Array.Empty<MeshRenderer>();
+                skyScanned = 0;
             }
 
             foreach (Renderer dome in domes)
@@ -1184,6 +1216,8 @@ namespace iiMenu.Modules.Classes
                     dome.enabled = true;
             }
             domes.Clear();
+            skyScanning = Array.Empty<MeshRenderer>();
+            skyScanned = 0;
             nextSkyScan = 0f;
         }
 
@@ -1200,7 +1234,7 @@ namespace iiMenu.Modules.Classes
 
             if (scanned >= scanning.Length && Time.time >= nextEmissiveScan)
             {
-                nextEmissiveScan = Time.time + (LightingDriver.Fast ? 30f : 15f);
+                nextEmissiveScan = Time.time + (LightingDriver.Quality > LightingDriver.QualityMax ? 30f : 15f);
                 scanning = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
                 scanned = 0;
                 found = new List<LightingPass.EmissiveDraw>();
@@ -1250,7 +1284,7 @@ namespace iiMenu.Modules.Classes
             {
                 nextPlayerScan = Time.time + 1f;
                 playerParts.Clear();
-                foreach (VRRig rig in FindObjectsByType<VRRig>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                foreach (VRRig rig in LightingDriver.AllRigs())
                 {
                     rig.GetComponentsInChildren(rigRenderers);
                     foreach (Renderer renderer in rigRenderers)
@@ -1360,8 +1394,13 @@ namespace iiMenu.Modules.Classes
             }
         }
 
-        private void AddGloss(Mesh mesh, Matrix4x4 matrix, int submesh, float slide) =>
-            slippery.Add(new LightingPass.GlossDraw { Mesh = mesh, Matrix = matrix, Submesh = submesh, Gloss = Mathf.Clamp01(slide) });
+        private void AddGloss(Mesh mesh, Matrix4x4 matrix, int submesh, float slide)
+        {
+            Vector3 size = mesh.bounds.extents, reach = Vector3.zero;
+            for (int row = 0; row < 3; row++)
+                reach[row] = Mathf.Abs(matrix[row, 0]) * size.x + Mathf.Abs(matrix[row, 1]) * size.y + Mathf.Abs(matrix[row, 2]) * size.z;
+            slippery.Add(new LightingPass.GlossDraw { Mesh = mesh, Matrix = matrix, Submesh = submesh, Gloss = Mathf.Clamp01(slide), Bounds = new Bounds(matrix.MultiplyPoint3x4(mesh.bounds.center), reach * 2f) });
+        }
 
         #endregion
 
@@ -1393,6 +1432,8 @@ namespace iiMenu.Modules.Classes
                     cameras.Add(seen);
             }
             pass.viewed.Clear();
+            // VR needs two pictures, so it picks first
+            cameras.Sort((a, b) => b.stereoEnabled.CompareTo(a.stereoEnabled));
 
             for (int i = 0; i < MaxViews; i++)
                 mirrorEyes[i] = Vector4.zero;
@@ -1423,8 +1464,16 @@ namespace iiMenu.Modules.Classes
                 if (used >= 0 || floor)
                 {
                     float height = used >= 0 ? water[used].max.y : floorY;
+                    Bounds shown = used >= 0 ? water[used] : default;
+                    if (used >= 0)
+                        shown.SetMinMax(new Vector3(shown.min.x - 1f, shown.max.y - 0.5f, shown.min.z - 1f), shown.max + Vector3.one * 0.5f);
                     foreach (Camera view in cameras)
                     {
+                        if (used >= 0)
+                        {
+                            GeometryUtility.CalculateFrustumPlanes(view, frustum);
+                            if (!GeometryUtility.TestPlanesAABB(frustum, shown)) continue;
+                        }
                         if (view.stereoEnabled)
                         {
                             if (slot + 2 > MaxViews) continue;
@@ -1468,7 +1517,7 @@ namespace iiMenu.Modules.Classes
             // With all sides taken there is nothing to redo until the player has moved on or the light has changed
             if (probeSide == 6 && (cameras[0].transform.position - probe.transform.position).sqrMagnitude < (LightingDriver.Fast ? (water.Count > 0 && water[0].SqrDistance(probe.transform.position) < 400f ? 16f : 64f) : 0.25f) &&
                 Time.unscaledTime - probeTime < (LightingDriver.Fast ? 30f : 2f)) return;
-            nextProbe = Time.unscaledTime + (LightingDriver.Fast ? 0.35f : 0.12f);
+            nextProbe = Time.unscaledTime + (LightingDriver.Fast ? 0.35f : LightingDriver.Quality == LightingDriver.QualityMedium ? 0.25f : 0.12f);
 
             if (probe == null)
             {
@@ -1502,7 +1551,7 @@ namespace iiMenu.Modules.Classes
             }
             // Far enough out to leave the player's own body out of the picture
             probe.nearClipPlane = 0.8f;
-            probe.farClipPlane = view.farClipPlane;
+            probe.farClipPlane = ReflectionRange(view.farClipPlane, 150f, 80f);
             probe.cullingMask = view.cullingMask & ~LightingPass.OverlayMask;
             probe.clearFlags = view.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : view.clearFlags;
             probe.backgroundColor = view.backgroundColor;
@@ -1514,6 +1563,10 @@ namespace iiMenu.Modules.Classes
             material.SetVector("_ProbePosition", probe.transform.position);
             material.SetFloat("_ProbeReady", 1f);
         }
+
+        // The game's own sky is a mesh far away, so only the shader's sky leaves room to stop earlier
+        private float ReflectionRange(float far, float high, float medium) =>
+            !pass.sky || LightingDriver.Quality == LightingDriver.QualityMax ? far : Mathf.Min(far, LightingDriver.Quality == LightingDriver.QualityHigh ? high : medium);
 
         private void RenderMirror(Camera view, int slot, Vector3 eye, Matrix4x4 projection, float height, float scale)
         {
@@ -1552,7 +1605,7 @@ namespace iiMenu.Modules.Classes
             mirror.transform.SetPositionAndRotation(new Vector3(eye.x, 2f * height - eye.y, eye.z),
                 Quaternion.LookRotation(new Vector3(forward.x, -forward.y, forward.z), new Vector3(up.x, -up.y, up.z)));
             mirror.nearClipPlane = view.nearClipPlane;
-            mirror.farClipPlane = view.farClipPlane;
+            mirror.farClipPlane = ReflectionRange(view.farClipPlane, 250f, 120f);
             mirror.cullingMask = view.cullingMask;
             mirror.clearFlags = view.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : view.clearFlags;
             mirror.backgroundColor = view.backgroundColor;
@@ -1560,6 +1613,14 @@ namespace iiMenu.Modules.Classes
             mirror.allowMSAA = false;
             mirror.allowHDR = false;
             mirror.useOcclusionCulling = false;
+
+            // The view's own projection reaches further than the picture has to
+            if (mirror.farClipPlane < view.farClipPlane)
+            {
+                float close = view.nearClipPlane, far = mirror.farClipPlane;
+                projection.m22 = -(far + close) / (far - close);
+                projection.m23 = -2f * far * close / (far - close);
+            }
 
             Matrix4x4 reflect = Matrix4x4.identity;
             reflect.m11 = -1f;
@@ -1590,6 +1651,7 @@ namespace iiMenu.Modules.Classes
         {
             Application.onBeforeRender -= OnBeforeRender;
             RenderPipelineManager.beginCameraRendering -= OnCamera;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnScene;
 
             ShowSheets();
             SetGameTint(true);

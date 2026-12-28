@@ -20,6 +20,7 @@
  */
 
 using iiMenu.Core;
+using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using System;
@@ -27,6 +28,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -41,7 +43,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 8f;
+        private const float ShaderVersion = 9f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -136,7 +138,9 @@ namespace iiMenu.Modules.Classes
         private readonly Vector4[] bodyVelocity = new Vector4[MaxShadowCasters];
         private readonly Vector4[] leftVelocity = new Vector4[MaxShadowCasters];
         private readonly Vector4[] rightVelocity = new Vector4[MaxShadowCasters];
-        private readonly Dictionary<VRRig, Vector3[]> lastPositions = new Dictionary<VRRig, Vector3[]>();
+        private readonly Dictionary<VRRig, (Vector3[] parts, int frame)> lastPositions = new Dictionary<VRRig, (Vector3[], int)>();
+        private static readonly HashSet<VRRig> known = new HashSet<VRRig>();
+        private static float nextFullScan;
 
         private VRRig[] rigs = Array.Empty<VRRig>();
         private float nextRigScan;
@@ -384,6 +388,7 @@ namespace iiMenu.Modules.Classes
             if (material == null || pass == null)
                 return;
 
+            material.SetFloat("_Quality", Quality);
             material.SetFloat("_Bounce", Quality >= QualityMedium ? 0f : Bounce);
             material.SetFloat("_Reflection", On(Reflection));
             material.SetInt("_Steps", Fast ? Mathf.Min(Steps, 6) : Quality == QualityMedium ? Mathf.Min(Steps, 8) : Quality == QualityMax ? Mathf.Min(Steps * 2, 48) : Steps);
@@ -418,6 +423,7 @@ namespace iiMenu.Modules.Classes
 
             pass.viewMode = ViewMode;
             pass.divisor = Quality == QualityMax ? 1 : Quality == QualityHigh ? 2 : Quality == QualityMedium ? 3 : 4;
+            pass.exact = Quality == QualityMax;
             pass.excludeOverlay = ExcludeOverlay;
             pass.volume = On(Fog) > 0f || On(Rays) > 0f;
             pass.occlusion = pass.volume || On(AmbientOcclusion) > 0f || On(SunShadow) > 0f || On(Subsurface) > 0f || On(Rim) > 0f || On(Caustics) > 0f;
@@ -454,6 +460,20 @@ namespace iiMenu.Modules.Classes
             features.Add(pass);
         }
 
+        // Players are looked up every time. Any other rigs, like the menu's own copies, take a slow search that runs less often.
+        internal static IEnumerable<VRRig> AllRigs()
+        {
+            if (Time.unscaledTime >= nextFullScan)
+            {
+                nextFullScan = Time.unscaledTime + 10f;
+                known.Clear();
+                known.UnionWith(FindObjectsByType<VRRig>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            }
+            known.RemoveWhere(rig => rig == null);
+            known.UnionWith(Players.ActiveRigs);
+            return known.Where(rig => rig.isActiveAndEnabled);
+        }
+
         private void LateUpdate()
         {
             if (destroyed || material == null)
@@ -463,7 +483,7 @@ namespace iiMenu.Modules.Classes
 
             if (Time.unscaledTime >= nextRigScan)
             {
-                rigs = FindObjectsByType<VRRig>(FindObjectsSortMode.None);
+                rigs = AllRigs().ToArray();
                 nextRigScan = Time.unscaledTime + 1;
                 if (lastPositions.Count > 64)
                     lastPositions.Clear();
@@ -500,13 +520,18 @@ namespace iiMenu.Modules.Classes
                 if (QualitySettings.activeColorSpace == ColorSpace.Linear)
                     color = color.linear;
 
-                bodyPositions[count] = new Vector4(center.x, center.y, center.z, 1);
-                leftHands[count] = rig.leftHandTransform ? rig.leftHandTransform.position : center;
-                rightHands[count] = rig.rightHandTransform ? rig.rightHandTransform.position : center;
+                Vector3 leftHand = rig.leftHandTransform ? rig.leftHandTransform.position : center;
+                Vector3 rightHand = rig.rightHandTransform ? rig.rightHandTransform.position : center;
+                // The last value tells how far the hands are from the body, so the shader can skip players that are out of reach
+                bodyPositions[count] = new Vector4(center.x, center.y, center.z, Mathf.Max(Vector3.Distance(center, leftHand), Vector3.Distance(center, rightHand)));
+                leftHands[count] = leftHand;
+                rightHands[count] = rightHand;
                 shadowColors[count] = color;
 
-                if (!lastPositions.TryGetValue(rig, out Vector3[] last))
-                    lastPositions[rig] = last = new Vector3[] { bodyPositions[count], leftHands[count], rightHands[count] };
+                // A rig that was away for a while did not fly here
+                Vector3[] last = lastPositions.TryGetValue(rig, out (Vector3[] parts, int frame) seen) && seen.frame >= Time.frameCount - 1
+                    ? seen.parts : new Vector3[] { bodyPositions[count], leftHand, rightHand };
+                lastPositions[rig] = (last, Time.frameCount);
                 bodyVelocity[count] = (Vector3)bodyPositions[count] - last[0];
                 leftVelocity[count] = (Vector3)leftHands[count] - last[1];
                 rightVelocity[count] = (Vector3)rightHands[count] - last[2];
