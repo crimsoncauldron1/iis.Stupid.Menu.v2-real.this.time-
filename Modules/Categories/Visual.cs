@@ -153,6 +153,9 @@ namespace iiMenu.Modules.Categories
             PlayerCards(false);
         }
 
+        public static float indicatorScale = 1f;
+        public static void ApplyIndicatorScale(int tenths) => indicatorScale = tenths / 10f;
+
         public static void ApplyVisualTransparency(int tenths) => visualAlpha = tenths / 10f;
         public static float breadcrumbLength = 10f;
         public static void ApplyBreadcrumbLength(int seconds) => breadcrumbLength = seconds;
@@ -3263,7 +3266,7 @@ namespace iiMenu.Modules.Categories
                 frames.Clear();
 
             frames.Add(Time.frameCount);
-            return 0.3f + frames.Count * 0.5f * GlobalScale.Factor(GetNameTagTransform(rig).position);
+            return 0.3f + frames.Count * 0.5f * indicatorScale * GlobalScale.Factor(GetNameTagTransform(rig).position);
         }
 
         public static Vector3 GetIndicatorPosition(VRRig rig)
@@ -4421,7 +4424,7 @@ namespace iiMenu.Modules.Categories
 
                     indicator.GetComponent<Renderer>().material.mainTexture = texture;
 
-                    indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * vrrig.scaleFactor;
+                    indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                     indicator.transform.position = GetIndicatorPosition(vrrig);
                     indicator.transform.LookAt(References.HeadCollider.transform.position);
                 }
@@ -4487,7 +4490,7 @@ namespace iiMenu.Modules.Categories
                 indicatorMaterial.mainTexture = GetPlatformTexture(vrrig);
                 indicatorMaterial.color = vrrig.GetColor();
 
-                indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * vrrig.scaleFactor;
+                indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                 indicator.transform.position = GetIndicatorPosition(vrrig);
                 indicator.transform.LookAt(References.HeadCollider.transform.position);
             }
@@ -4520,7 +4523,7 @@ namespace iiMenu.Modules.Categories
                 indicatorMaterial.mainTexture = GetPlatformTexture(vrrig);
                 indicatorMaterial.color = vrrig.GetColor();
 
-                indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * vrrig.scaleFactor;
+                indicator.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                 indicator.transform.position = GetIndicatorPosition(vrrig);
                 indicator.transform.LookAt(References.HeadCollider.transform.position);
             }
@@ -4575,7 +4578,7 @@ namespace iiMenu.Modules.Categories
                         }
 
                         volIndicator.GetComponent<Renderer>().material.color = vrrig.GetColor();
-                        volIndicator.transform.localScale = new Vector3(size, size, 0.01f) * vrrig.scaleFactor;
+                        volIndicator.transform.localScale = new Vector3(size, size, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                         volIndicator.transform.position = GetIndicatorPosition(vrrig);
                         volIndicator.transform.LookAt(References.HeadCollider.transform.position);
                     }
@@ -4620,7 +4623,7 @@ namespace iiMenu.Modules.Categories
                         }
 
                         volIndicator.GetComponent<Renderer>().material.color = vrrig.GetColor();
-                        volIndicator.transform.localScale = new Vector3(size, size, 0.01f) * vrrig.scaleFactor;
+                        volIndicator.transform.localScale = new Vector3(size, size, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                         volIndicator.transform.position = GetIndicatorPosition(vrrig);
                         volIndicator.transform.LookAt(References.HeadCollider.transform.position);
                     }
@@ -4685,7 +4688,7 @@ namespace iiMenu.Modules.Categories
                         speechBubbles.Add(vrrig, bubble);
                     }
 
-                    bubble.transform.localScale = new Vector3(0.35f, 0.35f, 0.01f) * vrrig.scaleFactor;
+                    bubble.transform.localScale = new Vector3(0.35f, 0.35f, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                     bubble.transform.position = GetIndicatorPosition(vrrig);
                     bubble.transform.LookAt(References.HeadCollider.transform.position);
                 }
@@ -5547,7 +5550,7 @@ namespace iiMenu.Modules.Categories
                 if (grabbable)
                 {
                     renderer.material.color = vrrig.GetColor();
-                    gripIcon.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * vrrig.scaleFactor;
+                    gripIcon.transform.localScale = new Vector3(0.5f, 0.5f, 0.01f) * (vrrig.scaleFactor * indicatorScale);
                     gripIcon.transform.position = GetIndicatorPosition(vrrig);
                     gripIcon.transform.LookAt(References.HeadCollider.transform.position);
                 }

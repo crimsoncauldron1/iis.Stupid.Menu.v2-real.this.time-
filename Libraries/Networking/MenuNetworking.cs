@@ -392,7 +392,7 @@ namespace iiMenu.Libraries.Networking
                     icons.Add(rig, icon);
                 }
 
-                icon.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * rig.scaleFactor;
+                icon.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * (rig.scaleFactor * Modules.Categories.Visual.indicatorScale);
                 icon.transform.position = Modules.Categories.Visual.GetIndicatorPosition(rig);
                 icon.transform.LookAt(References.HeadCollider.transform.position);
                 // Same rock as the PC watermark: 10 degrees at Time.time * 2

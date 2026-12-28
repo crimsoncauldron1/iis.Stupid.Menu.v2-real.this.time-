@@ -231,7 +231,7 @@ namespace iiMenu.Libraries.Networking
 
                     playerStar.GetComponent<Renderer>().material.color = playerRig.playerColor;
 
-                    playerStar.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * playerRig.scaleFactor;
+                    playerStar.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * (playerRig.scaleFactor * Visual.indicatorScale);
                     playerStar.transform.position = Visual.GetNameTagTransform(playerRig).position + Visual.GetNameTagTransform(playerRig).up * (Visual.GetIndicatorDistance(playerRig) * playerRig.scaleFactor);
                     playerStar.transform.LookAt(References.Tagger.headCollider.transform.position);
                 }

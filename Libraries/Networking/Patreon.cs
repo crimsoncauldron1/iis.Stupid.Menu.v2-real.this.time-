@@ -168,12 +168,12 @@ namespace iiMenu.Libraries.Networking
                 }
 
                 float distance = Visual.GetIndicatorDistance(playerRig);
-                playerIndicator.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * playerRig.scaleFactor;
+                playerIndicator.transform.localScale = new Vector3(0.4f, 0.4f, 0.01f) * (playerRig.scaleFactor * Visual.indicatorScale);
                 playerIndicator.transform.position = Visual.GetNameTagTransform(playerRig).position + Visual.GetNameTagTransform(playerRig).up * (distance * playerRig.scaleFactor);
                 playerIndicator.transform.LookAt(References.HeadCollider.transform.position);
 
                 GameObject nameTag = playerIndicator.transform.Find("iiMenu_Nametag").gameObject;
-                nameTag.transform.position = Visual.GetNameTagTransform(playerRig).position + Visual.GetNameTagTransform(playerRig).up * ((distance + 0.25f) * playerRig.scaleFactor);
+                nameTag.transform.position = Visual.GetNameTagTransform(playerRig).position + Visual.GetNameTagTransform(playerRig).up * ((distance + 0.25f * Visual.indicatorScale) * playerRig.scaleFactor);
                 nameTag.transform.LookAt(References.MainCamera.transform.position);
                 nameTag.transform.Rotate(0f, 180f, 0f);
             }
