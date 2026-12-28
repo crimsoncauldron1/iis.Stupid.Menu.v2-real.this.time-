@@ -428,12 +428,13 @@ namespace iiMenu.Modules.Categories
             References.LocalRig.leftHand.rigTarget.transform.rotation = References.BodyCollider.transform.rotation;
             References.LocalRig.rightHand.rigTarget.transform.rotation = References.BodyCollider.transform.rotation;
         }
+        private static readonly Quaternion HiddenHead = Quaternion.Euler(15f, -84f, 174f);
         public static void AmputateRig()
         {
             References.LocalRig.enabled = false;
             References.LocalRig.transform.position = References.BodyCollider.transform.position + new Vector3(0f, 0.15f, 0f);
             References.LocalRig.transform.rotation = References.BodyCollider.transform.rotation;
-            References.LocalRig.head.rigTarget.transform.rotation = References.BodyCollider.transform.rotation * Quaternion.Euler(160f, 90f, 0f);
+            References.LocalRig.head.rigTarget.transform.rotation = References.BodyCollider.transform.rotation * HiddenHead;
 
             References.LocalRig.leftHand.rigTarget.transform.position = References.BodyCollider.transform.position + References.BodyCollider.transform.right * -0.08f + References.BodyCollider.transform.up * 0.12f;
             References.LocalRig.rightHand.rigTarget.transform.position = References.BodyCollider.transform.position + References.BodyCollider.transform.right * 0.08f + References.BodyCollider.transform.up * 0.12f;
@@ -442,7 +443,7 @@ namespace iiMenu.Modules.Categories
             References.LocalRig.rightHand.rigTarget.transform.rotation = References.BodyCollider.transform.rotation * Quaternion.Euler(0f, 180f, 180f);
         }
         public static void DecapitateRigUpdate() =>
-            References.LocalRig.head.rigTarget.transform.rotation = References.BodyCollider.transform.rotation * Quaternion.Euler(160f, 90f, 0f);
+            References.LocalRig.head.rigTarget.transform.rotation = References.BodyCollider.transform.rotation * HiddenHead;
         public static void SetBodyPatch(bool enabled, Torso.PoseMode mode = Torso.PoseMode.Spin)
         {
             Torso.enabled = enabled;
