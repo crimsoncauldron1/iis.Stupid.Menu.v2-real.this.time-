@@ -204,6 +204,9 @@ namespace iiMenu.Backend
             Manager.modules["Main"] = buttons.ToArray();
 
             Notifications.SendFormat("purple", role == "staff" ? "STAFF" : "ADMIN", "Admin mods have been enabled.", 10000);
+
+            if (Frontend.Settings.dynamicSounds)
+                Libraries.Audio.Sounds.Play("Admin", global: true, vibrate: false);
         }
 
         public static void LoadConsole() =>

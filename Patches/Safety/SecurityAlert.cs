@@ -20,7 +20,9 @@
  */
 
 using iiMenu.Core;
+using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Interface;
+using System.Collections.Concurrent;
 
 namespace iiMenu.Patches.Safety
 {
@@ -28,10 +30,24 @@ namespace iiMenu.Patches.Safety
     {
         public const string Tag = "MALWARE";
 
+        private static readonly ConcurrentQueue<(string message, int clearTime)> waiting = new ConcurrentQueue<(string message, int clearTime)>();
+
+        // Blocked requests can come from any thread, and Unity only takes notifications and sounds on the main one
         public static void Warn(string message, int clearTime = 10000)
         {
             Logs.LogError($"[{Tag}] {message}");
-            Notifications.SendFormat("red", Tag, message, clearTime);
+            waiting.Enqueue((message, clearTime));
+        }
+
+        public static void Show()
+        {
+            if (waiting.IsEmpty)
+                return;
+
+            while (waiting.TryDequeue(out var alert))
+                Notifications.SendFormat("red", Tag, alert.message, alert.clearTime);
+
+            Sounds.PlayDanger();
         }
     }
 }

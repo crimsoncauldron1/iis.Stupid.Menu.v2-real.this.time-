@@ -260,6 +260,7 @@ namespace iiMenu.Backend
 
             Console.Log("Menu does not match the official release");
             Console.SendNotification($"{Strings.Bracket("red", "WARNING")} You are using a modified version of the menu. If you are unaware of this, you may be infected. Reinstall your menu from the official source.", 10000);
+            Libraries.Audio.Sounds.PlayDanger();
         }
 
         public static IEnumerator LoadServerData()

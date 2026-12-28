@@ -47,6 +47,9 @@ namespace iiMenu.Libraries.Audio
             ausrc.PlayOneShot(sound);
         }
 
+        public static void PlayDanger() =>
+            LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Menu/danger.ogg", "Audio/Menu/danger.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
+
         public static void PlayPositionAudio(AudioClip sound, Vector3 position, float volume = 1f, float spatialBlend = 1f)
         {
             GameObject audioManager = new GameObject("AudioMgr");
@@ -171,7 +174,8 @@ namespace iiMenu.Libraries.Audio
                 { "Pixie Dust", "Audio/Menu/Notifications/pixiedust.ogg" },
                 { "Moon Beam", "Audio/Menu/Notifications/moonbeam.ogg" },
                 { "Dog", "Audio/Menu/Notifications/dog.ogg" },
-                { "GMod Error", "Audio/Menu/Notifications/gmod-error.ogg" }
+                { "GMod Error", "Audio/Menu/Notifications/gmod-error.ogg" },
+                { "Scientist Scream", "Audio/Menu/Notifications/scientistscream.ogg" }
             }
         };
 

@@ -70,7 +70,7 @@ namespace iiMenu.Modules.Categories
         {
             if (!allowDetected)
             {
-                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Menu/danger.ogg", "Audio/Menu/danger.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
+                iiMenu.Libraries.Audio.Sounds.PlayDanger();
                 Prompt("The mods in this category are detected. <b>Unless you know what you're doing, you will get banned.</b> Are you sure you would like to continue?", ("Yes", () =>
                     {
                         allowDetected = true; Manager.CurrentCategoryName = "Detected Mods";

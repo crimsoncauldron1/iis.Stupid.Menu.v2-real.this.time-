@@ -357,6 +357,8 @@ namespace iiMenu.Patches.Safety.Worm
     [AddOnStart]
     public class HarmonyWormWatch : MonoBehaviour
     {
+        private void Update() => SecurityAlert.Show();
+
         private System.Collections.IEnumerator Start()
         {
             yield return new WaitForSeconds(10f);

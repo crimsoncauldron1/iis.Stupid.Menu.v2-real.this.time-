@@ -4072,7 +4072,7 @@ namespace iiMenu.Modules
         {
             if (!allowLegacy)
             {
-                iiMenu.Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Menu/danger.ogg", "Audio/Menu/danger.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
+                iiMenu.Libraries.Audio.Sounds.PlayDanger();
                 Prompt("The mods in this category are from older versions of the game and may not work, may be unstable, or may behave unexpectedly. Are you sure you would like to continue?", ("Yes", () =>
                     {
                         allowLegacy = true; CurrentCategoryName = "Legacy Mods";
