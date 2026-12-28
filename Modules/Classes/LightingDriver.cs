@@ -73,7 +73,7 @@ namespace iiMenu.Modules.Classes
 
         public static readonly string[] QualityNames = { "Max", "High", "Medium", "Low", "Potato" };
         public const int QualityMax = 0, QualityHigh = 1, QualityMedium = 2, QualityLow = 3, QualityPotato = 4;
-        public static int Quality = QualityHigh;
+        public static int Quality = QualityMedium;
         public static bool Fast => Quality >= QualityLow;
         public static float On(float strength) => Quality == QualityPotato ? 0f : strength;
         public static float AmbientOcclusion = 0.7f;
