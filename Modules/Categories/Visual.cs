@@ -97,7 +97,7 @@ namespace iiMenu.Modules.Categories
 
         private static bool ThemeFollowed => (followThemeModule ??= Manager.GetIndex("Follow Menu Theme")).enabled;
 
-        private static Color ThemedColor(Color color, float worldHeight)
+        internal static Color ThemedColor(Color color, float worldHeight)
         {
             if (ThemeFollowed && Frontend.Settings.dynamicGradients && !backgroundColor.IsFlat())
             {

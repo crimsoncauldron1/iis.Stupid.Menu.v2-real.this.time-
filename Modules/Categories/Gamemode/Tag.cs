@@ -887,7 +887,12 @@ namespace iiMenu.Modules.Categories.Gamemode
 
         public static void FakeLag()
         {
-            RigSerialization.delay = Manager.GetIndex("Fake Lag Others").enabled ? Movement.fakeLagDelay : (float?)null;
+            bool others = Manager.GetIndex("Fake Lag Others").enabled;
+            RigSerialization.delay = others ? Movement.fakeLagDelay : (float?)null;
+            if (others)
+                LagGhost.Update();
+            else
+                LagGhost.Clear();
 
             ViewSerialization.OverrideSerialization = !Manager.GetIndex("Disable Fake Lag Self").enabled
                 ? (() =>

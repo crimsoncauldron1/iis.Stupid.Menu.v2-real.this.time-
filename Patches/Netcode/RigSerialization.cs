@@ -49,6 +49,11 @@ namespace iiMenu.Patches.Netcode
             if (delay != null)
             {
                 InputStruct delayed = data;
+                InputStruct newest = data;
+                if (antiBodyTracking)
+                    StraightenBody(__instance, ref newest);
+                Modules.Classes.LagGhost.Receive(__instance, newest);
+
                 Coroutines.instance.StartCoroutine(
                     Serialization.SerializationDelay(() =>
                     {

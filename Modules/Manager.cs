@@ -1287,7 +1287,7 @@ namespace iiMenu.Modules
                 new Module { name = "Tag Radius", method = Fun.TagRadius, toolTip = "Changes your tag radius. You can change the radius in Advantage Settings.", settings = "Change Tag Radius"},
                 new Module { name = "Tag Lag Detector", method = Tag.TagLagDetector, toolTip = "Detects when the master client is not currently allowing tag requests."},
 
-                new Module { name = "Fake Lag", method = Tag.FakeLag, disableMethod =() => { ViewSerialization.OverrideSerialization = null; RigSerialization.delay = null; }, toolTip = "Forces your ping to be high.", settings = "Change Fake Lag Strength"},
+                new Module { name = "Fake Lag", method = Tag.FakeLag, disableMethod =() => { ViewSerialization.OverrideSerialization = null; RigSerialization.delay = null; LagGhost.Clear(); }, toolTip = "Forces your ping to be high.", settings = "Change Fake Lag Strength"},
                 new Module { name = "Lag Range", method = Tag.LagRange, toolTip = "Dynamically changes how much your rig updates depending on how close you are to others."},
                 new Module { name = "Blink", method = Tag.Blink, disableMethod = Tag.DisableBlink, toolTip = "Stops your client from sending and receiving player update packets."},
                 new Module { name = "Lava Distance Ping", disableMethod =() => Notifications.information.Remove("Lava"), method = Tag.LavaDistancePing, toolTip = "Notifies you of the distance to the nearest tagged player."},
@@ -3218,7 +3218,7 @@ namespace iiMenu.Modules
                 ButtonHelper.Create("timeFreezeHand", () => Visual.TimeFreezeHandNames, Visual.timeFreezeHand, Visual.ApplyTimeFreezeHand, "Picks which hand's trigger freezes time.", overlapText: "Change Time Freeze Hand"),
                 ButtonHelper.Create("zFightFace", () => Rig.ZFightFaceNames, Rig.zFightFace, Rig.ApplyZFightFace, "Picks which face of your rig z-fights the surface.", overlapText: "Change Z Fighting Face"),
 
-                new Module { name = "Fake Lag Others", toolTip = "Makes fake lag affect other players' rigs."},
+                new Module { name = "Fake Lag Others", toolTip = "Makes fake lag affect other players' rigs. A see-through copy shows where they really are."},
                 new Module { name = "Disable Fake Lag Self", toolTip = "Excludes yourself from fake lag." },
                 ButtonHelper.CreateNumeric("Change Fake Lag Strength", 0, 20, Movement.fakeLagDelayIndex, Movement.ApplyFakeLagStrength, v => v.ToString(), "Changes the ping of the \"Fake Lag\" mod."),
                 ButtonHelper.CreateNumeric("Change Tag Radius", 1, 60, Fun.TagRadiusIndex, Fun.SetTagRadius, v => (v / 10f).ToString("0.0") + "m", "Changes the radius of the \"Tag Radius\" mod.")
