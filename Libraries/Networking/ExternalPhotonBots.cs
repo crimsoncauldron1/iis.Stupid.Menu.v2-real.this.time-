@@ -160,6 +160,7 @@ namespace iiMenu.Libraries.Networking
             public string steamAppId;
             public string unityVersion;
             public string[] regions;
+            public string customServer;
         }
 
         /// <summary>Every constant the engine needs, read from the game itself at runtime.</summary>
@@ -204,7 +205,8 @@ namespace iiMenu.Libraries.Networking
                 mothershipDeploymentId = MothershipClientApiUnity.DeploymentId,
                 steamAppId = SteamAppId,
                 unityVersion = Application.unityVersion,
-                regions = GetLiveRegions()
+                regions = GetLiveRegions(),
+                customServer = CustomServers.Enabled ? CustomServers.Address : null
             };
         }
 
@@ -252,7 +254,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "26";
+        private const string EngineVersion = "27";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");

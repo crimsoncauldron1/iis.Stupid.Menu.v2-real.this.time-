@@ -137,7 +137,7 @@ namespace iiMenu.Libraries.Networking
             public Vector3[] slotTargets;
             public Quaternion[] slotRotations;
             public bool fire, mic, spazArms, spazRig, jumpscare;
-            public string room;
+            public string room, customServer;
         }
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
@@ -607,7 +607,8 @@ namespace iiMenu.Libraries.Networking
                     spin = SpinBot,
                     slotTargets = BuildSlotTargets(),
                     slotRotations = BuildSlotRotations(),
-                    room = Room ?? (AutoJoinRoom && PhotonNetwork.InRoom ? PhotonNetwork.CurrentRoom.Name : null)
+                    room = Room ?? (AutoJoinRoom && PhotonNetwork.InRoom ? PhotonNetwork.CurrentRoom.Name : null),
+                    customServer = CustomServers.Enabled ? CustomServers.Address : null
                 };
 
                 Room = null;
@@ -664,6 +665,7 @@ namespace iiMenu.Libraries.Networking
                 socket = null;
                 connected = false;
                 state = null;
+                CustomServers.StopFollowing();
                 Restore();
                 lock (micQueue) micQueue.Clear();
             }
@@ -906,6 +908,9 @@ namespace iiMenu.Libraries.Networking
 
                 if (s.mic) voices.PostProcessors[MicProcessor] = PlayMicrophone;
                 else voices.PostProcessors.Remove(MicProcessor);
+
+                if (CustomServers.Follow(s.customServer))
+                    nextJoin = Time.unscaledTime + 1.5f;
 
                 if (pendingSync != null)
                 {

@@ -76,15 +76,64 @@ namespace iiMenu.Libraries.Networking
                 string saved = File.Exists(KeyPath) ? File.ReadAllText(KeyPath).Trim() : "";
                 if (saved.Length < 32)
                 {
-                    byte[] random = new byte[32];
-                    using (RandomNumberGenerator generator = RandomNumberGenerator.Create())
-                        generator.GetBytes(random);
-                    saved = BitConverter.ToString(random).Replace("-", "").ToLowerInvariant();
+                    saved = NewKey();
                     File.WriteAllText(KeyPath, saved);
                 }
 
                 return key = saved;
             }
+        }
+
+        private static string NewKey()
+        {
+            byte[] random = new byte[32];
+            using (RandomNumberGenerator generator = RandomNumberGenerator.Create())
+                generator.GetBytes(random);
+            return BitConverter.ToString(random).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static bool following;
+        private static bool enabledBefore;
+
+        /// <summary>Moves a bot client to the server its main client is on. True when it had to switch.</summary>
+        public static bool Follow(string server)
+        {
+            bool wanted = !string.IsNullOrEmpty(server);
+            if (wanted ? following && address == server : !following && !Enabled)
+                return false;
+
+            if (!wanted)
+            {
+                if (following)
+                    StopFollowing();
+                if (Enabled)
+                    Manager.Toggle("Custom Servers", true);
+                return true;
+            }
+
+            if (!following)
+                enabledBefore = Enabled;
+
+            // The main client runs from the same folder, and its key would make both the same player
+            following = true;
+            key = NewKey();
+            address = server;
+            if (Enabled)
+                Leave();
+            else
+                Manager.Toggle("Custom Servers", true);
+            return true;
+        }
+
+        public static void StopFollowing()
+        {
+            if (!following)
+                return;
+
+            following = false;
+            key = address = null;
+            if (Enabled != enabledBefore)
+                Manager.Toggle("Custom Servers", true);
         }
 
         private static string Normalize(string input)
