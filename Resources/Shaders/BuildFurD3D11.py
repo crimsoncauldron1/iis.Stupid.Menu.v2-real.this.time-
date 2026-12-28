@@ -15,7 +15,7 @@ import lz4.block
 RESOURCES = Path(__file__).resolve().parents[1]
 SOURCE = RESOURCES / "Server/Shaders/GorillaFur.shader"
 TARGET = RESOURCES / "Server/AssetBundles/gorillafur-v3"
-TEMPLATE = RESOURCES / "Client/playeroutlines"
+TEMPLATE = RESOURCES / "Shaders/playeroutlines"
 ASSET = "assets/shaders/gorillafur.shader"
 KEYWORD = "IIMENU_STEREO_INSTANCING"
 VERSION = 202012090

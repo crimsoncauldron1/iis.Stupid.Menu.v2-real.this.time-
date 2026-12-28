@@ -6683,26 +6683,9 @@ namespace iiMenu.Modules.Categories
         {
             public static float Thickness = 1f;
             private static readonly Dictionary<VRRig, PlayerOutlineRenderer> outlines = new Dictionary<VRRig, PlayerOutlineRenderer>();
-            internal static AssetBundle bundle;
 
             public static void Update()
             {
-                if (bundle == null)
-                {
-                    using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream($"{PluginInfo.ClientResourcePath}.playeroutlines");
-                    if (stream != null)
-                    {
-                        using var bytes = new System.IO.MemoryStream();
-                        stream.CopyTo(bytes);
-                        bundle = AssetBundle.LoadFromMemory(bytes.ToArray());
-                    }
-                    if (bundle == null)
-                    {
-                        Manager.GetIndex("Player Outlines").enabled = false;
-                        throw new InvalidOperationException("Could not load the player outline shaders.");
-                    }
-                }
-
                 foreach (VRRig rig in outlines.Keys.Where(rig => rig == null || !Players.ActiveRigs.Contains(rig)).ToArray())
                 {
                     if (outlines[rig] != null)
@@ -6773,17 +6756,8 @@ namespace iiMenu.Modules.Categories
                 mesh.MarkDynamic();
                 bakedMesh.MarkDynamic();
 
-                maskMaterial = new Material(
-                    PlayerOutlines.bundle.LoadAsset<Shader>(
-                        "Assets/Shaders/PlayerOutlineMask.shader"
-                    )
-                );
-
-                outlineMaterial = new Material(
-                    PlayerOutlines.bundle.LoadAsset<Shader>(
-                        "Assets/Shaders/PlayerOutline.shader"
-                    )
-                );
+                maskMaterial = new Material(LoadAsset<Shader>("PlayerOutlineMask"));
+                outlineMaterial = new Material(LoadAsset<Shader>("PlayerOutline"));
 
                 root = new GameObject("Player Outline");
                 root.transform.SetParent(transform, false);
