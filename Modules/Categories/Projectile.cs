@@ -604,7 +604,7 @@ namespace iiMenu.Modules.Categories
 
                     if (Manager.GetIndex("Shoot Projectile").enabled)
                     {
-                        charvel += GetGunDirection(hands[i]) * ShootStrength;
+                        charvel += GetGunDirection(i == 0 ? References.LeftHand : References.RightHand) * ShootStrength;
 
                         if (Mouse.current.leftButton.isPressed)
                         {
@@ -642,7 +642,7 @@ namespace iiMenu.Modules.Categories
 
                     if (Manager.GetIndex("Shoot Projectile").enabled)
                     {
-                        charvel = References.Player.RigidbodyVelocity + GetGunDirection(References.RightHand) * ShootStrength;
+                        charvel = References.Player.RigidbodyVelocity + GetGunDirection(SwapGunHand ? References.LeftHand : References.RightHand) * ShootStrength;
                         if (Mouse.current.leftButton.isPressed)
                         {
                             Ray ray = TPC.ScreenPointToRay(Mouse.current.position.ReadValue());
@@ -696,7 +696,7 @@ namespace iiMenu.Modules.Categories
                 Vector3 charvel = Vector3.zero;
 
                 if (Manager.GetIndex("Shoot Projectile").enabled)
-                    charvel = lockTarget.rightHandTransform.transform.forward * ShootStrength;
+                    charvel = lockTarget.rightHandTransform.up * ShootStrength;
 
                 SendProjectile(GetPreferredProjectileEntry(), startpos, charvel, CalculateProjectileColor());
             }, new GunLibrary.GunSettings { locks = true });

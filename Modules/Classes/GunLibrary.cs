@@ -177,7 +177,7 @@ namespace iiMenu.Modules.Classes
             Transform GunTransform = SwapGunHand ? References.LeftHand : References.RightHand;
 
             Vector3 StartPosition = GunTransform.position;
-            Vector3 Direction = GunTransform.forward;
+            Vector3 Direction = GetGunDirection(GunTransform);
 
             Vector3 Up = -GunTransform.up;
             Vector3 Right = GunTransform.right;
@@ -186,24 +186,20 @@ namespace iiMenu.Modules.Classes
             {
                 case 1:
                     Up = GunTransform.forward;
-                    Direction = -GunTransform.up;
                     break;
                 case 2:
                     Up = GunTransform.forward;
                     Right = -GunTransform.up;
-                    Direction = GunTransform.right * (SwapGunHand ? 1f : -1f);
                     break;
                 case 3:
-                    var (_, _, up, forward, right) = SwapGunHand ? Controllers.GetTrueLeftHand() : Controllers.GetTrueRightHand();
+                    var (_, _, up, _, right) = SwapGunHand ? Controllers.GetTrueLeftHand() : Controllers.GetTrueRightHand();
 
                     Up = up;
                     Right = right;
-                    Direction = forward;
                     break;
                 case 4:
                     Up = References.HeadCollider.transform.up;
                     Right = References.HeadCollider.transform.right;
-                    Direction = References.HeadCollider.transform.forward;
                     StartPosition = References.HeadCollider.transform.position + Up * 0.1f;
                     break;
             }
@@ -614,9 +610,9 @@ namespace iiMenu.Modules.Classes
         {
             return GunDirection switch
             {
-                1 => transform.forward,
+                1 => -transform.up,
 
-                2 => -transform.up,
+                2 => transform.right * (transform == References.LeftHand ? 1f : -1f),
 
                 3 => Vector3.Distance(transform.position, Controllers.GetTrueRightHand().position) <
                      Vector3.Distance(transform.position, Controllers.GetTrueLeftHand().position)
