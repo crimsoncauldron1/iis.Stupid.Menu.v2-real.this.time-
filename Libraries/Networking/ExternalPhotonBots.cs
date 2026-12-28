@@ -33,6 +33,7 @@ using GorillaNetworking;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -282,7 +283,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "32";
+        private const string EngineVersion = "33";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -480,6 +481,9 @@ namespace iiMenu.Libraries.Networking
             public int colorMode;
             public int refreshSeq;
             public int colorRpcIndex;
+            public bool hasWardrobe;
+            public Vector3 wardrobe;
+            public int colorReturnFrames;
         }
 
         private static string CurrentState()
@@ -557,6 +561,11 @@ namespace iiMenu.Libraries.Networking
                 }
             }
 
+            SphereCollider wardrobe = CosmeticWardrobeProximityDetector.wardrobeNearbyDetection
+                .Where(x => x != null)
+                .OrderBy(x => (bodyPos - x.transform.position).sqrMagnitude)
+                .FirstOrDefault();
+
             SO_NetworkVoiceSettings voice = NetworkSystem.Instance.VoiceSettingsSO;
             HumanBody.Rig dance = emote != null ? emote.Pose() : default;
 
@@ -611,7 +620,10 @@ namespace iiMenu.Libraries.Networking
                 colorGradient = gradient,
                 colorMode = ColorMode,
                 refreshSeq = RefreshSeq,
-                colorRpcIndex = ColorRpcIndex
+                colorRpcIndex = ColorRpcIndex,
+                hasWardrobe = wardrobe != null,
+                wardrobe = wardrobe != null ? wardrobe.transform.position : Vector3.zero,
+                colorReturnFrames = LocalPlayer.colorReturnFrames
             });
         }
 
@@ -1100,7 +1112,7 @@ namespace iiMenu.Libraries.Networking
                 yield break;
             }
 
-            Prompt($"Log in at ph.iidk.online, open your dashboard and enter this code to link your menu:\n\n{code}\n\nWaiting for you to enter it...", ("Cancel", () => linking = false));
+            Prompt($"Log in at phantomalts.site, open your dashboard and enter this code to link your menu:\n\n{code}\n\nWaiting for you to enter it...", ("Cancel", () => linking = false));
             Notifications.SendFormat("green", "PHANTOM", $"Enter {code} on your Phantom dashboard to link.");
 
             for (int i = 0; i < 200 && linking; i++)
