@@ -23,6 +23,7 @@ using iiMenu.Core;
 using iiMenu.Backend;
 using iiMenu.Libraries.Interface;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using static iiMenu.Modules.Manager;
 
@@ -30,6 +31,148 @@ namespace iiMenu.Modules.Categories
 {
     public static class Presets
     {
+        #region Shader Presets
+        public static readonly string[] ShaderPresetNames = { "None", "Goldentrophy", "Shiny", "Ultra" };
+
+        private static readonly Dictionary<string, object> goldentrophyShaders = new Dictionary<string, object>
+        {
+            ["Exclude Menu From Shaders"] = false,
+            ["Change Lighting View"] = "Desktop + VR",
+            ["Change Lighting Bounce"] = 2,
+            ["Change Lighting Reflections"] = 2,
+            ["Change Lighting Ray Steps"] = 10,
+            ["Change Lighting Aperture"] = 2,
+            ["Change Lighting Focus Distance"] = 26,
+            ["Change Lighting Exposure"] = 150,
+            ["Change Lighting Saturation"] = 110,
+            ["Change Shader Sharpness"] = 0,
+            ["Change Map Saturation"] = 10,
+            ["Change Lighting Reference Finish"] = 37,
+            ["Change Lighting Shadow Strength"] = 78,
+            ["Change Lighting Shadow Radius"] = 42,
+            ["Change Shader Ambient Occlusion"] = 14,
+            ["Change Shader Occlusion Radius"] = 6,
+            ["Change Shader Sun Shadows"] = 15,
+            ["Change Shader Sun Direction"] = 5,
+            ["Change Shader Sun Height"] = 15,
+            ["Change Shader Subsurface Scattering"] = 8,
+            ["Change Shader Rim Light"] = 0,
+            ["Change Shader Reflection Stretch"] = 9,
+            ["Change Shader Water Reflections"] = 17,
+            ["Mirror Floors"] = false,
+            ["Change Shader Water Caustics"] = 12,
+            ["Change Shader Fog"] = 0,
+            ["Change Shader Light Shafts"] = 0,
+            ["Change Shader Bloom"] = 4,
+            ["Change Shader Lens Flare"] = 10,
+            ["Change Shader Light Sparkles"] = 3,
+            ["Disable Smooth Baked Shadows"] = false,
+            ["Bloom Everything Bright"] = true,
+            ["ACES Tone Mapping"] = true,
+            ["Change Shader Motion Blur"] = 4,
+            ["Disable Player Motion Blur"] = false,
+            ["Change Shader Normal Mapping"] = 0,
+            ["Change Shader Roughness Mapping"] = 0,
+            ["Change Shader Slippery Reflections"] = 10,
+            ["Disable Custom Rain"] = false,
+            ["Rain On Camera"] = true,
+            ["Disable Custom Snow"] = false,
+            ["Change Shader Sky"] = "Procedural",
+            ["Change Shader Sky Rotation"] = 8,
+            ["Change Shader Sky Brightness"] = 10,
+            ["Change Shader Moonlight"] = 9,
+            ["Change Shader Clouds"] = 5,
+            ["Change Shader Cloud Speed"] = 10,
+            ["Change Shader Stars"] = 10,
+            ["Change Shader Star Speed"] = 5,
+            ["Change Shader Star Twinkle"] = 10,
+            ["Change Shader Sun And Moon Size"] = 10,
+            ["Change Shader Sky Glow"] = 10,
+            ["Change Shader Moon Phase"] = "Full",
+        };
+
+        private static readonly Dictionary<string, object> shinyShaders = new Dictionary<string, object>(goldentrophyShaders)
+        {
+            ["Change Lighting Reflections"] = 20,
+            ["Change Lighting Ray Steps"] = 32,
+            ["Change Shader Reflection Stretch"] = 20,
+            ["Change Shader Water Reflections"] = 20,
+            ["Mirror Floors"] = true,
+            ["Change Shader Normal Mapping"] = 6,
+            ["Change Shader Roughness Mapping"] = 20,
+            ["Change Shader Slippery Reflections"] = 20,
+            ["Change Shader Rim Light"] = 10,
+            ["Change Shader Bloom"] = 10,
+            ["Change Shader Lens Flare"] = 20,
+            ["Change Shader Light Sparkles"] = 20,
+        };
+
+        private static readonly Dictionary<string, object> ultraShaders = new Dictionary<string, object>(goldentrophyShaders)
+        {
+            ["Change Shader Sharpness"] = 5,
+            ["Change Shader Rim Light"] = 7,
+            ["Mirror Floors"] = true,
+            ["Change Shader Fog"] = 5,
+            ["Change Shader Light Shafts"] = 7,
+            ["Change Shader Normal Mapping"] = 10,
+            ["Change Shader Roughness Mapping"] = 10,
+        };
+
+        private static readonly Dictionary<string, object>[] shaderPresets = { null, goldentrophyShaders, shinyShaders, ultraShaders };
+        private static int shaderPreset;
+        private static bool overridingShaders;
+
+        public static void SetShaderPreset(int index)
+        {
+            shaderPreset = index;
+            RunShaderSettings();
+        }
+
+        // Shader settings call this after every change, so the preset wins over whatever was just set
+        public static void OverrideShaders()
+        {
+            if (shaderPreset != 0)
+                RunShaderSettings();
+        }
+
+        // Runs every setting with the value of the preset, or its own without one. The settings themselves keep their value and label.
+        private static void RunShaderSettings()
+        {
+            if (overridingShaders) return;
+            overridingShaders = true;
+            try
+            {
+                foreach (string name in goldentrophyShaders.Keys)
+                {
+                    Module setting = GetIndex(name);
+                    if (setting == null) continue;
+
+                    object forced = shaderPresets[shaderPreset]?[name];
+                    if (setting.isTogglable)
+                    {
+                        if (forced is bool on ? on : setting.enabled) setting.enableMethod?.Invoke();
+                        else setting.disableMethod?.Invoke();
+                        continue;
+                    }
+
+                    object value = setting.value;
+                    string label = setting.displayName;
+                    try
+                    {
+                        setting.value = forced ?? value;
+                        setting.onValueChanged?.Invoke();
+                    }
+                    finally
+                    {
+                        setting.value = value;
+                        setting.displayName = label;
+                    }
+                }
+            }
+            finally { overridingShaders = false; }
+        }
+        #endregion
+
         #region Methods
         private static void SetCycle(string name, int value)
         {
