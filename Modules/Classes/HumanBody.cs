@@ -50,7 +50,7 @@ namespace iiMenu.Modules.Classes
             public Arm right;
         }
 
-        public const float TorsoLength = 0.5f;
+        public const float TorsoLength = 0.4f;
         public const float HeadHeight = HipHeight + TorsoLength;
         private const float HipHeight = 0.883f;
         private const float HipsBack = 0.03f;
@@ -66,7 +66,7 @@ namespace iiMenu.Modules.Classes
 
         private static readonly Quaternion Upright = Quaternion.Euler(0f, 0f, 90f);
         private static readonly Quaternion UpsideDown = Quaternion.Euler(0f, 0f, 180f);
-        private static readonly Quaternion TuckedHead = Quaternion.Euler(160f, 90f, 0f);
+        private static readonly Quaternion TuckedHead = Quaternion.Euler(23f, -94f, 169f);
 
         private static readonly Quaternion LeftFootRest = Quaternion.Inverse(Quaternion.LookRotation(new Vector3(0f, 0.88f, 0.48f), Vector3.left));
         private static readonly Quaternion RightFootRest = Quaternion.Inverse(Quaternion.LookRotation(new Vector3(0f, -0.88f, -0.48f), Vector3.left));
