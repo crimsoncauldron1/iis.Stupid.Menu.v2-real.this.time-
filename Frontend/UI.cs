@@ -196,6 +196,37 @@ namespace iiMenu.Frontend
             physicalMenu = !onPC && Manager.GetIndex("Physical Menu")?.enabled == true;
         }
 
+        // Runs before the menu is moved for this frame, so the click lands on the menu the way it was last drawn
+        public static void ClickMenuOnPC()
+        {
+            if (!isOnPC || menu == null || TPC == null || reference == null || Mouse.current == null)
+                return;
+
+            bool pressed = Mouse.current.leftButton.isPressed;
+            bool clicked = pressed && !isMouseDown;
+            isMouseDown = pressed;
+
+            if (!clicked)
+            {
+                reference.transform.position = new Vector3(999f, -999f, -999f);
+                return;
+            }
+
+            Ray ray = TPC.ScreenPointToRay(Mouse.current.position.ReadValue());
+            // The camera can move after physics last ran, and in first person your own body can be between it and the menu
+            Physics.SyncTransforms();
+            RaycastHit? hit = null;
+            foreach (RaycastHit candidate in Physics.RaycastAll(ray, 512f, NoInvisLayerMask()))
+                if ((!hit.HasValue || candidate.distance < hit.Value.distance) && (candidate.transform.IsChildOf(menu.transform) || candidate.transform.GetComponent<ButtonCollider>() != null))
+                    hit = candidate;
+
+            ButtonCollider collide = hit?.transform.GetComponent<ButtonCollider>();
+            if (collide == null) return;
+
+            collide.OnTriggerEnter(buttonCollider);
+            buttonCooldown = -1f;
+        }
+
         public static void PositionMenuOnPC(bool isKeyboardCondition)
         {
             if (isKeyboardCondition)
@@ -247,34 +278,6 @@ namespace iiMenu.Frontend
                     menu.transform.parent = TPC.transform;
                     menu.transform.position = TPC.transform.position + TPC.transform.forward * 0.5f;
                     menu.transform.rotation = clickGUI && !XRSettings.isDeviceActive ? Quaternion.identity : TPC.transform.rotation * MenuLayoutRotation;
-
-                    if (reference != null)
-                    {
-                        if (Mouse.current.leftButton.isPressed && !isMouseDown)
-                        {
-                            Ray ray = TPC.ScreenPointToRay(Mouse.current.position.ReadValue());
-                            // The camera can move after physics last ran, and in first person your own body can be between it and the menu
-                            Physics.SyncTransforms();
-                            RaycastHit? hit = null;
-                            foreach (RaycastHit candidate in Physics.RaycastAll(ray, 512f, NoInvisLayerMask()))
-                                if ((!hit.HasValue || candidate.distance < hit.Value.distance) && (candidate.transform.IsChildOf(menu.transform) || candidate.transform.GetComponent<ButtonCollider>() != null))
-                                    hit = candidate;
-
-                            if (hit.HasValue)
-                            {
-                                ButtonCollider collide = hit.Value.transform.gameObject.GetComponent<ButtonCollider>();
-                                if (collide != null)
-                                {
-                                    collide.OnTriggerEnter(buttonCollider);
-                                    buttonCooldown = -1f;
-                                }
-                            }
-                        }
-                        else
-                            reference.transform.position = new Vector3(999f, -999f, -999f);
-
-                        isMouseDown = Mouse.current.leftButton.isPressed;
-                    }
                 }
             }
             else

@@ -150,7 +150,11 @@ namespace iiMenu.Frontend
                 }
 
                 if (buttonCondition && menu != null)
-                    RecenterMenu();
+                {
+                    UI.ClickMenuOnPC();
+                    if (menu != null)
+                        RecenterMenu();
+                }
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
                 #endregion
