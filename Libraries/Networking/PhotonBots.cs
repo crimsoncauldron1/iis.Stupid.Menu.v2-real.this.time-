@@ -68,6 +68,9 @@ namespace iiMenu.Libraries.Networking
         public static bool MicVisualizer;
         public static int VisualizerStrength = 5;
         public static bool LaunchProjectiles;
+        public static bool TakeTurns;
+        public static bool SpamHandTaps;
+        public static int TapDelay = 2;
         public static bool AutoJoinRoom = true;
         public static bool LowPowerBots = true;
         public static bool LimitBotFps = true;
@@ -129,7 +132,7 @@ namespace iiMenu.Libraries.Networking
             public Vector3 aim;
             public Vector3 head;
             public Vector3 headForward;
-            public int mode, radius, orbitSpeed, walkSpeed, fireDelay, projectile;
+            public int mode, radius, orbitSpeed, walkSpeed, fireDelay, projectile, tapDelay, tapSound;
             public int emote, emoteSeq, tpSeq, emoteVolume, micVolume;
             public float micLevel;
             public int grab;
@@ -139,6 +142,7 @@ namespace iiMenu.Libraries.Networking
             public bool spin;
             public Vector3[] slotTargets;
             public Quaternion[] slotRotations;
+            public bool takeTurns, tap;
             public bool fire, mic, spazArms, spazRig, jumpscare;
             public string room, customServer;
         }
@@ -561,6 +565,8 @@ namespace iiMenu.Libraries.Networking
                     mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed, fireDelay = FireDelay,
                     projectile = Projectile.ProjectileMode,
                     fire = LaunchProjectiles,
+                    takeTurns = TakeTurns,
+                    tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId,
                     mic = CopyMicrophone || PlaySoundboard,
                     grab = BotGrab.InternalGrab ? BotGrab.Mode : 0,
                     grabPos = BotGrab.Position,
@@ -591,7 +597,8 @@ namespace iiMenu.Libraries.Networking
             private static HumanRig.LegsPacket legs;
             private static float legsArrived, nextLegsColor;
             private static bool legsPending, playingLegs;
-            private static float nextFire;
+            private static long fireTurn, tapTurn;
+            private static bool leftTap;
             private static float nextJoin;
             private static float nextOptimize;
             private static bool optimized, lowApplied, fpsApplied;
@@ -910,6 +917,7 @@ namespace iiMenu.Libraries.Networking
                 }
 
                 Fire(s);
+                Tap(s);
                 OverrideRig(s);
             }
 
@@ -1125,10 +1133,28 @@ namespace iiMenu.Libraries.Networking
                 LocalPlayer.TeleportPlayer(target, s.mode == 3);
             }
 
+            // True once per delay. The bots share the computer clock, so their slot alone decides who goes when.
+            private static bool Turn(State s, float delay, ref long last)
+            {
+                double phase = s.takeTurns ? (double)slot.i / Mathf.Max(1, slot.n) : 0;
+                long turn = (long)Math.Floor(DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond / delay - phase);
+                if (turn == last) return false;
+                last = turn;
+                return true;
+            }
+
+            private static void Tap(State s)
+            {
+                if (!s.tap || !PhotonNetwork.InRoom || !Turn(s, Mathf.Max(1, s.tapDelay) / 10f, ref tapTurn)) return;
+
+                leftTap = !leftTap;
+                References.MyRigView?.SendRPC("RPC_PlayHandTap", RpcTarget.All, s.tapSound, leftTap, 0.1f);
+                iiMenu.Core.Security.RPCProtection();
+            }
+
             private static void Fire(State s)
             {
-                if (!s.fire || Time.unscaledTime < nextFire) return;
-                nextFire = Time.unscaledTime + Mathf.Max(1, s.fireDelay) / 10f;
+                if (!s.fire || !Turn(s, Mathf.Max(1, s.fireDelay) / 10f, ref fireTurn)) return;
 
                 Projectile.ProjectileMode = s.projectile;
                 ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.GetPreferredProjectileEntry();

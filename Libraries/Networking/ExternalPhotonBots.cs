@@ -19,10 +19,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 using iiMenu.Core;
+using iiMenu.Libraries.Entities;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.Networking.Bots;
+using iiMenu.Modules.Categories;
 using iiMenu.Modules;
 using iiMenu.Modules.Classes;
 using System;
@@ -114,6 +116,24 @@ namespace iiMenu.Libraries.Networking
                 return cachedColorRpcIndex;
             }
         }
+        private static int cachedTapRpcIndex = -2;
+        private static int TapRpcIndex
+        {
+            get
+            {
+                if (cachedTapRpcIndex != -2) return cachedTapRpcIndex;
+                try { cachedTapRpcIndex = Photon.Pun.PhotonNetwork.PhotonServerSettings.RpcList.IndexOf("RPC_PlayHandTap"); }
+                catch { cachedTapRpcIndex = -1; }
+                return cachedTapRpcIndex;
+            }
+        }
+
+        public static bool TakeTurns;
+        public static bool LaunchProjectiles;
+        public static int FireDelay = 5;
+        public static bool SpamHandTaps;
+        public static int TapDelay = 2;
+
         public static bool SpinBot;
         public static int SpinSpeed = 10;
         public static bool CopyMovement;
@@ -282,7 +302,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "34";
+        private const string EngineVersion = "35";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -483,6 +503,10 @@ namespace iiMenu.Libraries.Networking
             public bool hasWardrobe;
             public Vector3 wardrobe;
             public int colorReturnFrames;
+            public bool takeTurns, fire, tap;
+            public int fireDelay, throwable, fireR, fireG, fireB;
+            public Vector3 fireVelocity;
+            public int tapDelay, tapSound, tapRpcIndex;
         }
 
         private static string CurrentState()
@@ -568,6 +592,12 @@ namespace iiMenu.Libraries.Networking
             SO_NetworkVoiceSettings voice = NetworkSystem.Instance.VoiceSettingsSO;
             HumanBody.Rig dance = emote != null ? emote.Pose() : default;
 
+            // Growing snowballs are thrown through an event the engine does not have
+            ThrowableProjectiles.ProjectileEntry throwable = LaunchProjectiles ? ThrowableProjectiles.GetPreferredProjectileEntry() : null;
+            if (throwable?.Throwable is GrowingSnowballThrowable)
+                throwable = ThrowableProjectiles.GetAll().FirstOrDefault(entry => entry.Throwable != null && !(entry.Throwable is GrowingSnowballThrowable));
+            Color32 fireColor = LaunchProjectiles ? Projectile.CalculateProjectileColor() : Color.white;
+
             return JsonUtility.ToJson(new State
             {
                 pos = bodyPos,
@@ -622,7 +652,13 @@ namespace iiMenu.Libraries.Networking
                 colorRpcIndex = ColorRpcIndex,
                 hasWardrobe = wardrobe != null,
                 wardrobe = wardrobe != null ? wardrobe.transform.position : Vector3.zero,
-                colorReturnFrames = LocalPlayer.colorReturnFrames
+                colorReturnFrames = LocalPlayer.colorReturnFrames,
+                takeTurns = TakeTurns,
+                fire = LaunchProjectiles, fireDelay = FireDelay,
+                throwable = throwable?.ThrowableIndex ?? -1,
+                fireVelocity = Vector3.ClampMagnitude(References.RightHand.forward * Projectile.ShootStrength, 10000f),
+                fireR = fireColor.r, fireG = fireColor.g, fireB = fireColor.b,
+                tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId, tapRpcIndex = TapRpcIndex
             });
         }
 
@@ -1223,7 +1259,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             if (Time.unscaledTime < nextSend) return;
-            bool moving = CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
+            bool moving = LaunchProjectiles || CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
             nextSend = Time.unscaledTime + 1f / (moving ? 30f : 10f);
 
             int count;
