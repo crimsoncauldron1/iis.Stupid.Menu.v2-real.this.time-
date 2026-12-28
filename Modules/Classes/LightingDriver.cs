@@ -41,7 +41,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 5f;
+        private const float ShaderVersion = 6f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -132,6 +132,8 @@ namespace iiMenu.Modules.Classes
 
         private VRRig[] rigs = Array.Empty<VRRig>();
         private float nextRigScan;
+        private Vector3 localLeft;
+        private Vector3 localRight;
         private Material material;
         private LightingPass pass;
         private bool destroyed;
@@ -461,6 +463,19 @@ namespace iiMenu.Modules.Classes
             if (localIndex > 0)
                 (rigs[0], rigs[localIndex]) = (rigs[localIndex], rigs[0]);
             material.SetFloat("_MotionLocal", localIndex >= 0 && local.isActiveAndEnabled && local.mainSkin && local.mainSkin.enabled ? 1f : 0f);
+
+            // Measured against the rig's own head, so falling, walking and turning cancel out
+            if (localIndex >= 0 && local.headMesh != null && local.leftHandTransform != null && local.rightHandTransform != null)
+            {
+                Transform head = local.headMesh.transform;
+                Quaternion toHead = Quaternion.Inverse(head.rotation);
+                Vector3 left = toHead * (local.leftHandTransform.position - head.position);
+                Vector3 right = toHead * (local.rightHandTransform.position - head.position);
+                material.SetVector("_LocalLeftVelocity", head.rotation * (left - localLeft));
+                material.SetVector("_LocalRightVelocity", head.rotation * (right - localRight));
+                localLeft = left;
+                localRight = right;
+            }
 
             int count = 0;
             foreach (VRRig rig in rigs)
