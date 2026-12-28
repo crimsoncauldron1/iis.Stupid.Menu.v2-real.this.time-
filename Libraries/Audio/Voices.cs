@@ -31,10 +31,10 @@ namespace iiMenu.Libraries.Audio
     {
         private int samplingRate = 48000;
         private int outputRate = 48000;
-        private float gain = 1f;
-        private float clipVolume = 1f;
-        private float pitch = 1f;
-        private float clipSpeed = 1f;
+        private static float gain = 1f;
+        private static float clipVolume = 1f;
+        private static float pitch = 1f;
+        private static float clipSpeed = 1f;
 
         private readonly int loopLength;
         private string currentDevice;
@@ -93,7 +93,7 @@ namespace iiMenu.Libraries.Audio
 
         private readonly List<Clip> audioClips = new List<Clip>();
 
-        private bool muteMicrophone;
+        private static bool muteMicrophone;
 
         public Voices(int loopLength = 1, string device = null)
         {

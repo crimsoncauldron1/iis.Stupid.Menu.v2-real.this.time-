@@ -4009,6 +4009,11 @@ namespace iiMenu.Modules.Categories
         public static void TinnitusAll()
         {
             if (!Networking.InRoom) return;
+            if (Movement.tinnitus.Count > 0)
+            {
+                if (Movement.tinnitus.Keys.All(id => Voices.Get().GetAudioClip(id) != null)) return;
+                Movement.tinnitus.Clear();
+            }
             if (Movement.tinnitus.Count == 0)
             {
                 AudioClip audioClip = Movement.CreateTinnitusSound(Movement.targetHz);

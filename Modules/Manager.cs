@@ -1780,7 +1780,7 @@ namespace iiMenu.Modules
                 new Module { name = "Confuse All Players", enableMethod = Fun.ConfuseAllPlayers, method = Fun.ConfuseAllPlayersSplash, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Splashes water on everyone's screens, making them look like they're going crazy."},
 
                 new Module { name = "Tinnitus Gun", aliases = new[] { "Ear Rape Gun", "Earrape Gun" }, method = Fun.TinnitusGun, disableMethod = Fun.DisableTinnitus, toolTip = "Plays high pitched noises for whoever your hand desires.", settings = "Change Tinnitus Hertz"},
-                new Module { name = "Tinnitus All", aliases = new[] { "Ear Rape All", "Earrape All" }, enableMethod = Fun.TinnitusAll, disableMethod = Fun.DisableTinnitus, toolTip = "Plays high pitched noises for everyone in the room.", settings = "Change Tinnitus Hertz"},
+                new Module { name = "Tinnitus All", aliases = new[] { "Ear Rape All", "Earrape All" }, method = Fun.TinnitusAll, disableMethod = Fun.DisableTinnitus, toolTip = "Plays high pitched noises for everyone in the room.", settings = "Change Tinnitus Hertz"},
 
                 new Module { name = "Overstimulate Gun", method = Fun.OverstimulateGun, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Overstimulates whoever your hand desires."},
                 new Module { name = "Overstimulate All", method = Fun.OverstimulateAll, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Overstimulates everyone in the room."},

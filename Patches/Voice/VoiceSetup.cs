@@ -24,7 +24,7 @@ using iiMenu.Modules;
 
 namespace iiMenu.Patches.Voice
 {
-    [HarmonyPatch(typeof(NetworkSystemPUN), nameof(NetworkSystemPUN.SetupVoice))]
+    [HarmonyPatch(typeof(NetworkSystemPUN), nameof(NetworkSystemPUN.UpdateVoice))]
     public class VoiceSetup
     {
         public static void Postfix()
@@ -33,6 +33,16 @@ namespace iiMenu.Patches.Voice
                 Manager.GetIndex("High Quality Microphone").enableMethod.Invoke();
             if (Manager.GetIndex("Low Quality Microphone").enabled)
                 Manager.GetIndex("Low Quality Microphone").enableMethod.Invoke();
+
+            if (VoiceRecorder.enabled)
+                return;
+
+            foreach (string setting in new[] { "Microphone Gain", "Microphone Pitch" })
+            {
+                Module button = Manager.GetIndex(setting);
+                if (button.GetValue<int>() != (setting == "Microphone Gain" ? 1 : 100))
+                    button.onValueChanged.Invoke();
+            }
         }
     }
 }
