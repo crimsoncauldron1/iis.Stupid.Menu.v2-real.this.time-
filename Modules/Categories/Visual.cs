@@ -1473,15 +1473,37 @@ namespace iiMenu.Modules.Categories
         private static readonly Dictionary<Animator, AnimatorCullingMode> boostAnimators = new Dictionary<Animator, AnimatorCullingMode>();
         private static readonly List<Renderer> boostCosmetics = new List<Renderer>();
         private static readonly List<Renderer> boostRendererBuffer = new List<Renderer>();
+        private static readonly List<Light> boostLights = new List<Light>();
+        private static float boostFarClip;
         private static float boostSceneSweep;
         private static float boostCosmeticSweep;
+
+        public static readonly string[] FPSBoostPowers = { "Low", "Medium", "High", "Extreme", "Potato" };
+        public static int FPSBoostPower = 1;
+
+        private const int BoostMedium = 1, BoostHigh = 2, BoostExtreme = 3, BoostPotato = 4;
+        private static readonly float[] boostViewDistances = { 0f, 50f, 25f, 15f, 10f };
+        private static readonly float[] boostRenderScales = { 1f, 0.8f, 0.65f, 0.55f, 0.5f };
+        private static readonly float[] boostCosmeticDistances = { 0f, 15f, 7.5f, 0f, 0f };
+        private static readonly float[] boostDecorationSizes = { 0f, 0f, 0.4f, 1f, 1.5f };
+        private static readonly Color boostSky = new Color32(135, 190, 230, 255);
+
+        public static void SetFPSBoostPower(int power)
+        {
+            FPSBoostPower = power;
+            if (fpsBoostPatches != null)
+                EnableFPSBoost();
+        }
 
         public static void UpdateFPSBoost()
         {
             if (Time.unscaledTime > boostCosmeticSweep)
             {
                 boostCosmeticSweep = Time.unscaledTime + 0.5f;
-                HideFarCosmetics();
+                if (FPSBoostPower >= BoostMedium)
+                    HideFarCosmetics();
+                if (FPSBoostPower == BoostPotato)
+                    PotatoMaterials.UpdateRigs();
             }
 
             if (Time.unscaledTime > boostSceneSweep)
@@ -1500,9 +1522,10 @@ namespace iiMenu.Modules.Categories
             ShowRenderers(boostCosmetics);
 
             Vector3 head = GorillaTagger.Instance.headCollider.transform.position;
+            float distance = boostCosmeticDistances[FPSBoostPower];
             foreach (VRRig rig in Players.ActiveRigs)
             {
-                if (rig == null || rig.isLocal || !rig.initializedCosmetics || (rig.transform.position - head).sqrMagnitude < 15f * 15f)
+                if (rig == null || rig.isLocal || !rig.initializedCosmetics || (rig.transform.position - head).sqrMagnitude < distance * distance)
                     continue;
 
                 foreach (GameObject cosmetic in rig.cosmetics.Concat(rig.overrideCosmetics))
@@ -1533,6 +1556,30 @@ namespace iiMenu.Modules.Categories
 
         private static void SweepScene()
         {
+            if (FPSBoostPower >= BoostMedium)
+                SweepVisuals();
+
+            foreach (Animator animator in Object.FindObjectsByType<Animator>(FindObjectsSortMode.None))
+            {
+                // Animators that move colliders are left alone, or doors and platforms would stop off screen
+                if (boostAnimators.ContainsKey(animator) || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate || animator.GetComponentInChildren<Collider>(true) != null)
+                    continue;
+
+                boostAnimators[animator] = animator.cullingMode;
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            }
+        }
+
+        private static void SweepVisuals()
+        {
+            // Each zone brings its own view distance
+            Camera eyes = GorillaTagger.Instance.mainCamera.GetComponent<Camera>();
+            if (eyes != null && eyes.farClipPlane > boostViewDistances[FPSBoostPower])
+            {
+                boostFarClip = eyes.farClipPlane;
+                eyes.farClipPlane = boostViewDistances[FPSBoostPower];
+            }
+
             // Root cameras are skipped so the menu's own preview and spectate cameras keep working
             foreach (Camera camera in Camera.allCameras)
             {
@@ -1558,19 +1605,40 @@ namespace iiMenu.Modules.Categories
                 }
             }
 
-            foreach (Animator animator in Object.FindObjectsByType<Animator>(FindObjectsSortMode.None))
+            float decoration = boostDecorationSizes[FPSBoostPower];
+            if (decoration > 0f)
             {
-                // Animators that move colliders are left alone, or doors and platforms would stop off screen
-                if (boostAnimators.ContainsKey(animator) || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate || animator.GetComponentInChildren<Collider>(true) != null)
-                    continue;
+                foreach (MeshRenderer renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                {
+                    if (!renderer.isPartOfStaticBatch || renderer.forceRenderingOff || renderer.bounds.size.magnitude > decoration || renderer.TryGetComponent(out Collider _))
+                        continue;
 
-                boostAnimators[animator] = animator.cullingMode;
-                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                    renderer.forceRenderingOff = true;
+                    boostParticleRenderers.Add(renderer);
+                }
+            }
+
+            if (FPSBoostPower < BoostExtreme)
+                return;
+
+            foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (!light.enabled) continue;
+                light.enabled = false;
+                boostLights.Add(light);
             }
         }
 
         private static void RestoreSweeps()
         {
+            foreach (Light light in boostLights)
+            {
+                if (light != null)
+                    light.enabled = true;
+            }
+
+            boostLights.Clear();
+
             foreach (Camera camera in boostCameras)
             {
                 if (camera != null)
@@ -1615,7 +1683,13 @@ namespace iiMenu.Modules.Categories
             Boost(AccessTools.Method(typeof(TextGenerator), "ValidatedSettings"), nameof(ValidatedSettingsPrefix));
             Boost(AccessTools.PropertySetter(typeof(Transform), "parent"), nameof(ParentPrefix));
 
-            ApplyFPSBoostSettings();
+            if (FPSBoostPower >= BoostMedium)
+                ApplyFPSBoostSettings();
+            else
+                ApplyHiddenBoostSettings();
+
+            if (FPSBoostPower == BoostPotato)
+                PotatoMaterials.Enable();
             ZoneManagement.OnZoneChange += OnBoostZoneChange;
         }
 
@@ -1626,8 +1700,14 @@ namespace iiMenu.Modules.Categories
             findCache.Clear();
             ZoneManagement.OnZoneChange -= OnBoostZoneChange;
             RestoreSweeps();
+            PotatoMaterials.Disable();
 
-            fpsBoostRestore?.Invoke();
+            if (fpsBoostRestore != null)
+            {
+                foreach (Delegate restore in fpsBoostRestore.GetInvocationList().Reverse())
+                    ((Action)restore)();
+            }
+
             fpsBoostRestore = null;
         }
 
@@ -1642,8 +1722,36 @@ namespace iiMenu.Modules.Categories
             catch (Exception e) { Logs.LogError($"FPS Boost could not patch {original?.Name ?? prefix}: {e.Message}"); }
         }
 
+        // Only what nobody can see, apart from the smoothed edges
+        private static void ApplyHiddenBoostSettings()
+        {
+            int frameRate = Application.targetFrameRate, antiAliasing = QualitySettings.antiAliasing;
+            bool reflections = QualitySettings.realtimeReflectionProbes, crossFade = QualitySettings.enableLODCrossFade;
+            fpsBoostRestore = () =>
+            {
+                Application.targetFrameRate = frameRate;
+                QualitySettings.antiAliasing = antiAliasing;
+                QualitySettings.realtimeReflectionProbes = reflections;
+                QualitySettings.enableLODCrossFade = crossFade;
+            };
+
+            Application.targetFrameRate = -1;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.realtimeReflectionProbes = false;
+            QualitySettings.enableLODCrossFade = false;
+
+            if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline))
+                return;
+
+            int samples = pipeline.msaaSampleCount;
+            fpsBoostRestore += () => pipeline.msaaSampleCount = samples;
+            pipeline.msaaSampleCount = 1;
+        }
+
         private static void ApplyFPSBoostSettings()
         {
+            int mipmaps = QualitySettings.globalTextureMipmapLimit;
+            SkinWeights skinWeights = QualitySettings.skinWeights;
             int frameRate = Application.targetFrameRate, level = QualitySettings.GetQualityLevel(), antiAliasing = QualitySettings.antiAliasing;
             int particles = QualitySettings.particleRaycastBudget, pixelLights = QualitySettings.pixelLightCount, maximumLod = QualitySettings.maximumLODLevel;
             UnityEngine.ShadowQuality shadows = QualitySettings.shadows;
@@ -1655,6 +1763,8 @@ namespace iiMenu.Modules.Categories
             {
                 Application.targetFrameRate = frameRate;
                 QualitySettings.SetQualityLevel(level);
+                QualitySettings.globalTextureMipmapLimit = mipmaps;
+                QualitySettings.skinWeights = skinWeights;
                 QualitySettings.antiAliasing = antiAliasing;
                 QualitySettings.shadows = shadows;
                 QualitySettings.particleRaycastBudget = particles;
@@ -1677,11 +1787,21 @@ namespace iiMenu.Modules.Categories
             QualitySettings.lodBias = 0f;
             QualitySettings.enableLODCrossFade = false;
             QualitySettings.maximumLODLevel = 0;
+            if (FPSBoostPower >= BoostHigh)
+            {
+                bool extreme = FPSBoostPower >= BoostExtreme;
+                QualitySettings.globalTextureMipmapLimit = Mathf.Max(mipmaps, extreme ? 5 : 2);
+                QualitySettings.skinWeights = extreme ? SkinWeights.OneBone : SkinWeights.TwoBones;
+            }
 
+            Camera eyes = GorillaTagger.Instance.mainCamera.GetComponent<Camera>();
+            boostFarClip = eyes == null ? 0f : eyes.farClipPlane;
             foreach (Camera camera in Camera.allCameras)
             {
                 bool msaa = camera.allowMSAA, hdr = camera.allowHDR;
                 float farClip = camera.farClipPlane, focus = camera.focusDistance;
+                CameraClearFlags clear = camera.clearFlags;
+                Color background = camera.backgroundColor;
                 UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
                 bool postProcessing = data.renderPostProcessing;
                 fpsBoostRestore += () =>
@@ -1691,29 +1811,37 @@ namespace iiMenu.Modules.Categories
 
                     camera.allowMSAA = msaa;
                     camera.allowHDR = hdr;
-                    camera.farClipPlane = farClip;
+                    camera.farClipPlane = camera == eyes ? boostFarClip : farClip;
                     camera.focusDistance = focus;
+                    camera.clearFlags = clear;
+                    camera.backgroundColor = background;
                     data.renderPostProcessing = postProcessing;
                 };
 
                 camera.allowMSAA = false;
                 camera.allowHDR = false;
-                camera.farClipPlane = 50f;
+                camera.farClipPlane = boostViewDistances[FPSBoostPower];
                 camera.focusDistance = 1f;
+                if (FPSBoostPower >= BoostExtreme && camera.targetTexture == null && camera.clearFlags == CameraClearFlags.Skybox)
+                {
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = boostSky;
+                }
                 data.renderPostProcessing = false;
             }
 
             float eyeScale = UnityEngine.XR.XRSettings.eyeTextureResolutionScale;
             fpsBoostRestore += () => UnityEngine.XR.XRSettings.eyeTextureResolutionScale = eyeScale;
-            UnityEngine.XR.XRSettings.eyeTextureResolutionScale = 0.8f;
+            UnityEngine.XR.XRSettings.eyeTextureResolutionScale = boostRenderScales[FPSBoostPower];
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
                 int samples = pipeline.msaaSampleCount;
                 bool pipelineHdr = pipeline.supportsHDR, depth = pipeline.supportsCameraDepthTexture, opaque = pipeline.supportsCameraOpaqueTexture;
-                float shadowDistance = pipeline.shadowDistance;
+                float shadowDistance = pipeline.shadowDistance, renderScale = pipeline.renderScale;
                 fpsBoostRestore += () =>
                 {
+                    pipeline.renderScale = renderScale;
                     pipeline.msaaSampleCount = samples;
                     pipeline.supportsHDR = pipelineHdr;
                     pipeline.supportsCameraDepthTexture = depth;
@@ -1726,6 +1854,8 @@ namespace iiMenu.Modules.Categories
                 pipeline.supportsCameraDepthTexture = false;
                 pipeline.supportsCameraOpaqueTexture = false;
                 pipeline.shadowDistance = 0f;
+                if (FPSBoostPower >= BoostHigh && !UnityEngine.XR.XRSettings.isDeviceActive)
+                    pipeline.renderScale = boostRenderScales[FPSBoostPower];
             }
 
             Camera shoulder = GorillaTagger.Instance.thirdPersonCamera.GetComponentInChildren<Camera>(true);
