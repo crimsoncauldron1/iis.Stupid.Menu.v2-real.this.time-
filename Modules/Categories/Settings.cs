@@ -4969,8 +4969,39 @@ exit 0";
             }
         }
 
+        private static GifImage watermarkGif;
+
+        private static bool LoadWatermarkGif()
+        {
+            string path = new[] { "gif", "png" }.Select(type => $"{PluginInfo.BaseDirectory}/CustomWatermark.{type}").FirstOrDefault(File.Exists);
+            try
+            {
+                if (path == null || !GifImage.IsGif(path)) return false;
+                watermarkGif = new GifImage(path);
+                customWatermark = watermarkGif.Texture;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logs.LogError($"Could not load {path}: {e.Message}");
+                Notifications.SendFormat("red", "ERROR", $"Could not load your watermark GIF: {e.Message}.");
+                return false;
+            }
+        }
+
+        public static void UpdateCustomWatermark() => watermarkGif?.Update();
+
+        public static void DisableCustomWatermark()
+        {
+            watermarkGif = null;
+            customWatermark = null;
+        }
+
         public static void CustomWatermark()
         {
+            watermarkGif = null;
+            if (LoadWatermarkGif()) return;
+
             textureFileDirectory.Remove("CustomWatermark.png");
             customWatermark = File.Exists($"{PluginInfo.BaseDirectory}/CustomWatermark.png")
                 ? LoadTextureFromFile("CustomWatermark.png")
