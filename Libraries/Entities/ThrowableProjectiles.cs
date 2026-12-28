@@ -30,10 +30,13 @@ using iiMenu.Libraries.Core;
 using iiMenu.Modules;
 using iiMenu.Modules.Categories;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using static iiMenu.Core.Security;
 using static iiMenu.Frontend.Settings;
 using static iiMenu.Modules.Categories.Overpowered;
@@ -51,6 +54,7 @@ namespace iiMenu.Libraries.Entities
             public SnowballThrowable ThrowableLeft;
             public SnowballThrowable ThrowableRight;
             public int ThrowableIndex;
+            public int Model = -1;
             public string CosmeticId;
             private float nextResolve;
 
@@ -96,6 +100,7 @@ namespace iiMenu.Libraries.Entities
 
         internal static List<ProjectileEntry> _cachedProjectileEntries;
         private static float _nextCacheAttempt;
+        private static bool splittingModels;
         private static float nextPrepareAttempt;
 
         private static bool EnsureProjectileSystem()
@@ -121,12 +126,13 @@ namespace iiMenu.Libraries.Entities
                 onComplete?.Invoke();
                 return;
             }
-            if (Time.unscaledTime < _nextCacheAttempt || ManagerRegistry.CosmeticsController == null)
+            if (splittingModels || Time.unscaledTime < _nextCacheAttempt || ManagerRegistry.CosmeticsController == null)
                 return;
 
             try
             {
                 var entries = new List<ProjectileEntry>();
+                var parts = new Dictionary<int, CosmeticPart[]>();
                 var asset = ManagerRegistry.CosmeticsController.v2_allCosmeticsInfoAssetRef.Asset as AllCosmeticsArraySO;
                 IEnumerable<CosmeticInfoV2> cosmetics = asset != null
                     ? asset.sturdyAssetRefs.Where(item => item.obj != null).Select(item => item.obj.info)
@@ -140,6 +146,7 @@ namespace iiMenu.Libraries.Entities
                     if (name == "Firework Mortar")
                         continue;
                     entries.Add(new ProjectileEntry { Name = name, ThrowableIndex = info.throwableIndex, CosmeticId = info.playFabID });
+                    parts[info.throwableIndex] = info.holdableParts ?? Array.Empty<CosmeticPart>();
                 }
                 if (entries.Count == 0)
                 {
@@ -153,16 +160,98 @@ namespace iiMenu.Libraries.Entities
                     foreach (ProjectileEntry entry in duplicates.Skip(1))
                         entry.Name = $"{entry.Name} {++number}";
                 }
-                _cachedProjectileEntries = entries;
-                Logs.Log($"Loaded {entries.Count} projectile choices");
-                if (Manager.modules != null) Manager.GetIndex("Change Projectile")?.onValueChanged?.Invoke();
-                onComplete?.Invoke();
+                splittingModels = true;
+                Coroutines.instance.StartCoroutine(SplitModels(entries, parts, onComplete));
             }
             catch (Exception ex)
             {
                 Logs.LogError($"BuildProjectileCache failed: {ex}");
+                splittingModels = false;
                 _nextCacheAttempt = Time.unscaledTime + 5f;
             }
+        }
+
+        private static IEnumerator SplitModels(List<ProjectileEntry> entries, Dictionary<int, CosmeticPart[]> parts, Action onComplete)
+        {
+            var split = new List<ProjectileEntry>();
+            float deadline = Time.unscaledTime + 20f;
+
+            foreach (ProjectileEntry entry in entries)
+            {
+                string[] names = null;
+                foreach (CosmeticPart part in parts[entry.ThrowableIndex])
+                {
+                    if (names != null || Time.unscaledTime > deadline || part.prefabAssetRef == null || !part.prefabAssetRef.RuntimeKeyIsValid())
+                        continue;
+
+                    AsyncOperationHandle<GameObject> handle = Addressables.LoadAssetAsync<GameObject>(part.prefabAssetRef.RuntimeKey);
+                    while (!handle.IsDone && Time.unscaledTime < deadline)
+                        yield return null;
+
+                    try
+                    {
+                        if (handle.IsDone && handle.Status == AsyncOperationStatus.Succeeded)
+                            names = GetModelNames(entry.Name, handle.Result.GetComponentInChildren<SnowballThrowable>(true));
+                    }
+                    catch (Exception ex) { Logs.LogError($"Reading the models of {entry.Name} failed: {ex}"); }
+
+                    Addressables.Release(handle);
+                }
+
+                if (names == null || names.Length < 2)
+                {
+                    split.Add(entry);
+                    continue;
+                }
+
+                for (int i = 0; i < names.Length; i++)
+                    split.Add(new ProjectileEntry { Name = names[i], ThrowableIndex = entry.ThrowableIndex, CosmeticId = entry.CosmeticId, Model = i });
+            }
+
+            _cachedProjectileEntries = split;
+            splittingModels = false;
+            Logs.Log($"Loaded {split.Count} projectile choices from {entries.Count} projectiles");
+            if (Manager.modules != null) Manager.GetIndex("Change Projectile")?.onValueChanged?.Invoke();
+            onComplete?.Invoke();
+        }
+
+        private static string[] GetModelNames(string baseName, SnowballThrowable throwable)
+        {
+            if (throwable == null)
+                return null;
+            if (!throwable.randomModelSelection || throwable.localModels == null)
+                return Array.Empty<string>();
+
+            return NameModels(baseName,
+                throwable.localModels.Select(model => model.projectilePrefab.name).ToArray(),
+                throwable.localModels.Select(model => model.name).ToArray());
+        }
+
+        // Names each model after what is different between the asset names
+        private static string[] NameModels(string baseName, string[] projectiles, string[] models)
+        {
+            string[] names = null;
+            foreach (string[] assets in new[] { projectiles, models })
+            {
+                string[][] words = assets.Select(asset => Regex.Replace(Regex.Replace(asset, "([a-z])([A-Z0-9])", "$1 $2"), "[^A-Za-z0-9]+", " ").Trim().Split(' ')).ToArray();
+                int shortest = words.Min(list => list.Length), start = 0, end = 0;
+                while (start < shortest && words.All(list => list[start].Equals(words[0][start], StringComparison.OrdinalIgnoreCase)))
+                    start++;
+                while (end < shortest - start && words.All(list => list[list.Length - 1 - end].Equals(words[0][words[0].Length - 1 - end], StringComparison.OrdinalIgnoreCase)))
+                    end++;
+
+                string[] different = words.Select(list => string.Join(" ", list.Skip(start).Take(list.Length - start - end).Select(word => word.TrimStart('0')))).ToArray();
+                if (start > 0)
+                    different = different.Select(name => $"{baseName} {name}".Trim()).ToArray();
+                if (different.Distinct().Count() != different.Length || different.Any(string.IsNullOrWhiteSpace))
+                    continue;
+
+                names ??= different;
+                if (start > 0)
+                    return different;
+            }
+
+            return names ?? projectiles.Select((_, i) => $"{baseName} {i + 1}").ToArray();
         }
 
         public static void LoadProjectileCache()

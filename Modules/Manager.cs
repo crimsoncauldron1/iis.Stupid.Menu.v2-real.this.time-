@@ -649,7 +649,7 @@ namespace iiMenu.Modules
                 ButtonHelper.CreateNumeric("Friend Projectile Scale", 1, 5, Projectile.friendProjectileScale, Projectile.ApplyFriendProjectileScale, v => v.ToString(), "Changes the scale of projectiles sent by the Friend system."),
                 new Module { name = "Client Sided Projectile", enableMethod =() => Projectile.clientSided = true, disableMethod =() => Projectile.clientSided = false, toolTip = "Makes projectiles only appear for you." },
 
-                new Module { name = "Override Projectile Index", method =() => SnowballModels.enabled = true, disableMethod =() => SnowballModels.enabled = false, toolTip = "Forces a specific projectile index on random projectiles." },
+                new Module { name = "Override Projectile Index", method =() => SnowballModels.enabled = true, disableMethod =() => SnowballModels.enabled = false, toolTip = "Forces a specific projectile index on the random projectiles you pick up. The projectile mods use the one picked in Change Projectile." },
                 ButtonHelper.CreateNumeric("Change Projectile Index", 0, 15, Projectile.targetProjectileIndex, Projectile.ApplyProjectileIndex, v => (v + 1).ToString(), "Changes the targetted projectile index on the \"Override Projectile Index\" mod."),
 
                 ButtonHelper.CreateNumeric("Change Projectile Delay", -1, 20, Projectile.projDebounceIndex, Projectile.ApplyProjectileDelay, Projectile.DisplayProjectileDelay, "Gives the projectiles a delay before spawning another.", onCycle: Projectile.ProjectileDelayWarning),

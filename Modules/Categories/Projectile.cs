@@ -31,6 +31,7 @@ using iiMenu.Libraries.Networking;
 using iiMenu.Modules.Classes;
 using iiMenu.Patches.Netcode;
 using iiMenu.Patches.Rigs;
+using iiMenu.Patches.Weapons;
 using Photon.Pun;
 using Photon.Realtime;
 using System;
@@ -162,6 +163,34 @@ namespace iiMenu.Modules.Categories
                 SendSerialize(References.LocalRig.GetPhotonView());
         }
 
+        private static int GetModelIndex(ProjectileEntry projectile)
+        {
+            if (projectile.Model >= 0)
+                return projectile.Model;
+
+            SnowballThrowable throwable = projectile.Throwable;
+            int current = throwable.randModelIndex;
+            int index = throwable.GetRandomModelIndex();
+            throwable.randModelIndex = current;
+            return index;
+        }
+
+        // Your own copy of the projectile is made from the model set on your throwable
+        private static void SelectModel(SnowballThrowable throwable, int index)
+        {
+            if (throwable == null || !throwable.randomModelSelection || index < 0 || index >= throwable.localModels.Count)
+                return;
+
+            if (throwable.randModelIndex != index)
+            {
+                throwable.EnableRandomModel(throwable.randModelIndex, false);
+                throwable.randModelIndex = index;
+            }
+
+            if (throwable.localModels[index].currentProjectile == null)
+                throwable.localModels[index].currentProjectile = throwable.localModels[index].projectilePrefab;
+        }
+
         public static void ClearNetworkedProjectile(ThrowableHand hand = ThrowableHand.Dynamic, bool serialize = false)
         {
             if (hand == ThrowableHand.Dynamic)
@@ -276,7 +305,10 @@ namespace iiMenu.Modules.Categories
                         color = CalculateProjectileColor();
 
                     References.LocalRig.SetThrowableProjectileColor(true, color.Value);
-                    UpdateNetworkedProjectile(projectile.ThrowableIndex, targetProjectileIndex, hand);
+                    int model = GetModelIndex(projectile);
+                    SelectModel(projectile.ThrowableLeft, model);
+                    SelectModel(projectile.ThrowableRight, model);
+                    UpdateNetworkedProjectile(projectile.ThrowableIndex, model, hand);
 
                     if (Vector3.Distance(References.BodyCollider.transform.position, position) > 3.9f && Networking.InRoom && !bypassTeleport && !clientSided && !friendSided)
                         References.LocalRig.transform.position = position + new Vector3(0f, velocity.y > 0f ? -3f : 3f, 0f);
@@ -397,7 +429,7 @@ namespace iiMenu.Modules.Categories
                 position = position,
                 velocity = Vector3.ClampMagnitude(velocity, 10000f),
                 throwable = projectile.ThrowableIndex,
-                model = targetProjectileIndex,
+                model = GetModelIndex(projectile),
                 r = color32.r, g = color32.g, b = color32.b,
                 size = snowball != null && size == -1 ? snowball.MaxSizeLevel : size,
                 hand = (int)hand,
@@ -736,7 +768,11 @@ namespace iiMenu.Modules.Categories
                     continue;
                 }
                 if (!throwable.gameObject.activeSelf)
+                {
+                    SnowballModels.selected = entry.Model;
                     throwable.SetSnowballActiveLocal(true);
+                    SnowballModels.selected = -1;
+                }
 
                 References.LocalRig.SetThrowableProjectileColor(leftHand, CalculateProjectileColor());
 
@@ -1585,7 +1621,7 @@ namespace iiMenu.Modules.Categories
             ProjectileEntry snowball = FindProjectile($"Growing Snowball");
             for (int i = 0; i < 2; i++)
             {
-                UpdateNetworkedProjectile(snowball.ThrowableIndex, targetProjectileIndex, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
+                UpdateNetworkedProjectile(snowball.ThrowableIndex, SnowballModels.enabled ? targetProjectileIndex : 0, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
                 SetSnowballSize((snowball.Throwable as GrowingSnowballThrowable)?.MaxSizeLevel ?? 0, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
             }
             References.LocalRig.SetThrowableProjectileColor(true, References.LocalRig.playerColor);
@@ -1628,7 +1664,7 @@ namespace iiMenu.Modules.Categories
             ProjectileEntry snowball = FindProjectile($"Growing Snowball");
             for (int i = 0; i < 2; i++)
             {
-                UpdateNetworkedProjectile(snowball.ThrowableIndex, targetProjectileIndex, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
+                UpdateNetworkedProjectile(snowball.ThrowableIndex, SnowballModels.enabled ? targetProjectileIndex : 0, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
                 SetSnowballSize((snowball.Throwable as GrowingSnowballThrowable)?.MaxSizeLevel ?? 0, i == 0 ? ThrowableHand.Left : ThrowableHand.Right);
             }
             References.LocalRig.SetThrowableProjectileColor(false, References.LocalRig.playerColor);

@@ -53,7 +53,7 @@ namespace iiMenu.Patches.Weapons
             ProjectileEntry entry = GetAll()?.FirstOrDefault(e =>
             {
                 e.Resolve();
-                return e.ThrowableLeft == __instance || e.ThrowableRight == __instance;
+                return (e.ThrowableLeft == __instance || e.ThrowableRight == __instance) && (e.Model == -1 || e.Model == __instance.randModelIndex);
             });
             if (entry == null)
                 return true;

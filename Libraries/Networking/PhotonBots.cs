@@ -1196,10 +1196,9 @@ namespace iiMenu.Libraries.Networking
             {
                 if (playingLegs || !PhotonNetwork.InRoom || References.LocalRig == null || References.Player == null) return;
 
-                ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.GetAll().FirstOrDefault(e => e.ThrowableIndex == shot.throwable);
+                ThrowableProjectiles.ProjectileEntry entry = ThrowableProjectiles.GetAll().FirstOrDefault(e => e.ThrowableIndex == shot.throwable && (e.Model == -1 || e.Model == shot.model));
                 if (entry == null) return;
 
-                Projectile.targetProjectileIndex = shot.model;
                 Projectile.SendProjectile(entry, shot.position, shot.velocity, new Color32(shot.r, shot.g, shot.b, 255), shot.size,
                     shot.targets?.Length > 0 ? new RaiseEventOptions { TargetActors = shot.targets } : null, (ThrowableProjectiles.ThrowableHand)shot.hand);
             }

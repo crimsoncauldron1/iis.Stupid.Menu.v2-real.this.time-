@@ -28,10 +28,11 @@ namespace iiMenu.Patches.Weapons
     public class SnowballModels
     {
         public static bool enabled;
+        public static int selected = -1;
 
         public static bool Prefix(SnowballThrowable __instance, ref int __result)
         {
-            if (enabled)
+            if (enabled || selected >= 0)
             {
                 if (__instance.localModels.Count == 0)
                 {
@@ -39,8 +40,8 @@ namespace iiMenu.Patches.Weapons
                     return false;
                 }
 
-                __instance.randModelIndex = Projectile.targetProjectileIndex % __instance.localModels.Count;
-                __result = Projectile.targetProjectileIndex;
+                __instance.randModelIndex = (selected >= 0 ? selected : Projectile.targetProjectileIndex) % __instance.localModels.Count;
+                __result = __instance.randModelIndex;
 
                 return false;
             }
