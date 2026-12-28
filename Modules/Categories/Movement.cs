@@ -199,6 +199,7 @@ namespace iiMenu.Modules.Categories
         {
             public List<PlayerPosition> positions;
             public float macroStepDuration;
+            public long markerId;
             public string name;
             public bool enabled;
 
@@ -2863,6 +2864,7 @@ namespace iiMenu.Modules.Categories
                 string fileName = Path.GetFileNameWithoutExtension(file);
                 Macro macro = Macro.LoadJSON(File.ReadAllText(file));
 
+                macro.markerId = 3000L + macros.Count * 1000L;
                 macros[fileName] = macro;
             }
 
@@ -3120,7 +3122,7 @@ namespace iiMenu.Modules.Categories
 
                 if (!frameCompleted)
                 {
-                    VisualizePlayerPosition(startPosition, Color.white, 0.05f);
+                    VisualizePlayerPosition(startPosition, Color.white, 0.05f, macro.markerId);
                     return;
                 }
 
@@ -3129,9 +3131,9 @@ namespace iiMenu.Modules.Categories
 
             bool doMacro = !directionBased || (References.Rigidbody.linearVelocity.magnitude > 2f && Vector3.Angle(startPosition.velocity.normalized, References.Rigidbody.linearVelocity.normalized) < 70f);
 
-            VisualizePlayerPosition(startPosition, doMacro ? buttonColors[1].GetCurrentColor() : Color.white, doMacro ? 0.15f : 0.05f);
+            VisualizePlayerPosition(startPosition, doMacro ? buttonColors[1].GetCurrentColor() : Color.white, doMacro ? 0.15f : 0.05f, macro.markerId);
             if (doMacro)
-                Visual.Visualize(PrimitiveType.Sphere, startPosition.position, Quaternion.identity, new Vector3(1f, 1f, 1f), buttonColors[1].GetCurrentColor(), -1, 0.05f);
+                Visual.Visualize(PrimitiveType.Sphere, startPosition.position, Quaternion.identity, new Vector3(1f, 1f, 1f), buttonColors[1].GetCurrentColor(), -71000000 + macro.markerId, 0.05f);
             else
                 return;
 
