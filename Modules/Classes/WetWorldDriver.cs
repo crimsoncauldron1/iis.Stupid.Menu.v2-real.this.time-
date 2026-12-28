@@ -906,7 +906,7 @@ namespace iiMenu.Modules.Classes
             if (renderer == null) return;
 
             if (renderer.GetComponentInParent<VRRig>() != null || renderer.GetComponentInParent<WetWorldDriver>() != null ||
-                renderer.GetComponentInParent<RigGlowDriver>() != null || renderer.GetComponentInParent<RayTracingDriver>() != null) return;
+                renderer.GetComponentInParent<RigGlowDriver>() != null) return;
 
             if (Settings.menu != null && renderer.transform.IsChildOf(Settings.menu.transform)) return;
 
