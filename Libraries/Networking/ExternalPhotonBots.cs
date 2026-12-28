@@ -28,6 +28,7 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using GorillaNetworking;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -37,6 +38,7 @@ using System.Text;
 using System.Threading;
 using UnityEngine;
 using static iiMenu.Frontend.Prompts;
+using FortniteEmotes = iiMenu.Modules.Categories.Movement.FortniteEmotes;
 using Logs = iiMenu.Core.Logs;
 
 namespace iiMenu.Libraries.Networking
@@ -66,12 +68,13 @@ namespace iiMenu.Libraries.Networking
         public static bool JoinMyRoom = true;
 
         public static bool CopyMicrophone;
+        public static bool PlaySoundboard;
+        public static bool HideHands;
         public static bool HighQualityMicrophone;
         public static bool MicVisualizer;
         public static int VisualizerStrength = 5;
         public static int Emote;
         public static int EmoteVolume = 5;
-        public static int MicVolume = 10;
         public static int SerializationRate = 10;
         public static bool SnappySerialization;
         // How the bots report ping/fps/target-fps in their body: 0 = match mine, 1 = all zero, 2 = random.
@@ -108,24 +111,30 @@ namespace iiMenu.Libraries.Networking
         public static readonly Dictionary<int, Vector3> SlotTargets = new Dictionary<int, Vector3>();
         public static readonly Dictionary<int, Quaternion> SlotRotations = new Dictionary<int, Quaternion>();
 
-        private static int emoteIndex = -1, emoteSeq, tpSeq;
+        private static int tpSeq;
         private static volatile float currentMicLevel;
 
         private const string LevelProcessor = "ExtBotsLevel";
-        private const string MicProcessor = "ExtBotsMic";
-        private static readonly List<byte> pendingAudio = new List<byte>();
-        private static float micPhase;
+
+        private static readonly BotMicrophone microphone = new BotMicrophone("ExtBotsMic");
+        private static FortniteEmotes.BotEmote emote;
 
         public static void PlayEmote()
         {
-            emoteIndex = Emote;
-            emoteSeq++;
+            StopEmote();
+            emote = FortniteEmotes.BotEmote.Start(Emote, EmoteVolume / 20f);
         }
 
         public static void StopEmote()
         {
-            emoteIndex = -1;
-            emoteSeq++;
+            emote?.Stop();
+            emote = null;
+        }
+
+        public static void SetEmoteVolume(int volume)
+        {
+            EmoteVolume = volume;
+            emote?.SetVolume(volume / 20f);
         }
 
         public static void TeleportBotsToMe() => tpSeq++;
@@ -254,7 +263,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "27";
+        private const string EngineVersion = "28";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -407,7 +416,15 @@ namespace iiMenu.Libraries.Networking
             public string zoneName;
             public int botCount, region;
             public string nickname;
-            public int emote, emoteSeq, emoteVolume, micVolume, visualizer, visualizerStrength;
+            public bool hideHands;
+            public bool emoting;
+            public Vector3 emotePos;
+            public Quaternion emoteRot, emoteHead;
+            public Vector3 emoteLeftPos;
+            public Quaternion emoteLeftRot;
+            public Vector3 emoteRightPos;
+            public Quaternion emoteRightRot;
+            public int visualizer;
             public float micLevel;
             public int grab;
             public Vector3 grabPos;
@@ -419,8 +436,7 @@ namespace iiMenu.Libraries.Networking
             public int myTargetFps;
             public bool spin;
             public int spinSpeed;
-            public bool mic;
-            public bool hqMic;
+            public int micRate, micBitrate, micFrameUs;
             public bool copyMovement;
             public bool copyMovementTrail;
             public int trailDelay;
@@ -522,6 +538,9 @@ namespace iiMenu.Libraries.Networking
                 }
             }
 
+            SO_NetworkVoiceSettings voice = NetworkSystem.Instance.VoiceSettingsSO;
+            HumanBody.Rig dance = emote != null ? emote.Pose() : default;
+
             return JsonUtility.ToJson(new State
             {
                 pos = bodyPos,
@@ -532,8 +551,12 @@ namespace iiMenu.Libraries.Networking
                 zoneName = CurrentZoneName(),
                 botCount = BotCount, region = Region,
                 nickname = nick,
-                emote = emoteIndex, emoteSeq = emoteSeq, emoteVolume = EmoteVolume, micVolume = MicVolume,
-                visualizer = MicVisualizer ? VisualizerStrength : 0, visualizerStrength = VisualizerStrength,
+                hideHands = HideHands,
+                emoting = emote != null,
+                emotePos = dance.position, emoteRot = dance.rotation, emoteHead = dance.head,
+                emoteLeftPos = dance.left.position, emoteLeftRot = dance.left.rotation,
+                emoteRightPos = dance.right.position, emoteRightRot = dance.right.rotation,
+                visualizer = MicVisualizer ? VisualizerStrength : 0,
                 micLevel = currentMicLevel,
                 grab = BotGrab.ExternalGrab ? BotGrab.Mode : 0,
                 grabPos = BotGrab.Position,
@@ -545,8 +568,9 @@ namespace iiMenu.Libraries.Networking
                 myTargetFps = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value),
                 spin = SpinBot,
                 spinSpeed = SpinSpeed,
-                mic = CopyMicrophone,
-                hqMic = HighQualityMicrophone,
+                micRate = (int)(HighQualityMicrophone ? voice.SubsSamplingRate : voice.SamplingRate),
+                micBitrate = HighQualityMicrophone ? voice.SubsBitrate : voice.Bitrate,
+                micFrameUs = (int)voice.FrameDuration,
                 copyMovement = CopyMovement,
                 copyMovementTrail = CopyMovementTrail,
                 trailDelay = TrailDelay,
@@ -761,6 +785,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             StopEngine();
+            StopEmote();
             RemoveProcessors();
             while (incoming.TryDequeue(out _)) { }
             SetStatus(null);
@@ -769,47 +794,18 @@ namespace iiMenu.Libraries.Networking
         private static void RemoveProcessors()
         {
             Voices voices = Voices.Get();
-            voices.PostProcessors.Remove(LevelProcessor);
-            voices.PostProcessors.Remove(MicProcessor);
+            Voices.OutputProcessors.Remove(LevelProcessor);
             currentMicLevel = 0f;
-            lock (pendingAudio) pendingAudio.Clear();
+            microphone.Stop();
         }
 
         // Feeds the microphone visualizer: smoothed loudness of the local player's mic.
-        private static void SampleMicLevel(float[] buffer)
+        private static void SampleMicLevel(float[] buffer, float[] botsOnly)
         {
             float sum = 0f;
             for (int i = 0; i < buffer.Length; i++) sum += buffer[i] * buffer[i];
             float rms = buffer.Length > 0 ? Mathf.Sqrt(sum / buffer.Length) : 0f;
             currentMicLevel = Mathf.Lerp(currentMicLevel, Mathf.Clamp01(rms * 4f), 0.4f);
-        }
-
-        // Captures the local mic as 16 kHz (or 24 kHz when high quality) mono s16 so the engine can relay it.
-        private static void TapMicrophone(float[] buffer)
-        {
-            Voices voices = Voices.Get();
-            int channels = Mathf.Max(1, voices.Channels);
-            int captureRate = HighQualityMicrophone ? 24000 : 16000;
-            float step = voices.OutputRate / (float)captureRate;
-
-            lock (pendingAudio)
-            {
-                if (pendingAudio.Count > captureRate * 2)
-                    pendingAudio.Clear();
-
-                for (int i = 0; i + channels <= buffer.Length; i += channels)
-                {
-                    micPhase += 1f;
-                    if (micPhase < step) continue;
-                    micPhase -= step;
-
-                    float sample = 0f;
-                    for (int c = 0; c < channels; c++) sample += buffer[i + c];
-                    short pcm = (short)(Mathf.Clamp(sample / channels, -1f, 1f) * 32767f);
-                    pendingAudio.Add((byte)pcm);
-                    pendingAudio.Add((byte)(pcm >> 8));
-                }
-            }
         }
 
         private static void LaunchEngine()
@@ -1048,33 +1044,25 @@ namespace iiMenu.Libraries.Networking
 
             Voices voices = Voices.Get();
             if (MicVisualizer || CopyMicrophone)
-                voices.PostProcessors[LevelProcessor] = SampleMicLevel;
+                Voices.OutputProcessors[LevelProcessor] = SampleMicLevel;
             else
             {
-                voices.PostProcessors.Remove(LevelProcessor);
+                Voices.OutputProcessors.Remove(LevelProcessor);
                 currentMicLevel = 0f;
             }
 
-            if (CopyMicrophone)
+            if (emote != null && emote.Finished)
+                StopEmote();
+
+            if (CopyMicrophone || PlaySoundboard || emote != null)
             {
-                voices.PostProcessors[MicProcessor] = TapMicrophone;
-                byte[] chunk = null;
-                lock (pendingAudio)
-                {
-                    if (pendingAudio.Count >= 640)
-                    {
-                        chunk = pendingAudio.ToArray();
-                        pendingAudio.Clear();
-                    }
-                }
+                SO_NetworkVoiceSettings settings = NetworkSystem.Instance.VoiceSettingsSO;
+                byte[] chunk = microphone.Listen((int)(HighQualityMicrophone ? settings.SubsSamplingRate : settings.SamplingRate), CopyMicrophone);
                 if (chunk != null)
                     Broadcast("{\"t\":\"mic\",\"d\":\"" + Convert.ToBase64String(chunk) + "\"}");
             }
             else
-            {
-                voices.PostProcessors.Remove(MicProcessor);
-                lock (pendingAudio) pendingAudio.Clear();
-            }
+                microphone.Stop();
 
             while (incoming.TryDequeue(out string message))
                 Handle(message);
@@ -1096,7 +1084,8 @@ namespace iiMenu.Libraries.Networking
             }
 
             if (Time.unscaledTime < nextSend) return;
-            nextSend = Time.unscaledTime + 0.1f;
+            bool moving = CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
+            nextSend = Time.unscaledTime + 1f / (moving ? 30f : 10f);
 
             int count;
             lock (clients) count = clients.Count;

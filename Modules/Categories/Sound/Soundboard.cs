@@ -48,6 +48,7 @@ using static iiMenu.Libraries.Core.Assets;
 using static iiMenu.Libraries.Core.Files;
 using Process = System.Diagnostics.Process;
 using ProcessStartInfo = System.Diagnostics.ProcessStartInfo;
+using iiMenu.Libraries.Networking;
 using iiMenu.Libraries.YtDlp;
 
 namespace iiMenu.Modules.Categories.Sound
@@ -163,7 +164,7 @@ namespace iiMenu.Modules.Categories.Sound
                             {
                                 name = soundKey,
                                 displayName = soundName,
-                                enableMethod = () => Fun.PlayAudio(soundPath),
+                                enableMethod = () => Fun.PlayAudio(soundPath, BotMicrophone.TakesSoundboard),
                                 disableMethod = Audio.StopAllSounds,
                                 toolTip = $"Plays {soundName} through your microphone."
                             });
@@ -174,7 +175,7 @@ namespace iiMenu.Modules.Categories.Sound
                             {
                                 name = soundKey,
                                 displayName = soundName,
-                                method = () => Fun.PlayAudio(soundPath),
+                                method = () => Fun.PlayAudio(soundPath, BotMicrophone.TakesSoundboard),
                                 isTogglable = false,
                                 toolTip = $"Plays {soundName} through your microphone."
                             });
@@ -380,7 +381,7 @@ namespace iiMenu.Modules.Categories.Sound
             {
                 if (Soundboard.OverlapAudio)
                 {
-                    Fun.PlayAudio(soundPath);
+                    Fun.PlayAudio(soundPath, BotMicrophone.TakesSoundboard);
                     playButton.SetEnabled(false);
                     return;
                 }
@@ -696,6 +697,7 @@ namespace iiMenu.Modules.Categories.Sound
                     if (VoiceRecorder.enabled && Networking.InRoom)
                     {
                         var id = Voices.Get().AudioClip(clip, false);
+                        if (id != null) id.BotsOnly = BotMicrophone.TakesSoundboard;
                         Audio.activeSounds[hash] = new Audio.SoundData { Clip = id, AudioClip = clip };
                     }
                 }
@@ -743,7 +745,7 @@ namespace iiMenu.Modules.Categories.Sound
                 StopSoundboardSound(hash);
 
             if (OverlapAudio)
-                Fun.PlayAudio(file);
+                Fun.PlayAudio(file, BotMicrophone.TakesSoundboard);
             else if (Audio.activeSounds.ContainsKey(hash))
                 StopSoundboardSound(hash);
             else
@@ -771,7 +773,7 @@ namespace iiMenu.Modules.Categories.Sound
                 if (ManagerRegistry.NetworkSystem.VoiceConnection.PrimaryRecorder.SourceType == Recorder.InputSourceType.AudioClip)
                     Microphone.FixMicrophone();
                 else
-                    Fun.PlayAudio(file);
+                    Fun.PlayAudio(file, BotMicrophone.TakesSoundboard);
             }
             lastBindPressed = bindPressed;
         }

@@ -21,6 +21,7 @@
 
 using UnityEngine;
 using iiMenu.Core;
+using iiMenu.Libraries.Controls;
 
 namespace iiMenu.Libraries.Networking
 {
@@ -49,12 +50,15 @@ namespace iiMenu.Libraries.Networking
 
         private static bool AnyEnabled => InternalGrab || ExternalGrab;
 
+        // The middle of a rig is at its neck
+        private const float StandHeight = 0.75f;
+        private const float WallDistance = 0.3f;
+        private const float MaxAirTime = 10f;
+
         private static Vector3 velocity;
         private static Vector3 lastHand;
         private static Vector3 handVel;
-        private static float floorY;
-        private static bool hasFloor;
-        private static bool prevGrip;
+        private static float airTime;
         private static int lastFrame = -1;
 
         /// <summary>
@@ -67,9 +71,10 @@ namespace iiMenu.Libraries.Networking
                 return;
             lastFrame = Time.frameCount;
 
-            if (!AnyEnabled || References.RightHand == null || References.InputPoller == null)
+            if (!AnyEnabled || References.RightHand == null)
             {
-                if (Mode != None) Reset();
+                Mode = None;
+                handVel = Vector3.zero;
                 return;
             }
 
@@ -78,60 +83,43 @@ namespace iiMenu.Libraries.Networking
             handVel = Vector3.Lerp(handVel, (hand - lastHand) / dt, 0.5f);
             lastHand = hand;
 
-            bool grip = References.InputPoller.rightControllerGripFloat > 0.75f;
-
-            if (grip)
+            if (Controllers.rightGrab)
             {
                 Mode = Held;
                 Position = hand;
-                velocity = Vector3.zero;
-                hasFloor = false;
             }
-            else if (Mode == Held && prevGrip)
+            else if (Mode == Held)
             {
                 Mode = Airborne;
+                airTime = 0f;
                 velocity = handVel * Mathf.Clamp(ThrowPower, 1, 20) / 10f;
-                floorY = GroundY(Position);
-                hasFloor = true;
             }
+            else if (Mode == Airborne)
+                Fly(dt);
+        }
 
-            if (Mode == Airborne)
+        private static void Fly(float dt)
+        {
+            airTime += dt;
+            velocity.y -= Mathf.Clamp(Gravity, 1, 30) * 0.981f * dt;
+
+            LayerMask mask = References.Player.locomotionEnabledLayers;
+            if (Physics.Raycast(Position, velocity, out RaycastHit wall, velocity.magnitude * dt + WallDistance, mask, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.7f)
+                velocity = Vector3.Reflect(velocity, wall.normal) * 0.5f;
+
+            Vector3 next = Position + velocity * dt;
+            float drop = Mathf.Max(0f, Position.y - next.y);
+            if (velocity.y <= 0f && Physics.Raycast(new Vector3(next.x, Position.y, next.z), Vector3.down, out RaycastHit floor, StandHeight + drop, mask, QueryTriggerInteraction.Ignore))
             {
-                velocity.y -= Mathf.Clamp(Gravity, 1, 30) * 0.981f * dt;
-                Position += velocity * dt;
-
-                if (hasFloor && Position.y <= floorY)
-                {
-                    Position = new Vector3(Position.x, floorY, Position.z);
-                    if (velocity.magnitude < 1f)
-                    {
-                        Mode = None;
-                        velocity = Vector3.zero;
-                    }
-                    else
-                    {
-                        velocity = new Vector3(velocity.x * 0.45f, 0f, velocity.z * 0.45f);
-                    }
-                }
+                next.y = floor.point.y + StandHeight;
+                velocity = new Vector3(velocity.x * 0.6f, velocity.y * -0.3f, velocity.z * 0.6f);
+                if (velocity.magnitude < 1f)
+                    Mode = None;
             }
 
-            prevGrip = grip;
-        }
-
-        private static float GroundY(Vector3 from)
-        {
-            if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 200f, ~0, QueryTriggerInteraction.Ignore))
-                return hit.point.y;
-            return from.y - 1f;
-        }
-
-        private static void Reset()
-        {
-            Mode = None;
-            velocity = Vector3.zero;
-            handVel = Vector3.zero;
-            prevGrip = false;
-            hasFloor = false;
+            Position = next;
+            if (airTime > MaxAirTime)
+                Mode = None;
         }
     }
 }

@@ -27,6 +27,7 @@ using iiMenu.Libraries.Entities;
 using iiMenu.Libraries.Networking.Bots;
 using iiMenu.Modules.Categories;
 using iiMenu.Modules.Classes;
+using iiMenu.Patches.Netcode;
 using iiMenu.Patches.Rigs;
 using System;
 using System.Collections.Concurrent;
@@ -63,6 +64,7 @@ namespace iiMenu.Libraries.Networking
         public static int WalkSpeed = 4;
         public static int FireDelay = 5;
         public static bool CopyMicrophone;
+        public static bool PlaySoundboard;
         public static bool MicVisualizer;
         public static int VisualizerStrength = 5;
         public static bool LaunchProjectiles;
@@ -250,12 +252,12 @@ namespace iiMenu.Libraries.Networking
         {
             Voices voices = Voices.Get();
             voices.PostProcessors.Remove(MicProcessor);
-            voices.PostProcessors.Remove(LevelProcessor);
+            Voices.OutputProcessors.Remove(LevelProcessor);
         }
 
         // Feeds the microphone visualizer: a smoothed, normalized loudness of the
         // local player's mic, pushed to the bots so they can bob with your voice.
-        private static void SampleMicLevel(float[] buffer)
+        private static void SampleMicLevel(float[] buffer, float[] botsOnly)
         {
             float sum = 0f;
             for (int i = 0; i < buffer.Length; i++) sum += buffer[i] * buffer[i];
@@ -310,8 +312,7 @@ namespace iiMenu.Libraries.Networking
             private static readonly List<Connection> connections = new List<Connection>();
             private static float nextSend;
             private static int lastCount = -1;
-            private static readonly List<byte> pendingAudio = new List<byte>();
-            private static float micPhase;
+            private static readonly BotMicrophone botMicrophone = new BotMicrophone("PhotonBotsHost");
 
             public static string Room;
 
@@ -346,7 +347,7 @@ namespace iiMenu.Libraries.Networking
                 }
 
                 lastCount = -1;
-                lock (pendingAudio) pendingAudio.Clear();
+                botMicrophone.Stop();
             }
 
             private static async Task AcceptLoop(CancellationToken token)
@@ -502,32 +503,6 @@ namespace iiMenu.Libraries.Networking
                 }
             }
 
-            private static void TapMicrophone(float[] buffer)
-            {
-                Voices voices = Voices.Get();
-                int channels = Mathf.Max(1, voices.Channels);
-                float step = voices.OutputRate / 16000f;
-
-                lock (pendingAudio)
-                {
-                    if (pendingAudio.Count > 16000 * 2)
-                        pendingAudio.Clear();
-
-                    for (int i = 0; i + channels <= buffer.Length; i += channels)
-                    {
-                        micPhase += 1f;
-                        if (micPhase < step) continue;
-                        micPhase -= step;
-
-                        float sample = 0f;
-                        for (int c = 0; c < channels; c++) sample += buffer[i + c];
-                        short pcm = (short)(Mathf.Clamp(sample / channels, -1f, 1f) * 32767f);
-                        pendingAudio.Add((byte)pcm);
-                        pendingAudio.Add((byte)(pcm >> 8));
-                    }
-                }
-            }
-
             public static void Tick()
             {
                 BotGrab.Tick();
@@ -548,35 +523,21 @@ namespace iiMenu.Libraries.Networking
 
                 Voices voices = Voices.Get();
                 if (MicVisualizer || CopyMicrophone)
-                    voices.PostProcessors[LevelProcessor] = SampleMicLevel;
+                    Voices.OutputProcessors[LevelProcessor] = SampleMicLevel;
                 else
                 {
-                    voices.PostProcessors.Remove(LevelProcessor);
+                    Voices.OutputProcessors.Remove(LevelProcessor);
                     currentMicLevel = 0f;
                 }
 
-                if (CopyMicrophone && count > 0)
+                if ((CopyMicrophone || PlaySoundboard) && count > 0)
                 {
-                    voices.PostProcessors[MicProcessor] = TapMicrophone;
-
-                    byte[] chunk = null;
-                    lock (pendingAudio)
-                    {
-                        if (pendingAudio.Count >= 640)
-                        {
-                            chunk = pendingAudio.ToArray();
-                            pendingAudio.Clear();
-                        }
-                    }
-
+                    byte[] chunk = botMicrophone.Listen(16000, CopyMicrophone);
                     if (chunk != null)
                         SendAll(Frame(0x2, chunk, chunk.Length));
                 }
                 else
-                {
-                    voices.PostProcessors.Remove(MicProcessor);
-                    lock (pendingAudio) pendingAudio.Clear();
-                }
+                    botMicrophone.Stop();
 
                 if (Time.unscaledTime < nextSend || count == 0) return;
                 nextSend = Time.unscaledTime + 0.05f;
@@ -600,7 +561,7 @@ namespace iiMenu.Libraries.Networking
                     mode = Mode, radius = Radius, orbitSpeed = OrbitSpeed, walkSpeed = WalkSpeed, fireDelay = FireDelay,
                     projectile = Projectile.ProjectileMode,
                     fire = LaunchProjectiles,
-                    mic = CopyMicrophone,
+                    mic = CopyMicrophone || PlaySoundboard,
                     grab = BotGrab.InternalGrab ? BotGrab.Mode : 0,
                     grabPos = BotGrab.Position,
                     serializationRate = SerializationRate,
@@ -1020,6 +981,8 @@ namespace iiMenu.Libraries.Networking
                     if (playingLegs)
                     {
                         playingLegs = false;
+                        if (ViewSerialization.OverrideSerialization == HumanRig.HoldBackOwnRig)
+                            ViewSerialization.OverrideSerialization = null;
                         GorillaIK.playerIK?.ResetIKData();
                         rig.enabled = true;
                     }
@@ -1028,6 +991,7 @@ namespace iiMenu.Libraries.Networking
 
                 playingLegs = true;
                 rig.enabled = false;
+                ViewSerialization.OverrideSerialization ??= HumanRig.HoldBackOwnRig;
 
                 if (Vector3.Distance(References.BodyCollider.transform.position, legs.pose.position) > 5f)
                     LocalPlayer.TeleportPlayer(legs.pose.position);

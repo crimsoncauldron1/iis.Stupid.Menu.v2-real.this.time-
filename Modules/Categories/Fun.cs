@@ -4671,7 +4671,7 @@ namespace iiMenu.Modules.Categories
             if (!Mathf.Approximately(References.LocalRig.currentRankedELO, Safety.targetElo) || References.LocalRig.currentRankedSubTierQuest != Safety.targetBadge || References.LocalRig.currentRankedSubTierPC != Safety.targetBadge)
                 References.LocalRig.SetRankedInfo(Safety.targetElo, Safety.targetBadge, Safety.targetBadge);
         }
-        public static void PlayAudio(AudioClip sound, bool disableMicrophone = false)
+        public static void PlayAudio(AudioClip sound, bool disableMicrophone = false, bool botsOnly = false)
         {
             if (sound == null)
             {
@@ -4709,7 +4709,8 @@ namespace iiMenu.Modules.Categories
             {
                 if (Soundboard.LegacySoundboard && Voices.Get().AudioClips.Count == 1)
                     Voices.Get().StopAudioClips();
-                Voices.Get().AudioClip(sound, disableMicrophone);
+                Voices.Clip voice = Voices.Get().AudioClip(sound, disableMicrophone);
+                if (voice != null) voice.BotsOnly = botsOnly;
             }
 
             if (!Soundboard.LoopAudio)
@@ -4719,13 +4720,13 @@ namespace iiMenu.Modules.Categories
             }
         }
 
-        public static void PlayAudio(string file)
+        public static void PlayAudio(string file, bool botsOnly = false)
         {
             if (Networking.InRoom)
             {
                 LoadSoundFromFile(file, clip =>
                 {
-                    PlayAudio(clip);
+                    PlayAudio(clip, false, botsOnly);
                 });
             }
         }

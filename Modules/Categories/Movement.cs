@@ -1443,7 +1443,10 @@ namespace iiMenu.Modules.Categories
                 {
                     Voices.Clip voice = Voices.Get().AudioClip(clip);
                     if (voice != null)
+                    {
                         voice.Volume = sfxSource.volume;
+                        voice.PlaysLocally = true;
+                    }
                 }
             }
 
@@ -1664,7 +1667,10 @@ namespace iiMenu.Modules.Categories
                     {
                         walkVoice = Voices.Get().AudioClip(clip);
                         if (walkVoice != null)
+                        {
                             walkVoice.Looping = true;
+                            walkVoice.PlaysLocally = true;
+                        }
                     }
                 }
                 else
@@ -1689,7 +1695,10 @@ namespace iiMenu.Modules.Categories
                 {
                     musicVoice = Voices.Get().AudioClip(clip);
                     if (musicVoice != null)
+                    {
                         musicVoice.Looping = true;
+                        musicVoice.PlaysLocally = true;
+                    }
                 }
             }
 
@@ -6120,6 +6129,7 @@ namespace iiMenu.Modules.Categories
             private static Vector3 archivePosition;
 
             private static readonly List<GameObject> portedCosmetics = new List<GameObject>();
+            private static readonly List<GameObject> mirrorOnlyParts = new List<GameObject>();
 
             private static void DisableCosmetics()
             {
@@ -6134,6 +6144,14 @@ namespace iiMenu.Modules.Categories
                         portedCosmetics.Add(cosmetic);
                         cosmetic.transform.SetParent(References.LocalRig.headMesh.transform, false);
                         cosmetic.transform.localPosition += new Vector3(0f, 0.1333f, 0.1f);
+
+                        // The headset does not draw this layer, only the PC camera does
+                        foreach (Transform part in cosmetic.GetComponentsInChildren<Transform>(true))
+                            if (part.gameObject.layer == (int)UnityLayer.MirrorOnly)
+                            {
+                                mirrorOnlyParts.Add(part.gameObject);
+                                part.gameObject.layer = (int)UnityLayer.Default;
+                            }
                     }
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
@@ -6153,6 +6171,10 @@ namespace iiMenu.Modules.Categories
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
 
+                foreach (GameObject part in mirrorOnlyParts)
+                    if (part != null) part.layer = (int)UnityLayer.MirrorOnly;
+
+                mirrorOnlyParts.Clear();
                 portedCosmetics.Clear();
             }
 
@@ -6182,6 +6204,117 @@ namespace iiMenu.Modules.Categories
                 }
             }
 
+            private static AnimationClip FindAnimation(Animator animator, Emote emote) =>
+                animator == null ? null : animator.runtimeAnimatorController.animationClips.FirstOrDefault(clip => clip.name == emote.animation);
+
+            /// <summary>An emote that plays out of sight, for photon bots to copy the moves and the sound of.</summary>
+            public sealed class BotEmote
+            {
+                private readonly GameObject rig;
+                private readonly Transform spine;
+                private readonly Voices.Clip voice;
+                private readonly float end;
+                private readonly float pivotHeight;
+
+                public bool Finished => Time.time > end;
+
+                private BotEmote(GameObject rig, Animator animator, AnimationClip animation, Emote emote, float volume)
+                {
+                    this.rig = rig;
+                    spine = rig.transform.Find("KyleRobot/ROOT/Hips/Spine1/Spine2");
+                    pivotHeight = References.LocalRig.transform.InverseTransformPoint(References.LocalRig.transform.Find("rig/body_pivot").position).y;
+
+                    Object.DontDestroyOnLoad(rig);
+                    rig.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    foreach (Renderer renderer in rig.GetComponentsInChildren<Renderer>(true))
+                        renderer.enabled = false;
+
+                    animator.enabled = true;
+                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    animation.wrapMode = emote.loop ? WrapMode.Loop : WrapMode.Default;
+                    animator.Play(animation.name);
+
+                    AudioClip sound = LoadSound(emote.sound);
+                    voice = sound == null ? null : Voices.Get().AudioClip(sound);
+                    if (voice != null)
+                    {
+                        voice.BotsOnly = true;
+                        voice.Looping = emote.loop;
+                        voice.Volume = volume;
+                        voice.Speed = 1f;
+                    }
+
+                    end = emote.loop ? float.PositiveInfinity : Time.time + Mathf.Max(animation.length, sound == null ? 0f : sound.length);
+                }
+
+                public static BotEmote Start(int index, float volume)
+                {
+                    if (index < 0 || index >= AllEmotes.Count || References.LocalRig == null)
+                        return null;
+
+                    if (!IsDownloaded)
+                    {
+                        Open();
+                        return null;
+                    }
+
+                    if (!LoadBundle())
+                        return null;
+
+                    Emote emote = AllEmotes[index];
+                    GameObject spawned = LoadAsset("Rig");
+                    Animator animator = spawned == null ? null : spawned.transform.Find("KyleRobot")?.GetComponent<Animator>();
+                    AnimationClip animation = FindAnimation(animator, emote);
+                    if (animation == null)
+                    {
+                        if (spawned != null)
+                            Object.Destroy(spawned);
+
+                        Notifications.SendFormat("red", "EMOTES", $"The {emote.title.ToLower()} animation is missing.");
+                        return null;
+                    }
+
+                    return new BotEmote(spawned, animator, animation, emote, volume);
+                }
+
+                public void SetVolume(float volume)
+                {
+                    if (voice != null)
+                        voice.Volume = volume;
+                }
+
+                /// <summary>The pose for a bot that faces forward. The position is how far its rig is from where it stands normally.</summary>
+                public HumanBody.Rig Pose()
+                {
+                    Quaternion rotation = fullRotation ? spine.rotation * Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(0f, spine.eulerAngles.y, 0f);
+                    Vector3 position = spine.position - spine.right / 2.5f;
+                    Quaternion toRig = Quaternion.Inverse(rotation);
+
+                    HumanBody.Arm Arm(string path, Quaternion offset)
+                    {
+                        Transform hand = spine.Find(path);
+                        return new HumanBody.Arm { position = toRig * (hand.position - position), rotation = toRig * hand.rotation * offset };
+                    }
+
+                    return new HumanBody.Rig
+                    {
+                        position = position + Vector3.up * (pivotHeight - 1.15f),
+                        rotation = rotation,
+                        head = toRig * spine.Find("Neck/Head").rotation * Quaternion.Euler(0f, 0f, 90f),
+                        left = Arm("LeftShoulder/LeftUpperArm/LeftArm/LeftHand", Quaternion.Euler(0f, 0f, 75f)),
+                        right = Arm("RightShoulder/RightUpperArm/RightArm/RightHand", Quaternion.Euler(180f, 0f, -75f))
+                    };
+                }
+
+                public void Stop()
+                {
+                    if (voice != null)
+                        Voices.Get().StopAudioClip(voice);
+
+                    Object.Destroy(rig);
+                }
+            }
+
             private static bool StartEmote(Emote emote)
             {
                 VRRig rig = References.LocalRig;
@@ -6198,14 +6331,7 @@ namespace iiMenu.Modules.Categories
                 }
 
                 Animator animator = spawned.transform.Find("KyleRobot")?.GetComponent<Animator>();
-                AnimationClip animation = null;
-                if (animator != null)
-                    foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
-                        if (clip.name == emote.animation)
-                        {
-                            animation = clip;
-                            break;
-                        }
+                AnimationClip animation = FindAnimation(animator, emote);
 
                 if (animation == null)
                 {
@@ -6270,6 +6396,7 @@ namespace iiMenu.Modules.Categories
                         voiceClip.Looping = emote.loop;
                         voiceClip.Volume = emoteVolume;
                         voiceClip.Speed = emoteSpeed;
+                        voiceClip.PlaysLocally = true;
                     }
                 }
 
