@@ -674,7 +674,12 @@ namespace iiMenu.Frontend
                 AddSearchButton();
 
             if (!disableReturnButton && (Manager.CurrentCategoryName != "Main" || pageButtonType == 8))
-                AddReturnButton(false);
+            {
+                bool centerDisconnect = pageButtonType == 8 && (templateQuirks & QuirkCenterDisconnect) != 0;
+                AddReturnButton(false, centerDisconnect);
+                if (centerDisconnect && leftExitButton && Manager.CurrentCategoryName != "Main")
+                    AddReturnButton(false);
+            }
 
             if (homeButton && Manager.CurrentCategoryName != "Main")
                 AddReturnButton(true);
@@ -1486,7 +1491,7 @@ namespace iiMenu.Frontend
             return menuShapeMeshes[shape] = mesh;
         }
 
-        public static void AddReturnButton(bool home)
+        public static void AddReturnButton(bool home, bool centerDisconnect = false)
         {
             GameObject buttonObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
             if (!UI.IsKeyboardActive())
@@ -1497,8 +1502,8 @@ namespace iiMenu.Frontend
             buttonObject.transform.localRotation = Quaternion.identity;
 
             buttonObject.transform.localScale = new Vector3(0.09f, 0.102f, 0.08f);
-            bool wideRow = pageButtonType == 8 && !home;
-            bool left = home && leftHomeButton;
+            bool left = home ? leftHomeButton : leftExitButton && !centerDisconnect;
+            bool wideRow = pageButtonType == 8 && !home && !left;
             float cornerY = wideRow ? 0f : NextCornerY(left);
             buttonObject.transform.localPosition = new Vector3(0.56f, cornerY, -0.58f - StretchLength);
 
@@ -1509,7 +1514,6 @@ namespace iiMenu.Frontend
                 buttonObject.transform.localPosition = new Vector3(0.56f, 0f, 0.28f - retRow);
             }
 
-            bool centerDisconnect = wideRow && (templateQuirks & QuirkCenterDisconnect) != 0;
             string target = home ? "Global Home" : centerDisconnect ? "Disconnect" : "Global Return";
             buttonObject.AddComponent<ButtonCollider>().relatedText = target;
 

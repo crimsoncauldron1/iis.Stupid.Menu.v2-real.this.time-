@@ -326,6 +326,7 @@ namespace iiMenu.Frontend
         public static bool disableReturnButton;
         public static bool homeButton;
         public static bool leftHomeButton;
+        public static bool leftExitButton;
         public static bool legacyMenuLoading;
         public static bool enableDebugButton;
 
