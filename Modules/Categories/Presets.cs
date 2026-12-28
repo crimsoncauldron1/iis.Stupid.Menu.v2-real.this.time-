@@ -37,7 +37,6 @@ namespace iiMenu.Modules.Categories
         private static readonly Dictionary<string, object> goldentrophyShaders = new Dictionary<string, object>
         {
             ["Exclude Menu From Shaders"] = false,
-            ["Change Lighting View"] = "Desktop + VR",
             ["Change Lighting Bounce"] = 2,
             ["Change Lighting Reflections"] = 2,
             ["Change Lighting Ray Steps"] = 10,
