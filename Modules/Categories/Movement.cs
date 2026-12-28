@@ -1017,7 +1017,14 @@ namespace iiMenu.Modules.Categories
                 Toggle("WASD Fly");
         }
 
-        private static void WASDLook()
+        public static void StartLook()
+        {
+            float pitch = References.Player.GetControllerTransform(false).parent.eulerAngles.x;
+            wasdPitch = pitch > 180f ? pitch - 360f : pitch;
+            wasdDragging = false;
+        }
+
+        public static void WASDLook()
         {
             Transform parentTransform = References.Player.GetControllerTransform(false).parent;
 
@@ -1319,6 +1326,8 @@ namespace iiMenu.Modules.Categories
 
         private static SourceMovementDriver sourceDriver;
 
+        public static bool SourceNoclip => sourceDriver != null && sourceDriver.Noclip;
+
         public static float sourceJumpHeight = 1f;
         public static float sourceSpeed = 1f;
         public static float sourceAcceleration = 1f;
@@ -1354,6 +1363,9 @@ namespace iiMenu.Modules.Categories
             private static float Friction => 8f * sourceFriction;
             private static float JumpForce => 3f * Mathf.Sqrt(sourceJumpHeight);
             private const float JumpBuffer = 0.1f;
+            private const float NoclipSpeed = 3f;
+            private const float NoclipAccel = 5f;
+            private const float NoclipFriction = 4f;
             private const float Sensitivity = 0.333f;
             private const string SoundPath = "Audio/Mods/Movement/SourceMovement/";
 
@@ -1371,6 +1383,8 @@ namespace iiMenu.Modules.Categories
             private float rotY;
             private bool cursorLocked = true;
             private bool onGround;
+            private bool stickHeld;
+            private readonly List<Collider> passedThrough = new List<Collider>();
             private Voices.Clip musicVoice;
             private Voices.Clip walkVoice;
 
@@ -1380,6 +1394,8 @@ namespace iiMenu.Modules.Categories
             private static bool CanNetwork => iiMenu.Core.Networking.InRoom && iiMenu.Patches.Voice.VoiceRecorder.enabled;
             private static bool NetworkedBgm => !Manager.GetIndex("Disable Source Networked BGM").enabled;
             private static bool HeadRotation => Manager.GetIndex("Source Head Rotation").enabled;
+
+            public bool Noclip { get; private set; }
 
             private void Awake()
             {
@@ -1437,7 +1453,15 @@ namespace iiMenu.Modules.Categories
                     lastJumpPress = Time.time;
 
                 if (XRSettings.isDeviceActive)
+                {
+                    if (leftJoystickClick && !stickHeld)
+                        SetNoclip(!Noclip);
+                    stickHeld = leftJoystickClick;
                     return;
+                }
+
+                if (UnityInput.GetKeyDown(Key.V) && !menu && !FortniteEmotes.IsPlaying)
+                    SetNoclip(!Noclip);
 
                 if (UnityInput.GetKeyDown(Key.C))
                     cursorLocked = !cursorLocked;
@@ -1458,9 +1482,91 @@ namespace iiMenu.Modules.Categories
                     References.LocalRig.head.rigTarget.rotation = References.HeadCollider.transform.rotation;
             }
 
+            private void SetNoclip(bool on)
+            {
+                if (Noclip == on)
+                    return;
+
+                Noclip = on;
+                if (on)
+                {
+                    int solid = References.Player.locomotionEnabledLayers;
+                    foreach (Collider collider in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    {
+                        if (!collider.enabled || collider.isTrigger || (solid & (1 << collider.gameObject.layer)) == 0)
+                            continue;
+                        if (collider.attachedRigidbody != null && !collider.attachedRigidbody.isKinematic)
+                            continue;
+
+                        collider.enabled = false;
+                        passedThrough.Add(collider);
+                    }
+
+                    References.Player.SetGravityOverride(this, _ => { });
+                    onGround = false;
+                    fastStartTime = -1f;
+                    StopSoundtrack();
+                    UpdateWalkSound(false);
+                    return;
+                }
+
+                foreach (Collider collider in passedThrough)
+                    if (collider != null)
+                        collider.enabled = true;
+
+                passedThrough.Clear();
+                References.Player.UnsetGravityOverride(this);
+            }
+
+            private void Fly(Rigidbody body)
+            {
+                Transform look = References.HeadCollider.transform;
+                Vector3 wish = Vector3.zero;
+
+                if (!menu)
+                {
+                    if (UnityInput.GetKey(Key.W)) wish += look.forward;
+                    if (UnityInput.GetKey(Key.S)) wish -= look.forward;
+                    if (UnityInput.GetKey(Key.D)) wish += look.right;
+                    if (UnityInput.GetKey(Key.A)) wish -= look.right;
+                    if (UnityInput.GetKey(Key.Space)) wish += Vector3.up;
+                    if (UnityInput.GetKey(Key.LeftCtrl)) wish -= Vector3.up;
+
+                    bool vr = XRSettings.isDeviceActive;
+                    Vector2 stick = vr ? leftJoystick : gamepadMove;
+                    if (stick.magnitude > 0.05f)
+                        wish += look.forward * stick.y + look.right * stick.x;
+                    float rise = vr ? rightJoystick.y : gamepadVertical;
+                    if (Mathf.Abs(rise) > 0.1f)
+                        wish += Vector3.up * rise;
+                }
+
+                float top = MaxSpeed * NoclipSpeed;
+                if (UnityInput.GetKey(Key.LeftShift))
+                    top /= 2f;
+
+                Vector3 velocity = body.linearVelocity;
+                float speed = velocity.magnitude;
+                if (speed > 0f)
+                    velocity *= Mathf.Max(speed - Mathf.Max(speed, top / 4f) * NoclipFriction * Time.fixedDeltaTime, 0f) / speed;
+
+                wish = Vector3.ClampMagnitude(wish, 1f) * top;
+                float missing = wish.magnitude - Vector3.Dot(velocity, wish.normalized);
+                if (missing > 0f)
+                    velocity += wish.normalized * Mathf.Min(missing, NoclipAccel * wish.magnitude * Time.fixedDeltaTime);
+
+                body.linearVelocity = velocity;
+            }
+
             private void FixedUpdate()
             {
                 Rigidbody body = References.Rigidbody;
+                if (Noclip)
+                {
+                    Fly(body);
+                    return;
+                }
+
                 Vector2 input = Vector2.zero;
 
                 if (!menu)
@@ -1541,7 +1647,7 @@ namespace iiMenu.Modules.Categories
                 return new Vector3(0f, JumpForce - yVelocity, 0f);
             }
 
-            private bool CheckGround() =>
+            private bool CheckGround() => HumanRig.Standing ? HumanRig.Grounded :
                 Physics.Raycast(new Ray(References.BodyCollider.transform.position, Vector3.down), References.BodyCollider.bounds.extents.y + 0.1f, References.Player.locomotionEnabledLayers);
 
             private void UpdateWalkSound(bool walking)
@@ -1607,6 +1713,7 @@ namespace iiMenu.Modules.Categories
 
             private void OnDestroy()
             {
+                SetNoclip(false);
                 StopVoice(ref musicVoice);
                 StopVoice(ref walkVoice);
 
@@ -5829,6 +5936,11 @@ namespace iiMenu.Modules.Categories
 
             public static bool IsPlaying => kyle != null;
 
+            /// <summary>The emote plays in place while you watch it from the front.</summary>
+            public static bool Detached => kyle != null && !sessionTraversal;
+
+            public static Animator Body => kyle == null ? null : kyle.transform.Find("KyleRobot")?.GetComponent<Animator>();
+
             private static string[] emoteNames;
             public static string[] EmoteNames => emoteNames ??= AllEmotes.ConvertAll(emote => DisplayTitle(emote.title)).ToArray();
 
@@ -6128,6 +6240,9 @@ namespace iiMenu.Modules.Categories
                 animation.wrapMode = emote.loop ? WrapMode.Loop : WrapMode.Default;
                 animator.Play(animation.name);
 
+                if (HumanRig.Standing)
+                    kyle.transform.position = HumanRig.Feet;
+
                 CurlFingers(emote.fingers);
 
                 AudioClip sound = LoadSound(emote.sound);
@@ -6327,6 +6442,9 @@ namespace iiMenu.Modules.Categories
                     // Poses and custom animations also come through here and keep the way they were placed.
                     if (active >= 0)
                         kyle.transform.rotation = Quaternion.Euler(0f, GorillaTagger.Instance.bodyCollider.transform.eulerAngles.y, 0f);
+
+                    if (HumanRig.Standing)
+                        kyle.transform.position = HumanRig.Feet;
                 }
                 else
                 {
@@ -6335,6 +6453,9 @@ namespace iiMenu.Modules.Categories
                     GorillaTagger.Instance.rightHandTransform.position = GorillaTagger.Instance.bodyCollider.transform.position;
                     GorillaTagger.Instance.rigidbody.linearVelocity = Vector3.zero;
                 }
+
+                if (HumanRig.Standing)
+                    return;
 
                 rig.transform.position = spine.position - spine.right / 2.5f;
                 rig.transform.rotation = fullRotation ? spine.rotation * Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(0f, spine.rotation.eulerAngles.y, 0f);

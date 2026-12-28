@@ -21,6 +21,7 @@
 
 using GorillaLocomotion;
 using HarmonyLib;
+using iiMenu.Modules.Classes;
 
 namespace iiMenu.Patches.Locomotion
 {
@@ -28,14 +29,17 @@ namespace iiMenu.Patches.Locomotion
     public class SourceMovementPatch
     {
         public static bool enabled;
+        private static bool held;
 
         private static readonly AccessTools.FieldRef<GTPlayer, GTPlayer.HandState> LeftHand = AccessTools.FieldRefAccess<GTPlayer, GTPlayer.HandState>("leftHand");
         private static readonly AccessTools.FieldRef<GTPlayer, GTPlayer.HandState> RightHand = AccessTools.FieldRefAccess<GTPlayer, GTPlayer.HandState>("rightHand");
 
         public static void Prefix(GTPlayer __instance)
         {
-            if (enabled)
-                Set(__instance, true);
+            bool hold = enabled || HumanRig.HoldsHands;
+            if (hold || held)
+                Set(__instance, hold);
+            held = hold;
         }
 
         public static void Release()

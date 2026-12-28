@@ -49,10 +49,7 @@ namespace iiMenu.Patches.Netcode
             if (delay != null)
             {
                 InputStruct delayed = data;
-                InputStruct newest = data;
-                if (antiBodyTracking)
-                    StraightenBody(__instance, ref newest);
-                Modules.Classes.LagGhost.Receive(__instance, newest);
+                Modules.Classes.LagGhost.Receive(__instance, data);
 
                 Coroutines.instance.StartCoroutine(
                     Serialization.SerializationDelay(() =>
@@ -71,43 +68,51 @@ namespace iiMenu.Patches.Netcode
                 return false;
             }
 
-            if (antiBodyTracking)
-                StraightenBody(__instance, ref data);
-
             return true;
         }
 
-        // Head and hands are sent relative to the body, so they are moved back to where they were in the world
-        private static void StraightenBody(VRRig rig, ref InputStruct data)
+        // Runs after the game has read the update, so it does not matter how the update was packed
+        private static void StraightenBody(VRRig rig)
         {
-            Quaternion body = BitPackUtils.UnpackQuaternionFromNetwork(data.rotation);
-            Quaternion head = body * BitPackUtils.UnpackQuaternionFromNetwork(data.headRotation);
-            Quaternion straight = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
-            Vector3 position = BitPackUtils.UnpackWorldPosFromNetwork(data.position);
+            Vector3 position = rig.syncPos, left = rig.leftHand.syncPos, right = rig.rightHand.syncPos;
+            Straighten(rig, ref position, ref rig.syncRotation, ref rig.head.syncRotation,
+                ref left, ref rig.leftHand.syncRotation, ref right, ref rig.rightHand.syncRotation);
+
+            rig.syncPos = position;
+            rig.leftHand.syncPos = left;
+            rig.rightHand.syncPos = right;
+
+            GorillaIK ik = rig.myIk != null ? rig.myIk : rig.GetComponent<GorillaIK>();
+            if (ik != null)
+                ik.targetBodyRot = ik.bodyInitialRot;
+        }
+
+        // Head and hands are relative to the body, so they are moved back to where they were in the world
+        public static void Straighten(VRRig rig, ref Vector3 position, ref Quaternion body, ref Quaternion head,
+            ref Vector3 leftPosition, ref Quaternion leftRotation, ref Vector3 rightPosition, ref Quaternion rightRotation)
+        {
+            Quaternion worldHead = body * head;
+            Quaternion straight = Quaternion.Euler(0f, worldHead.eulerAngles.y, 0f);
             Vector3 straightPosition = position + (straight * rig.headBodyOffset - body * rig.headBodyOffset) * rig.scaleFactor;
 
             Quaternion turn = Quaternion.Inverse(straight) * body;
             Vector3 shift = Quaternion.Inverse(straight) * (position - straightPosition) / Mathf.Max(0.01f, rig.scaleFactor);
 
-            long MoveHand(long packed)
-            {
-                BitPackUtils.UnpackHandPosRotFromNetwork(packed, out Vector3 handPosition, out Quaternion handRotation);
-                return BitPackUtils.PackHandPosRotForNetwork(turn * handPosition + shift, turn * handRotation);
-            }
-
-            data.leftHandLong = MoveHand(data.leftHandLong);
-            data.rightHandLong = MoveHand(data.rightHandLong);
-            data.headRotation = BitPackUtils.PackQuaternionForNetwork(Quaternion.Inverse(straight) * head);
-            data.rotation = BitPackUtils.PackQuaternionForNetwork(straight);
-            data.position = BitPackUtils.PackWorldPosForNetwork(straightPosition);
-
-            if (rig.myIk == null)
-                rig.myIk = rig.GetComponent<GorillaIK>();
-            if (rig.myIk != null)
-                data.bodyRotation = BitPackUtils.PackQuaternionForNetwork(rig.myIk.bodyInitialRot);
+            leftPosition = turn * leftPosition + shift;
+            leftRotation = turn * leftRotation;
+            rightPosition = turn * rightPosition + shift;
+            rightRotation = turn * rightRotation;
+            head = Quaternion.Inverse(straight) * worldHead;
+            body = straight;
+            position = straightPosition;
         }
 
-        public static void Postfix(VRRig __instance, InputStruct data) =>
+        public static void Postfix(VRRig __instance, bool __runOriginal)
+        {
+            if (antiBodyTracking && __runOriginal)
+                StraightenBody(__instance);
+
             OnPlayerSerialize?.Invoke(__instance);
+        }
     }
 }

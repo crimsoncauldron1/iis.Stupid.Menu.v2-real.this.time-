@@ -22,6 +22,7 @@
 using GorillaExtensions;
 using iiMenu.Extensions;
 using iiMenu.Modules.Categories;
+using iiMenu.Patches.Netcode;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -36,7 +37,7 @@ namespace iiMenu.Modules.Classes
     {
         private const float Opacity = 0.5f;
 
-        private sealed class Ghost
+        internal sealed class Ghost
         {
             public GameObject Holder;
             public SkinnedMeshRenderer Skin;
@@ -48,11 +49,11 @@ namespace iiMenu.Modules.Classes
             public Arm Left;
             public Arm Right;
             public Quaternion HeadSpace;
-            public Quaternion HeadRotation;
+            public Quaternion HeadRotation = Quaternion.identity;
             public Quaternion BodyRotation;
         }
 
-        private sealed class Arm
+        internal sealed class Arm
         {
             public Transform Upper;
             public Transform Lower;
@@ -61,7 +62,7 @@ namespace iiMenu.Modules.Classes
             public Quaternion LowerRest;
             public Matrix4x4 Space;
             public Vector3 Position;
-            public Quaternion Rotation;
+            public Quaternion Rotation = Quaternion.identity;
             public Vector3 Elbow;
         }
 
@@ -83,7 +84,7 @@ namespace iiMenu.Modules.Classes
                 if (rig.isLocal || rig.mainSkin == null) continue;
 
                 if (!ghosts.TryGetValue(rig, out Ghost ghost))
-                    ghosts[rig] = ghost = Create(rig);
+                    ghosts[rig] = ghost = Create(rig, false);
 
                 Pose(rig, ghost, pair.Value);
 
@@ -110,7 +111,7 @@ namespace iiMenu.Modules.Classes
             Object.Destroy(ghost.Material);
         }
 
-        private static Ghost Create(VRRig rig)
+        internal static Ghost Create(VRRig rig, bool solid)
         {
             GorillaIK ik = rig.myIk != null ? rig.myIk : rig.GetComponent<GorillaIK>();
             Ghost ghost = new Ghost { Holder = new GameObject("iiMenu_LagGhost") };
@@ -144,23 +145,41 @@ namespace iiMenu.Modules.Classes
             ghost.HeadSpace = Space(rig.head.rigTarget).rotation;
 
             SkinnedMeshRenderer source = rig.mainSkin;
-            if (whiteMesh == null)
+            if (whiteMesh == null && !solid)
             {
                 // The shader multiplies by the mesh's own colors
                 whiteMesh = Object.Instantiate(source.sharedMesh);
                 whiteMesh.colors32 = Enumerable.Repeat((Color32)Color.white, whiteMesh.vertexCount).ToArray();
             }
 
-            ghost.Material = new Material(GameObj.FindShader("GUI/Text Shader"));
+            if (!solid)
+                ghost.Material = new Material(GameObj.FindShader("GUI/Text Shader"));
             GameObject skin = new GameObject("Skin");
             skin.transform.SetParent(ghost.Holder.transform, false);
             ghost.Skin = skin.AddComponent<SkinnedMeshRenderer>();
-            ghost.Skin.sharedMesh = whiteMesh;
+            ghost.Skin.sharedMesh = solid ? source.sharedMesh : whiteMesh;
             ghost.Skin.bones = source.bones.Select(Copy).ToArray();
             ghost.Skin.rootBone = source.rootBone == null ? null : Copy(source.rootBone);
             ghost.Skin.localBounds = source.localBounds;
-            ghost.Skin.sharedMaterials = Enumerable.Repeat(ghost.Material, whiteMesh.subMeshCount).ToArray();
+            ghost.Skin.sharedMaterials = solid ? source.sharedMaterials : Enumerable.Repeat(ghost.Material, whiteMesh.subMeshCount).ToArray();
             return ghost;
+        }
+
+        internal static void Place(Ghost ghost, VRRig rig, HumanBody.Rig pose)
+        {
+            Transform root = ghost.Holder.transform;
+            root.SetPositionAndRotation(pose.position, pose.rotation);
+            root.localScale = Vector3.one;
+            ghost.Body.localRotation = rig.myIk.bodyInitialRot;
+            ghost.Head.rotation = pose.rotation * pose.head;
+            PlaceArm(root, ghost.Left, pose.left);
+            PlaceArm(root, ghost.Right, pose.right);
+        }
+
+        private static void PlaceArm(Transform root, Arm arm, HumanBody.Arm pose)
+        {
+            SolveArm(arm.Upper, arm.Lower, arm.Hand, arm.UpperRest, arm.LowerRest, root.TransformPoint(pose.position), pose.elbow);
+            arm.Hand.rotation = root.rotation * pose.rotation;
         }
 
         private static void Pose(VRRig rig, Ghost ghost, InputStruct data)
@@ -173,6 +192,15 @@ namespace iiMenu.Modules.Classes
             Quaternion rotation = root.rotation;
             rotation.SetValueSafe(BitPackUtils.UnpackQuaternionFromNetwork(data.rotation));
 
+            Quaternion head = ghost.HeadRotation;
+            head.SetValueSafe(BitPackUtils.UnpackQuaternionFromNetwork(data.headRotation));
+            ReadHand(ghost.Left, data.leftHandLong, out Vector3 leftPosition, out Quaternion leftRotation);
+            ReadHand(ghost.Right, data.rightHandLong, out Vector3 rightPosition, out Quaternion rightRotation);
+
+            bool straighten = RigSerialization.antiBodyTracking;
+            if (straighten)
+                RigSerialization.Straighten(rig, ref position, ref rotation, ref head, ref leftPosition, ref leftRotation, ref rightPosition, ref rightRotation);
+
             bool teleported = (data.packedFields & 0x100) != 0 && (position - root.position).sqrMagnitude > 1f;
             bool snap = !ghost.Placed || teleported;
             ghost.Placed = true;
@@ -183,27 +211,29 @@ namespace iiMenu.Modules.Classes
             root.localScale = Vector3.one * rig.scaleFactor;
 
             Quaternion body = ik.bodyInitialRot;
-            if (data.usingNewIK)
+            if (data.usingNewIK && !straighten)
                 body.SetValueSafe(BitPackUtils.UnpackQuaternionFromNetwork(data.bodyRotation));
             ghost.BodyRotation = snap ? body : Quaternion.Lerp(ghost.BodyRotation, body, blend);
             ghost.Body.localRotation = ghost.BodyRotation;
 
-            Quaternion head = snap ? Quaternion.identity : ghost.HeadRotation;
-            head.SetValueSafe(BitPackUtils.UnpackQuaternionFromNetwork(data.headRotation));
             ghost.HeadRotation = snap ? head : Quaternion.Lerp(ghost.HeadRotation, head, blend);
             ghost.Head.rotation = root.rotation * ghost.HeadSpace * ghost.HeadRotation;
 
-            PoseArm(root, ghost.Left, data.leftHandLong, data.usingNewIK, data.leftUpperArmRotation, snap, blend);
-            PoseArm(root, ghost.Right, data.rightHandLong, data.usingNewIK, data.rightUpperArmRotation, snap, blend);
+            PoseArm(root, ghost.Left, leftPosition, leftRotation, data.usingNewIK, data.leftUpperArmRotation, snap, blend);
+            PoseArm(root, ghost.Right, rightPosition, rightRotation, data.usingNewIK, data.rightUpperArmRotation, snap, blend);
         }
 
-        private static void PoseArm(Transform root, Arm arm, long packed, bool useElbow, int packedElbow, bool snap, float blend)
+        private static void ReadHand(Arm arm, long packed, out Vector3 position, out Quaternion rotation)
         {
             BitPackUtils.UnpackHandPosRotFromNetwork(packed, out Vector3 sentPosition, out Quaternion sentRotation);
-            Vector3 position = arm.Position;
+            position = arm.Position;
             position.SetValueSafe(sentPosition);
-            Quaternion rotation = snap ? Quaternion.identity : arm.Rotation;
+            rotation = arm.Rotation;
             rotation.SetValueSafe(sentRotation);
+        }
+
+        private static void PoseArm(Transform root, Arm arm, Vector3 position, Quaternion rotation, bool useElbow, int packedElbow, bool snap, float blend)
+        {
             arm.Position = snap ? position : Vector3.Lerp(arm.Position, position, blend);
             arm.Rotation = snap ? rotation : Quaternion.Lerp(arm.Rotation, rotation, blend);
 

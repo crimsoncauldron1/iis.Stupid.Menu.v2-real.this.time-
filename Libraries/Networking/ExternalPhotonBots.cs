@@ -23,6 +23,7 @@ using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Networking.Bots;
 using iiMenu.Modules;
+using iiMenu.Modules.Classes;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -251,7 +252,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "25";
+        private const string EngineVersion = "26";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -1003,6 +1004,9 @@ namespace iiMenu.Libraries.Networking
                 try { client.Close(); } catch { }
             }
         }
+
+        public static void SendLegs(HumanRig.LegsPacket legs) =>
+            Broadcast("{\"t\":\"legs\",\"d\":" + JsonUtility.ToJson(legs) + "}");
 
         private static void Broadcast(string json)
         {

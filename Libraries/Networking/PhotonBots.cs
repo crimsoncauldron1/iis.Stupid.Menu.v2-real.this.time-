@@ -20,10 +20,12 @@
  */
 using Photon.Pun;
 using iiMenu.Core;
+using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Entities;
 using iiMenu.Libraries.Networking.Bots;
 using iiMenu.Modules.Categories;
+using iiMenu.Modules.Classes;
 using iiMenu.Patches.Rigs;
 using System;
 using System.Collections.Concurrent;
@@ -137,6 +139,9 @@ namespace iiMenu.Libraries.Networking
             public bool fire, mic, spazArms, spazRig, jumpscare;
             public string room;
         }
+
+        public static void SendLegs(HumanRig.LegsPacket legs) =>
+            Host.Broadcast("{\"t\":\"legs\",\"d\":" + JsonUtility.ToJson(legs) + "}");
 
         [Serializable]
         private class SyncJoin
@@ -620,6 +625,9 @@ namespace iiMenu.Libraries.Networking
 
             private static State state;
             private static Slot slot = new Slot { i = 0, n = 1 };
+            private static HumanRig.LegsPacket legs;
+            private static float legsArrived, nextLegsColor;
+            private static bool legsPending, playingLegs;
             private static float nextFire;
             private static float nextJoin;
             private static float nextOptimize;
@@ -768,6 +776,11 @@ namespace iiMenu.Libraries.Networking
                     switch (kind)
                     {
                         case "state": state = JsonUtility.FromJson<State>(data); break;
+                        case "legs":
+                            legs = JsonUtility.FromJson<HumanRig.LegsPacket>(data);
+                            legsArrived = Time.unscaledTime;
+                            legsPending = true;
+                            break;
                         case "slot": slot = JsonUtility.FromJson<Slot>(data); break;
                         case "sync":
                             pendingSync = JsonUtility.FromJson<SyncJoin>(data);
@@ -912,6 +925,9 @@ namespace iiMenu.Libraries.Networking
                     return;
 
                 ApplyOptions(s);
+                if (PlayLegs())
+                    return;
+
                 Move(s);
 
                 if (s.snappy && Time.unscaledTime >= nextSnappy)
@@ -987,6 +1003,47 @@ namespace iiMenu.Libraries.Networking
                     spazRigApplied = s.spazRig;
                     Rig.SetBodyPatch(s.spazRig, Torso.PoseMode.SpazRig);
                 }
+            }
+
+            // Our rig is the legs of the main client's human rig for as long as they keep coming in.
+            private static bool PlayLegs()
+            {
+                VRRig rig = References.LocalRig;
+                if (legs == null || slot.i != 0 || Time.unscaledTime > legsArrived + 0.5f)
+                {
+                    if (playingLegs)
+                    {
+                        playingLegs = false;
+                        GorillaIK.playerIK?.ResetIKData();
+                        rig.enabled = true;
+                    }
+                    return false;
+                }
+
+                playingLegs = true;
+                rig.enabled = false;
+
+                if (Vector3.Distance(References.BodyCollider.transform.position, legs.pose.position) > 5f)
+                    LocalPlayer.TeleportPlayer(legs.pose.position);
+
+                Color color = new Color(legs.r, legs.g, legs.b);
+                Color mine = rig.playerColor;
+                if (Time.unscaledTime > nextLegsColor && Mathf.Abs(mine.r - color.r) + Mathf.Abs(mine.g - color.g) + Mathf.Abs(mine.b - color.b) > 0.03f)
+                {
+                    nextLegsColor = Time.unscaledTime + 5f;
+                    LocalPlayer.ChangeColor(color);
+                }
+
+                if (LocalPlayer.ChangingColor)
+                    return true;
+
+                HumanRig.Pose(rig, legs.pose);
+                if (legsPending)
+                {
+                    legsPending = false;
+                    Serialization.SendSerialize(rig.GetPhotonView());
+                }
+                return true;
             }
 
             private static void OverrideRig(State s)
