@@ -24,6 +24,7 @@ using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Networking;
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace iiMenu.Patches.Netcode
 {
@@ -31,12 +32,13 @@ namespace iiMenu.Patches.Netcode
     public class RigSerialization
     {
         public static bool stopSerialization;
+        public static bool antiBodyTracking;
         public static float? delay;
 
         public static readonly HashSet<VRRig> skippedRigs = new HashSet<VRRig>();
 
         public static event Action<VRRig> OnPlayerSerialize;
-        public static bool Prefix(VRRig __instance, InputStruct data)
+        public static bool Prefix(VRRig __instance, ref InputStruct data)
         {
             if (stopSerialization)
                 return false;
@@ -46,6 +48,7 @@ namespace iiMenu.Patches.Netcode
 
             if (delay != null)
             {
+                InputStruct delayed = data;
                 Coroutines.instance.StartCoroutine(
                     Serialization.SerializationDelay(() =>
                     {
@@ -53,7 +56,7 @@ namespace iiMenu.Patches.Netcode
                         delay = null;
                         try
                         {
-                            __instance.SerializeReadShared(data);
+                            __instance.SerializeReadShared(delayed);
                         }
                         catch (Exception swallowed) { iiMenu.Core.Logs.Debug(swallowed); }
                         delay = oldDelay;
@@ -63,7 +66,40 @@ namespace iiMenu.Patches.Netcode
                 return false;
             }
 
+            if (antiBodyTracking)
+                StraightenBody(__instance, ref data);
+
             return true;
+        }
+
+        // Head and hands are sent relative to the body, so they are moved back to where they were in the world
+        private static void StraightenBody(VRRig rig, ref InputStruct data)
+        {
+            Quaternion body = BitPackUtils.UnpackQuaternionFromNetwork(data.rotation);
+            Quaternion head = body * BitPackUtils.UnpackQuaternionFromNetwork(data.headRotation);
+            Quaternion straight = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+            Vector3 position = BitPackUtils.UnpackWorldPosFromNetwork(data.position);
+            Vector3 straightPosition = position + (straight * rig.headBodyOffset - body * rig.headBodyOffset) * rig.scaleFactor;
+
+            Quaternion turn = Quaternion.Inverse(straight) * body;
+            Vector3 shift = Quaternion.Inverse(straight) * (position - straightPosition) / Mathf.Max(0.01f, rig.scaleFactor);
+
+            long MoveHand(long packed)
+            {
+                BitPackUtils.UnpackHandPosRotFromNetwork(packed, out Vector3 handPosition, out Quaternion handRotation);
+                return BitPackUtils.PackHandPosRotForNetwork(turn * handPosition + shift, turn * handRotation);
+            }
+
+            data.leftHandLong = MoveHand(data.leftHandLong);
+            data.rightHandLong = MoveHand(data.rightHandLong);
+            data.headRotation = BitPackUtils.PackQuaternionForNetwork(Quaternion.Inverse(straight) * head);
+            data.rotation = BitPackUtils.PackQuaternionForNetwork(straight);
+            data.position = BitPackUtils.PackWorldPosForNetwork(straightPosition);
+
+            if (rig.myIk == null)
+                rig.myIk = rig.GetComponent<GorillaIK>();
+            if (rig.myIk != null)
+                data.bodyRotation = BitPackUtils.PackQuaternionForNetwork(rig.myIk.bodyInitialRot);
         }
 
         public static void Postfix(VRRig __instance, InputStruct data) =>
