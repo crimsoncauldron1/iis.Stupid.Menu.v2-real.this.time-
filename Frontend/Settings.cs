@@ -412,7 +412,7 @@ namespace iiMenu.Frontend
         public class WatchInfo
         {
             public GameObject gameObject;
-            public TextMeshProUGUI text;
+            public TMP_Text text;
             public GameObject shell;
             public Image indicator;
 
@@ -429,7 +429,7 @@ namespace iiMenu.Frontend
             }
         }
 
-        public static List<WatchInfo> Watches = new List<WatchInfo>();
+        public static readonly WatchInfo[] Watches = new WatchInfo[2];
 
         public static readonly List<string> favorites = new List<string> { "Exit Favorite Mods" };
         public static readonly List<string> skipButtons = new List<string> { };

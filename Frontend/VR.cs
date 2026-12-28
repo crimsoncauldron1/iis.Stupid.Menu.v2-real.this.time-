@@ -286,7 +286,7 @@ namespace iiMenu.Frontend
         {
             try
             {
-                if (watchMenu)
+                if (watchMenu && Watches[0] != null)
                 {
                     Module[] toSortOf = Manager.modules[Manager.CurrentCategoryName];
 
@@ -299,7 +299,7 @@ namespace iiMenu.Frontend
                         watchMenuIndex = Mathf.Clamp(watchMenuIndex, 0, toSortOf.Length - 1);
                     }
 
-                    TextMeshProUGUI watchText = Watches[0].text;
+                    TMP_Text watchText = Watches[0].text;
 
                     string text = toSortOf[watchMenuIndex].name;
 

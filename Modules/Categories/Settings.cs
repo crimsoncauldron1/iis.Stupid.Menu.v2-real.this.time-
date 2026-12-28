@@ -4367,7 +4367,7 @@ exit 0";
         {
             isSearching = false;
             watchMenu = true;
-            Watches[0].gameObject.SetActive(true);
+            Visual.ShowWatch(0);
             Watches[0].indicator.gameObject.SetActive(true);
         }
         public static void CheckWatchMenu()
@@ -4375,7 +4375,7 @@ exit 0";
             if (watchTimer == 0)
                 watchTimer = Time.time + 7f;
 
-            if (leftJoystick.sqrMagnitude > 0.1f * 0.1f)
+            if ((rightHand ? rightJoystick : leftJoystick).sqrMagnitude > 0.1f * 0.1f)
             {
                 watchTimer = 0;
                 watchUsed = true;
@@ -4393,7 +4393,7 @@ exit 0";
             watchMenu = false;
             watchUsed = false;
             watchTimer = 0;
-            Watches[0].gameObject.SetActive(false);
+            Visual.HideWatch(0);
         }
 
         public static void ApplyMenuLanguage(int index)

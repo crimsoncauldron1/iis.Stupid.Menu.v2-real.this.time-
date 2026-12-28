@@ -2170,60 +2170,61 @@ namespace iiMenu.Modules.Categories
             }
         }
 
-        public static void InstantiateWatch()
+        public static void ShowWatch(int index)
         {
-            GameObject mainwatch = References.LocalRig.transform.Find("rig/hand.L/huntcomputer (1)").gameObject;
-            GameObject watch = Object.Instantiate(mainwatch,
-                rightHand ? References.LocalRig.transform.Find("rig/hand.R").transform
-                          : References.LocalRig.transform.Find("rig/hand.L").transform, false);
+            HideWatch(index);
 
-            Object.DestroyImmediate(watch.GetComponent<GorillaHuntComputer>());
+            GorillaHuntComputer original = References.LocalRig.GetComponentInChildren<GorillaHuntComputer>(true);
+            GameObject watch = Object.Instantiate(original.gameObject, References.LocalRig.transform.Find(rightHand ? "rig/hand.R" : "rig/hand.L"), false);
 
-            Transform anchor = watch.transform.Find("HuntWatch_ScreenLocal/Canvas/Anchor");
-            anchor.Find("Hat").gameObject.SetActive(false);
-            anchor.Find("Face").gameObject.SetActive(false);
-            anchor.Find("Material").gameObject.SetActive(false);
-            anchor.Find("Right Hand").gameObject.SetActive(false);
-            anchor.Find("Left Hand").gameObject.SetActive(false);
+            GorillaHuntComputer computer = watch.GetComponent<GorillaHuntComputer>();
+            foreach (Image image in new[] { computer.material, computer.hat, computer.face, computer.shirt, computer.leftHand, computer.rightHand })
+                image.gameObject.SetActive(false);
 
-            GameObject shell = watch.transform.Find("HuntWatch_ScreenLocal").gameObject;
-
+            Transform shell = computer.text.GetComponentInParent<Canvas>(true).transform.parent;
             if (rightHand)
             {
-                shell.transform.localRotation = Quaternion.Euler(0f, 140f, 0f);
-                shell.transform.parent.localPosition += new Vector3(0.025f, 0f, 0f);
-                shell.transform.localPosition += new Vector3(0.025f, 0f, -0.035f);
+                watch.transform.localPosition += new Vector3(0.025f, 0f, 0f);
+                shell.parent.localPosition += new Vector3(0.025f, 0f, -0.035f);
+                shell.parent.localRotation = Quaternion.Euler(0f, 140f, 0f);
             }
 
-            GameObject textObject = anchor.Find("Text").gameObject;
-            Object.DestroyImmediate(textObject.GetComponent<Text>());
+            TMP_Text text = computer.text;
+            text.fontSizeMax = text.fontSize;
+            text.fontSizeMin = 1f;
+            text.enableAutoSizing = true;
+            text.SafeSetWrappingMode(TextWrappingModes.Normal);
+            text.SafeSetOverflowMode(TextOverflowModes.Truncate);
 
-            TextMeshProUGUI tmp = textObject.AddComponent<TextMeshProUGUI>();
-            tmp.SafeSetFont(activeFont);
-            tmp.SafeSetFontStyle(activeFontStyle);
-            tmp.SafeSetFontSize(10);
-            tmp.SafeSetWrappingMode(TextWrappingModes.Normal);
-            tmp.SafeSetOverflowMode(TextOverflowModes.Truncate);
-
-            Watches.Add(new WatchInfo
+            Watches[index] = new WatchInfo
             {
                 gameObject = watch,
-                text = tmp,
-                shell = shell,
-                indicator = anchor.Find("Left Hand").gameObject.GetComponent<Image>()
-            });
+                text = text,
+                shell = shell.gameObject,
+                indicator = computer.leftHand
+            };
+
+            Object.DestroyImmediate(computer);
+            watch.SetActive(true);
         }
 
-        public static void WatchOn() =>
-            Watches[1].gameObject.SetActive(true);
+        public static void HideWatch(int index)
+        {
+            if (Watches[index] != null)
+                Object.Destroy(Watches[index].gameObject);
+
+            Watches[index] = null;
+        }
+
+        public static void WatchOn() => ShowWatch(1);
         private static bool watchTextMissingLogged;
 
         public static void WatchStep()
         {
-            if (Watches.Count < 2)
+            if (Watches[1] == null)
                 return;
 
-            TextMeshProUGUI tmp = Watches[1].text;
+            TMP_Text tmp = Watches[1].text;
 
             if (tmp)
             {
@@ -2261,8 +2262,7 @@ namespace iiMenu.Modules.Categories
             }
         }
 
-        public static void WatchOff() =>
-             Watches[1].gameObject.SetActive(false);
+        public static void WatchOff() => HideWatch(1);
         public static void DoCustomSkyboxColor()
         {
             GameObject sky = GetObject("Environment Objects/LocalObjects_Prefab/Standard Sky");
@@ -8080,13 +8080,6 @@ namespace iiMenu.Modules.Categories
 
             Manager.modules["Temporary Category"] = buttons.ToArray();
             Manager.CurrentCategoryName = "Temporary Category";
-        }
-
-        [RunOnLaunch(LaunchPriority.Visual)]
-        public static void Initialize()
-        {
-            for (int i = 0; i < 2; i++)
-                InstantiateWatch();
         }
 
         /// <summary>

@@ -285,7 +285,8 @@ namespace iiMenu.Frontend
                 try
                 {
 
-                Watches.ForEach(watch => watch.Update());
+                foreach (WatchInfo watch in Watches)
+                    watch?.Update();
 
                 // Load projectiles
                 ThrowableProjectiles.LoadProjectileCache();
