@@ -37,6 +37,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace iiMenu.Modules.Classes
@@ -80,6 +81,8 @@ namespace iiMenu.Modules.Classes
         private float nextWater;
         private float nextWaterScan;
         private WaterVolume[] volumes = Array.Empty<WaterVolume>();
+        private readonly List<MeshRenderer> waterSheets = new List<MeshRenderer>();
+        private int sheetScenes;
         private readonly List<Bounds> water = new List<Bounds>();
         private readonly Vector4[] waterMin = new Vector4[MaxWater];
         private readonly Vector4[] waterMax = new Vector4[MaxWater];
@@ -569,7 +572,10 @@ namespace iiMenu.Modules.Classes
             {
                 nextWaterScan = Time.time + 30f;
                 volumes = FindObjectsByType<WaterVolume>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindWaterSheets();
             }
+
+            HashSet<MeshRenderer> claimed = new HashSet<MeshRenderer>();
 
             foreach (WaterVolume volume in volumes)
             {
@@ -594,17 +600,25 @@ namespace iiMenu.Modules.Classes
 
                 List<MeshRenderer> surfaces = new List<MeshRenderer>();
                 // The trigger can be narrower than the water people see
-                foreach (MeshRenderer sheet in volume.GetComponentsInChildren<MeshRenderer>())
+                foreach (MeshRenderer sheet in waterSheets)
                 {
+                    if (sheet == null || !sheet.enabled || !sheet.gameObject.activeInHierarchy || !claimed.Add(sheet)) continue;
                     Bounds seen = sheet.bounds;
-                    if (!sheet.enabled || seen.size.y > 0.3f || Mathf.Abs(seen.max.y - bounds.max.y) > 0.5f) continue;
+                    if (seen.size.y > 0.3f || Mathf.Abs(seen.max.y - bounds.max.y) > 0.5f ||
+                        seen.min.x > bounds.max.x || seen.max.x < bounds.min.x || seen.min.z > bounds.max.z || seen.max.z < bounds.min.z)
+                    {
+                        claimed.Remove(sheet);
+                        continue;
+                    }
+
                     bounds.SetMinMax(Vector3.Min(bounds.min, new Vector3(seen.min.x, bounds.min.y, seen.min.z)),
                         new Vector3(Mathf.Max(bounds.max.x, seen.max.x), seen.max.y, Mathf.Max(bounds.max.z, seen.max.z)));
-                    if (sheet.sharedMaterial != null && sheet.sharedMaterial.shader.name.IndexOf("WaterSurface", StringComparison.OrdinalIgnoreCase) >= 0)
-                        surfaces.Add(sheet);
+                    surfaces.Add(sheet);
                 }
 
-                seas.Add((bounds, surfaces));
+                // Streams and waterfalls have a trigger box that also covers rock and air, and no flat water to draw on
+                if (surfaces.Count > 0)
+                    seas.Add((bounds, surfaces));
             }
 
             seas.Sort((a, b) => a.bounds.SqrDistance(head).CompareTo(b.bounds.SqrDistance(head)));
@@ -634,6 +648,29 @@ namespace iiMenu.Modules.Classes
                     for (int part = 0; part < sheet.sharedMaterials.Length; part++)
                         pass.water.Add(new LightingPass.EmissiveDraw { Renderer = sheet, Submesh = part });
                 }
+            }
+        }
+
+        // Most maps keep the water people see in one combined mesh, far away from the triggers
+        private void FindWaterSheets()
+        {
+            int scenes = 0;
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                scenes = scenes * 31 + (SceneManager.GetSceneAt(i).isLoaded ? SceneManager.GetSceneAt(i).handle.GetHashCode() : 0);
+            if (scenes == sheetScenes) return;
+            sheetScenes = scenes;
+
+            Dictionary<Material, bool> known = new Dictionary<Material, bool>();
+            waterSheets.Clear();
+            foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Material surface = renderer.sharedMaterial;
+                if (surface == null) continue;
+                if (!known.TryGetValue(surface, out bool wet))
+                    known[surface] = wet = surface.shader.name.IndexOf("WaterSurface", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        surface.name.IndexOf("Lava", StringComparison.OrdinalIgnoreCase) < 0;
+                if (wet)
+                    waterSheets.Add(renderer);
             }
         }
 
