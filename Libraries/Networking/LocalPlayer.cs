@@ -143,6 +143,13 @@ namespace iiMenu.Libraries.Networking
             }
             catch (System.Exception swallowed) { Logs.Debug(swallowed); }
 
+            // Teleporting the transform does not make the wardrobe proximity trigger register us
+            // the same frame, and the color only sticks while the game counts us at the wardrobe.
+            // Waiting a fixed two frames dropped the change most of the time; wait until we are
+            // actually detected near it, with a cap so a missing wardrobe never hangs the coroutine.
+            int waited = 0;
+            while (waited++ < 30 && !CosmeticWardrobeProximityDetector.IsUserNearWardrobe(LocalPlayer.ActorNumber))
+                yield return null;
             for (int i = 0; i < colorReturnFrames; i++)
                 yield return null;
 
