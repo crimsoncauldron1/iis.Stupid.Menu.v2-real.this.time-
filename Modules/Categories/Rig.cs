@@ -1961,6 +1961,7 @@ namespace iiMenu.Modules.Categories
 
                 clip.Volume = volume;
                 clip.Looping = loop;
+                clip.PlaysLocally = !loop;
                 shapeshiftClips.Add(clip);
 
                 if (!loop)
@@ -3084,6 +3085,8 @@ namespace iiMenu.Modules.Categories
                 source.Play();
                 StopRagdollVoice();
                 ragdollVoiceClip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound);
+                if (ragdollVoiceClip != null)
+                    ragdollVoiceClip.PlaysLocally = true;
                 ragdollSoundEnd = Time.time + sound.length;
             }
         }

@@ -62,6 +62,10 @@ namespace iiMenu.Libraries.Audio
             public float Speed { get; set; } = 1f;
             public bool IsPaused { get; set; }
             public bool Looping { get; set; }
+            /// <summary>Said by the photon bots instead of by you.</summary>
+            public bool BotsOnly { get; set; }
+            /// <summary>The mod already plays this sound for you, so you don't have to hear your microphone.</summary>
+            public bool PlaysLocally { get; set; }
             public float Length => (Samples != null && Channels > 0)
                 ? (float)(Samples.Length / Channels) / Instance.OutputRate
                 : 0f;
@@ -166,6 +170,10 @@ namespace iiMenu.Libraries.Audio
         // Photon disposes this source on leaving a room, and the effects have to outlive it
         private static readonly Dictionary<string, Action<float[]>> postProcessors = new Dictionary<string, Action<float[]>>();
         public Dictionary<string, Action<float[]>> PostProcessors => postProcessors;
+
+        /// <summary>Called with everything that is about to be sent, and with the clips that are only meant for the photon bots.</summary>
+        public static readonly Dictionary<string, Action<float[], float[]>> OutputProcessors = new Dictionary<string, Action<float[], float[]>>();
+        private float[] botBuffer;
 
         public bool PostProcessClip { get; set; }
 
@@ -452,6 +460,11 @@ namespace iiMenu.Libraries.Audio
             for (int i = 0; i < buffer.Length; i++)
                 buffer[i] = microphoneBuffer[i];
 
+            if (botBuffer == null || botBuffer.Length != buffer.Length)
+                botBuffer = new float[buffer.Length];
+            else
+                Array.Clear(botBuffer, 0, botBuffer.Length);
+
             lock (audioClipsLock)
             {
                 for (int c = audioClips.Count - 1; c >= 0; c--)
@@ -459,6 +472,7 @@ namespace iiMenu.Libraries.Audio
                     var clip = audioClips[c];
                     if (clip.IsPaused) continue;
 
+                    float[] target = clip.BotsOnly ? botBuffer : buffer;
                     bool clipFinished = false;
 
                     for (int i = 0; i < buffer.Length; i += Channels)
@@ -544,9 +558,9 @@ namespace iiMenu.Libraries.Audio
                             clip.InternalPosition += Mathf.Max(0.0001f, clip.Step * clip.Speed);
                         }
 
-                        buffer[i] += left;
-                        if (Channels > 1 && i + 1 < buffer.Length)
-                            buffer[i + 1] += right;
+                        target[i] += left;
+                        if (Channels > 1 && i + 1 < target.Length)
+                            target[i + 1] += right;
 
                         if (clipFinished) break;
                     }
@@ -564,6 +578,9 @@ namespace iiMenu.Libraries.Audio
 
             for (int i = 0; i < buffer.Length; i++)
                 buffer[i] = Mathf.Clamp(buffer[i], -1f, 1f);
+
+            foreach (var process in OutputProcessors.Values)
+                process(buffer, botBuffer);
 
             return true;
         }

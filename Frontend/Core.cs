@@ -485,7 +485,7 @@ namespace iiMenu.Frontend
                     }
                     else if (VoiceRecorder.enabled)
                     {
-                        bool enabled = (Voices.Get().AudioClips.Any() && !Soundboard.disableLocalSoundboard)
+                        bool enabled = (Voices.Get().AudioClips.Any(clip => !clip.PlaysLocally && !clip.BotsOnly) && !Soundboard.disableLocalSoundboard)
                          || Voices.Get().PostProcessors.Keys.Any(key => key != Modules.Categories.Sound.Microphone.VoiceJammerProcessor)
                          || Voices.Get().Pitch != 1f;
 
