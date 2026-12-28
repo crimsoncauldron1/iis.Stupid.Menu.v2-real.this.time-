@@ -433,7 +433,7 @@ namespace iiMenu.Modules.Classes
         {
             if (destroyed || pass == null || featuresField == null)
                 return;
-            if (ExcludeOverlay || pass.keepOverlay)
+            if (ExcludeOverlay)
                 LightingOverlay.Refresh();
             if (camera.cameraType != CameraType.Game || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline))
                 return;

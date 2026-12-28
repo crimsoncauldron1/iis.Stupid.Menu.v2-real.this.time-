@@ -79,7 +79,6 @@ namespace iiMenu.Modules.Classes
         public bool sky;
         public int divisor = 2;
         public bool excludeOverlay;
-        public bool keepOverlay;
         public Camera planarCamera;
         public Camera probeCamera;
 
@@ -148,7 +147,7 @@ namespace iiMenu.Modules.Classes
                 renderer.EnqueuePass(skyPass);
             if (composite)
                 renderer.EnqueuePass(effectsPass);
-            if (composite && (excludeOverlay || keepOverlay) && HideOverlay(renderer, true))
+            if (composite && excludeOverlay && HideOverlay(renderer, true))
                 renderer.EnqueuePass(overlayPass);
         }
 

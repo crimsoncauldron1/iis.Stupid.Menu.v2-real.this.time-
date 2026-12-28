@@ -632,8 +632,6 @@ namespace iiMenu.Modules.Classes
             if (camera == mirror) return;
 
             pass.ownWater = own;
-            // The menu has no depth, so water and motion blur would treat it as part of what is behind it
-            pass.keepOverlay = LightingDriver.MotionBlur > 0f || (own && water.Any(sea => sea.SqrDistance(camera.transform.position) < 40f * 40f));
             for (int i = 0; i < MaxWater; i++)
                 waterMax[i].w = 0f;
             if (own)
