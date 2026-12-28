@@ -1484,7 +1484,6 @@ namespace iiMenu.Modules.Categories
         private static readonly List<Renderer> boostCosmetics = new List<Renderer>();
         private static readonly List<Renderer> boostRendererBuffer = new List<Renderer>();
         private static readonly List<Light> boostLights = new List<Light>();
-        private static float boostFarClip;
         private static float boostSceneSweep;
         private static float boostCosmeticSweep;
 
@@ -1492,7 +1491,6 @@ namespace iiMenu.Modules.Categories
         public static int FPSBoostPower = 1;
 
         private const int BoostMedium = 1, BoostHigh = 2, BoostExtreme = 3, BoostPotato = 4;
-        private static readonly float[] boostViewDistances = { 0f, 50f, 25f, 15f, 10f };
         private static readonly float[] boostRenderScales = { 1f, 0.8f, 0.65f, 0.55f, 0.5f };
         private static readonly float[] boostCosmeticDistances = { 0f, 15f, 7.5f, 0f, 0f };
         private static readonly float[] boostDecorationSizes = { 0f, 0f, 0.4f, 1f, 1.5f };
@@ -1582,14 +1580,6 @@ namespace iiMenu.Modules.Categories
 
         private static void SweepVisuals()
         {
-            // Each zone brings its own view distance
-            Camera eyes = GorillaTagger.Instance.mainCamera.GetComponent<Camera>();
-            if (eyes != null && eyes.farClipPlane > boostViewDistances[FPSBoostPower])
-            {
-                boostFarClip = eyes.farClipPlane;
-                eyes.farClipPlane = boostViewDistances[FPSBoostPower];
-            }
-
             // Root cameras are skipped so the menu's own preview and spectate cameras keep working
             foreach (Camera camera in Camera.allCameras)
             {
@@ -1794,7 +1784,7 @@ namespace iiMenu.Modules.Categories
             QualitySettings.pixelLightCount = 0;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
             QualitySettings.realtimeReflectionProbes = false;
-            QualitySettings.lodBias = 0f;
+            QualitySettings.lodBias = lodBias;
             QualitySettings.enableLODCrossFade = false;
             QualitySettings.maximumLODLevel = 0;
             if (FPSBoostPower >= BoostHigh)
@@ -1804,12 +1794,10 @@ namespace iiMenu.Modules.Categories
                 QualitySettings.skinWeights = extreme ? SkinWeights.OneBone : SkinWeights.TwoBones;
             }
 
-            Camera eyes = GorillaTagger.Instance.mainCamera.GetComponent<Camera>();
-            boostFarClip = eyes == null ? 0f : eyes.farClipPlane;
             foreach (Camera camera in Camera.allCameras)
             {
                 bool msaa = camera.allowMSAA, hdr = camera.allowHDR;
-                float farClip = camera.farClipPlane, focus = camera.focusDistance;
+                float focus = camera.focusDistance;
                 CameraClearFlags clear = camera.clearFlags;
                 Color background = camera.backgroundColor;
                 UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
@@ -1821,7 +1809,6 @@ namespace iiMenu.Modules.Categories
 
                     camera.allowMSAA = msaa;
                     camera.allowHDR = hdr;
-                    camera.farClipPlane = camera == eyes ? boostFarClip : farClip;
                     camera.focusDistance = focus;
                     camera.clearFlags = clear;
                     camera.backgroundColor = background;
@@ -1830,7 +1817,6 @@ namespace iiMenu.Modules.Categories
 
                 camera.allowMSAA = false;
                 camera.allowHDR = false;
-                camera.farClipPlane = boostViewDistances[FPSBoostPower];
                 camera.focusDistance = 1f;
                 if (FPSBoostPower >= BoostExtreme && camera.targetTexture == null && camera.clearFlags == CameraClearFlags.Skybox)
                 {
