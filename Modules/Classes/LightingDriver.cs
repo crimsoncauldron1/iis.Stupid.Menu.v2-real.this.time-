@@ -43,7 +43,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 10f;
+        private const float ShaderVersion = 11f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -102,6 +102,7 @@ namespace iiMenu.Modules.Classes
         public static bool MotionPlayers = true;
         public static bool CustomRain = true;
         public static bool LensRain;
+        public static bool CustomSnow = true;
         public static string Sky = LightingEnvironment.SkyOff;
         public static float SkyRotation;
         public static float SkyExposure = 1f;
@@ -437,7 +438,7 @@ namespace iiMenu.Modules.Classes
             pass.smallSparkle = Fast;
             pass.motionBlur = On(MotionBlur) > 0f;
             pass.playerMask = MapSaturation != 1f;
-            pass.composite = pass.playerMask || On(RoughnessMap) > 0f || On(SlipReflection) > 0f || pass.occlusion || pass.bloom || On(Flare) > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || On(Planar) > 0f || On(NormalMap) > 0f ||
+            pass.composite = pass.playerMask || On(RoughnessMap) > 0f || On(SlipReflection) > 0f || pass.occlusion || pass.bloom || On(Flare) > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || CustomSnow || On(Planar) > 0f || On(NormalMap) > 0f ||
                 ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || (!Fast && Blur > 0f) || Exposure != 0f || Saturation != 1f || Sharpness > 0f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
