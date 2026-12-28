@@ -122,139 +122,9 @@ namespace iiMenu.Modules.Categories
             return color;
         }
 
-        public static bool globalScale;
-
-        private class GlobalScaleEntry
-        {
-            public GameObject Object;
-            public LineRenderer Line;
-            public bool Checked;
-            public Vector3 BaseScale;
-            public Vector3 AppliedScale;
-            public float BaseStart;
-            public float BaseEnd;
-            public float AppliedStart;
-            public float AppliedEnd;
-            public bool Applied;
-        }
-
-        private class GlobalScaleUpdater : MonoBehaviour
-        {
-            private void LateUpdate() =>
-                ApplyGlobalScale();
-        }
-
-        private static readonly List<GlobalScaleEntry> globalScaleEntries = new List<GlobalScaleEntry>();
-        private static readonly HashSet<Transform> globalScaleTransforms = new HashSet<Transform>();
-        private static GlobalScaleUpdater globalScaleUpdater;
-
-        public static GameObject RegisterVisual(GameObject visual)
-        {
-            if (globalScaleUpdater == null)
-            {
-                GameObject updaterObject = new GameObject("iiMenu_GlobalScale");
-                Object.DontDestroyOnLoad(updaterObject);
-                globalScaleUpdater = updaterObject.AddComponent<GlobalScaleUpdater>();
-            }
-
-            globalScaleEntries.Add(new GlobalScaleEntry { Object = visual });
-            globalScaleTransforms.Add(visual.transform);
-            return visual;
-        }
-
-        private static bool HasRegisteredParent(Transform visual)
-        {
-            for (Transform parent = visual.parent; parent != null; parent = parent.parent)
-                if (globalScaleTransforms.Contains(parent))
-                    return true;
-
-            return false;
-        }
-
-        public static void ApplyGlobalScale()
-        {
-            if (globalScaleEntries.RemoveAll(entry => entry.Object == null) > 0)
-                globalScaleTransforms.RemoveWhere(transform => transform == null);
-
-            Vector3 head = References.HeadCollider.transform.position;
-
-            foreach (GlobalScaleEntry entry in globalScaleEntries)
-            {
-                if (!entry.Object.activeInHierarchy || HasRegisteredParent(entry.Object.transform))
-                    continue;
-
-                if (!entry.Checked)
-                {
-                    entry.Line = entry.Object.GetComponent<LineRenderer>();
-                    entry.Checked = true;
-                }
-
-                if (entry.Line != null)
-                {
-                    LineRenderer line = entry.Line;
-
-                    if (entry.Applied && (line.startWidth != entry.AppliedStart || line.endWidth != entry.AppliedEnd))
-                        entry.Applied = false;
-
-                    if (!entry.Applied)
-                    {
-                        entry.BaseStart = line.startWidth;
-                        entry.BaseEnd = line.endWidth;
-                    }
-
-                    if (!globalScale)
-                    {
-                        if (entry.Applied)
-                        {
-                            line.startWidth = entry.BaseStart;
-                            line.endWidth = entry.BaseEnd;
-                            entry.Applied = false;
-                        }
-
-                        continue;
-                    }
-
-                    if (line.positionCount < 2)
-                        continue;
-
-                    entry.AppliedStart = entry.BaseStart * Mathf.Max(Vector3.Distance(head, line.GetPosition(0)), 0.05f);
-                    entry.AppliedEnd = entry.BaseEnd * Mathf.Max(Vector3.Distance(head, line.GetPosition(line.positionCount - 1)), 0.05f);
-
-                    line.startWidth = entry.AppliedStart;
-                    line.endWidth = entry.AppliedEnd;
-                    entry.Applied = true;
-                }
-                else
-                {
-                    Transform visual = entry.Object.transform;
-
-                    if (entry.Applied && visual.localScale != entry.AppliedScale)
-                        entry.Applied = false;
-
-                    if (!entry.Applied)
-                        entry.BaseScale = visual.localScale;
-
-                    if (!globalScale)
-                    {
-                        if (entry.Applied)
-                        {
-                            visual.localScale = entry.BaseScale;
-                            entry.Applied = false;
-                        }
-
-                        continue;
-                    }
-
-                    entry.AppliedScale = entry.BaseScale * Mathf.Max(Vector3.Distance(head, visual.position), 0.05f);
-                    visual.localScale = entry.AppliedScale;
-                    entry.Applied = true;
-                }
-            }
-        }
-
         private static LineRenderer CreateTracerLine()
         {
-            LineRenderer line = RegisterVisual(new GameObject("LineObject")).AddComponent<LineRenderer>();
+            LineRenderer line = GlobalScale.Register(new GameObject("LineObject")).AddComponent<LineRenderer>();
             if (smoothLines)
             {
                 line.numCapVertices = 10;
@@ -292,7 +162,7 @@ namespace iiMenu.Modules.Categories
 
         public static GameObject CreateNameTag(string name)
         {
-            GameObject nameTag = RegisterVisual(new GameObject(name));
+            GameObject nameTag = GlobalScale.Register(new GameObject(name));
             nameTag.transform.localScale = new Vector3(0.25f, 0.25f, 0.25f);
 
             TextMeshPro text = nameTag.AddComponent<TextMeshPro>();
@@ -402,7 +272,7 @@ namespace iiMenu.Modules.Categories
 
         private static GameObject CreateBox()
         {
-            GameObject box = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject box = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
             Object.Destroy(box.GetComponent<BoxCollider>());
 
             box.transform.localScale = new Vector3(0.5f, 0.5f, 0f);
@@ -412,7 +282,7 @@ namespace iiMenu.Modules.Categories
 
         private static GameObject CreateHollowBox(VRRig vrrig)
         {
-            GameObject box = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            GameObject box = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
             box.transform.position = vrrig.transform.position;
             Object.Destroy(box.GetComponent<BoxCollider>());
             box.transform.localScale = new Vector3(0.5f, 0.5f, 0f);
@@ -2422,28 +2292,20 @@ namespace iiMenu.Modules.Categories
         public static float GetLabelDistance(bool leftHand)
         {
             if (!labelDistances.TryGetValue(leftHand, out List<int> frames))
-            {
-                frames = new List<int> { Time.frameCount };
-                labelDistances[leftHand] = frames;
-                return 0.2f;
-            }
+                labelDistances[leftHand] = frames = new List<int>();
 
-            if (frames[0] == Time.frameCount)
-            {
-                frames.Add(Time.frameCount);
-                return 0.1f + Time.frameCount * 0.1f;
-            }
+            if (frames.Count > 0 && frames[0] != Time.frameCount)
+                frames.Clear();
 
-            frames.Clear();
             frames.Add(Time.frameCount);
-            return 0.1f + frames.Count * 0.1f;
+            return 0.1f + frames.Count * 0.1f * GlobalScale.Factor((leftHand ? References.LeftHand : References.RightHand).position);
         }
 
         public static void GetLabel(string codeName, bool leftHand, string text, Color color)
         {
             if (!labelDictionary.TryGetValue(codeName, out GameObject go))
             {
-                go = RegisterVisual(new GameObject(codeName));
+                go = GlobalScale.Register(new GameObject(codeName));
                 if (Manager.GetIndex("Hidden Labels").enabled)
                     go.layer = 19;
 
@@ -2927,8 +2789,8 @@ namespace iiMenu.Modules.Categories
 
                 if (!hitboxESP.TryGetValue(vrrig, out GameObject box))
                 {
-                    box = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Capsule));
-                    Object.Destroy(box.GetComponent<BoxCollider>());
+                    box = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Capsule));
+                    Object.Destroy(box.GetComponent<Collider>());
 
                     box.transform.localScale = new Vector3(0.5f, 0.5f, 0f);
                     box.GetComponent<Renderer>().material.shader = GameObj.FindShader("GUI/Text Shader");
@@ -3074,7 +2936,7 @@ namespace iiMenu.Modules.Categories
 
             if (localTrajectoryLine == null)
             {
-                GameObject LineObject = RegisterVisual(new GameObject("LineObject"));
+                GameObject LineObject = GlobalScale.Register(new GameObject("LineObject"));
                 localTrajectoryLine = LineObject.AddComponent<LineRenderer>();
                 if (smoothLines)
                 {
@@ -3220,21 +3082,14 @@ namespace iiMenu.Modules.Categories
         }
         public static float GetTagDistance(VRRig rig)
         {
-            if (ntDistanceList.ContainsKey(rig))
-            {
-                if (ntDistanceList[rig][0] == Time.frameCount)
-                {
-                    ntDistanceList[rig].Add(Time.frameCount);
-                    return (0.25f + ntDistanceList[rig].Count * 0.15f) * rig.scaleFactor;
-                }
+            if (!ntDistanceList.TryGetValue(rig, out List<int> frames))
+                ntDistanceList[rig] = frames = new List<int>();
 
-                ntDistanceList[rig].Clear();
-                ntDistanceList[rig].Add(Time.frameCount);
-                return (0.25f + ntDistanceList[rig].Count * 0.15f) * rig.scaleFactor;
-            }
+            if (frames.Count > 0 && frames[0] != Time.frameCount)
+                frames.Clear();
 
-            ntDistanceList.Add(rig, new List<int> { Time.frameCount });
-            return 0.4f * rig.scaleFactor;
+            frames.Add(Time.frameCount);
+            return (0.25f + frames.Count * 0.15f * GlobalScale.Factor(GetNameTagTransform(rig).position)) * rig.scaleFactor;
         }
         public static bool NameTagOptimize()
         {
@@ -3264,21 +3119,14 @@ namespace iiMenu.Modules.Categories
         private static readonly Dictionary<VRRig, List<int>> indicatorDistanceList = new Dictionary<VRRig, List<int>>();
         public static float GetIndicatorDistance(VRRig rig)
         {
-            if (indicatorDistanceList.ContainsKey(rig))
-            {
-                if (indicatorDistanceList[rig][0] == Time.frameCount)
-                {
-                    indicatorDistanceList[rig].Add(Time.frameCount);
-                    return (0.3f + indicatorDistanceList[rig].Count * 0.5f);
-                }
+            if (!indicatorDistanceList.TryGetValue(rig, out List<int> frames))
+                indicatorDistanceList[rig] = frames = new List<int>();
 
-                indicatorDistanceList[rig].Clear();
-                indicatorDistanceList[rig].Add(Time.frameCount);
-                return (0.3f + indicatorDistanceList[rig].Count * 0.5f);
-            }
+            if (frames.Count > 0 && frames[0] != Time.frameCount)
+                frames.Clear();
 
-            indicatorDistanceList.Add(rig, new List<int> { Time.frameCount });
-            return 0.8f;
+            frames.Add(Time.frameCount);
+            return 0.3f + frames.Count * 0.5f * GlobalScale.Factor(GetNameTagTransform(rig).position);
         }
 
         public static Vector3 GetIndicatorPosition(VRRig rig)
@@ -3308,7 +3156,7 @@ namespace iiMenu.Modules.Categories
 
         private static GameObject CreateGorillawareBox()
         {
-            var box = RegisterVisual(new GameObject("Gorillaware Box ESP"));
+            var box = GlobalScale.Register(new GameObject("Gorillaware Box ESP"));
             var frame = CardStroke(box.transform, "Frame", 0.012f, new Vector2(-0.34f, -0.38f), new Vector2(-0.34f, 0.38f),
                 new Vector2(0.34f, 0.38f), new Vector2(0.34f, -0.38f));
             frame.loop = true;
@@ -3322,7 +3170,7 @@ namespace iiMenu.Modules.Categories
 
         private static GameObject CreatePlayerCard()
         {
-            var card = RegisterVisual(new GameObject("Player Card"));
+            var card = GlobalScale.Register(new GameObject("Player Card"), Vector3.up * 0.42f);
             Transform root = card.transform;
             var border = CardStroke(root, "Border", 0.32f, new Vector2(-0.46f, 0.60f), new Vector2(0.46f, 0.60f));
             var panel = CardStroke(root, "Panel", 0.304f, new Vector3(-0.46f, 0.60f, -0.002f), new Vector3(0.46f, 0.60f, -0.002f));
@@ -3855,7 +3703,7 @@ namespace iiMenu.Modules.Categories
                             compactNameTags.Remove(vrrig);
                             compactTagBackgrounds.Remove(vrrig);
 
-                            GameObject textContainer = RegisterVisual(new GameObject("iiMenu_vrctag_text"));
+                            GameObject textContainer = GlobalScale.Register(new GameObject("iiMenu_vrctag_text"));
 
                             GameObject infoTag = new GameObject("infotag");
                             infoTag.transform.parent = textContainer.transform;
@@ -3876,7 +3724,7 @@ namespace iiMenu.Modules.Categories
                             nameMesh.alignment = TextAlignmentOptions.Center;
                             nameMesh.richText = true;
 
-                            GameObject bgContainer = RegisterVisual(new GameObject("iiMenu_vrctag_background"));
+                            GameObject bgContainer = GlobalScale.Register(new GameObject("iiMenu_vrctag_background"));
 
                             GameObject infoBg = new GameObject("infobg");
                             infoBg.transform.parent = bgContainer.transform;
@@ -4053,7 +3901,7 @@ namespace iiMenu.Modules.Categories
 
                 if (!minecraftNameTags.ContainsKey(vrrig))
                 {
-                    GameObject tagContainer = RegisterVisual(new GameObject("iiMenu_MinecraftTag"));
+                    GameObject tagContainer = GlobalScale.Register(new GameObject("iiMenu_MinecraftTag"));
                     if (hoc)
                         tagContainer.layer = 19;
 
@@ -4137,7 +3985,7 @@ namespace iiMenu.Modules.Categories
                     {
                         if (!castingNameTags.ContainsKey(vrrig))
                         {
-                            GameObject go = RegisterVisual(new GameObject("iiMenu_CastingTag"));
+                            GameObject go = GlobalScale.Register(new GameObject("iiMenu_CastingTag"));
                             go.transform.localScale = new Vector3(0.25f, 0.25f, 0.25f);
 
                             TextMeshPro text = go.AddComponent<TextMeshPro>();
@@ -4414,7 +4262,7 @@ namespace iiMenu.Modules.Categories
                 {
                     if (!cosmeticIndicators.TryGetValue(vrrig, out GameObject indicator))
                     {
-                        indicator = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+                        indicator = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
                         Object.Destroy(indicator.GetComponent<Collider>());
 
                         if (cosmeticMat == null)
@@ -4474,7 +4322,7 @@ namespace iiMenu.Modules.Categories
 
                 if (!platformIndicators.TryGetValue(vrrig, out GameObject indicator))
                 {
-                    indicator = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+                    indicator = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
                     Object.Destroy(indicator.GetComponent<Collider>());
 
                     if (platformMat == null)
@@ -4514,7 +4362,7 @@ namespace iiMenu.Modules.Categories
 
                 if (!platformIndicators.TryGetValue(vrrig, out GameObject indicator))
                 {
-                    indicator = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Quad));
+                    indicator = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Quad));
                     Object.Destroy(indicator.GetComponent<Collider>());
 
                     indicator.GetComponent<Renderer>().material.shader = GameObj.FindShader("GUI/Text Shader");
@@ -4560,7 +4408,7 @@ namespace iiMenu.Modules.Categories
                     {
                         if (!voiceIndicators.TryGetValue(vrrig, out GameObject volIndicator))
                         {
-                            volIndicator = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+                            volIndicator = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
                             Object.Destroy(volIndicator.GetComponent<Collider>());
 
                             if (voiceMat == null)
@@ -4614,7 +4462,7 @@ namespace iiMenu.Modules.Categories
                     {
                         if (!voiceIndicators.TryGetValue(vrrig, out GameObject volIndicator))
                         {
-                            volIndicator = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Quad));
+                            volIndicator = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Quad));
                             Object.Destroy(volIndicator.GetComponent<Collider>());
 
                             if (voiceEspMat == null)
@@ -4671,7 +4519,7 @@ namespace iiMenu.Modules.Categories
                 {
                     if (!speechBubbles.TryGetValue(vrrig, out GameObject bubble))
                     {
-                        bubble = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Cube));
+                        bubble = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Cube));
                         Object.Destroy(bubble.GetComponent<Collider>());
 
                         if (bubbleMat == null)
@@ -5525,7 +5373,7 @@ namespace iiMenu.Modules.Categories
 
                 if (!gripIndicators.TryGetValue(vrrig, out GameObject gripIcon) || gripIcon == null)
                 {
-                    gripIcon = RegisterVisual(GameObject.CreatePrimitive(PrimitiveType.Quad));
+                    gripIcon = GlobalScale.Register(GameObject.CreatePrimitive(PrimitiveType.Quad));
                     Object.Destroy(gripIcon.GetComponent<Collider>());
 
                     if (gripEspMat == null)
@@ -5645,7 +5493,7 @@ namespace iiMenu.Modules.Categories
                         LineHead.numCornerVertices = 5;
                     }
                     LineHead.material.shader = GameObj.FindShader("GUI/Text Shader");
-                    Lines.Add(LineHead);
+                    Lines.Add(GlobalScale.Register(LineHead));
 
                     for (int i = 0; i < 19; i++)
                     {
@@ -5656,7 +5504,7 @@ namespace iiMenu.Modules.Categories
                             Line.numCornerVertices = 5;
                         }
                         Line.material.shader = GameObj.FindShader("GUI/Text Shader");
-                        Lines.Add(Line);
+                        Lines.Add(GlobalScale.Register(Line));
                     }
 
                     boneESP.Add(vrrig, Lines);
@@ -5733,7 +5581,7 @@ namespace iiMenu.Modules.Categories
                         LineHead.numCornerVertices = 5;
                     }
                     LineHead.material.shader = GameObj.FindShader("GUI/Text Shader");
-                    Lines.Add(LineHead);
+                    Lines.Add(GlobalScale.Register(LineHead));
 
                     for (int i = 0; i < 19; i++)
                     {
@@ -5744,7 +5592,7 @@ namespace iiMenu.Modules.Categories
                             Line.numCornerVertices = 5;
                         }
                         Line.material.shader = GameObj.FindShader("GUI/Text Shader");
-                        Lines.Add(Line);
+                        Lines.Add(GlobalScale.Register(Line));
                     }
 
                     boneESP.Add(vrrig, Lines);
@@ -5831,7 +5679,7 @@ namespace iiMenu.Modules.Categories
                         LineHead.numCornerVertices = 5;
                     }
                     LineHead.material.shader = GameObj.FindShader("GUI/Text Shader");
-                    Lines.Add(LineHead);
+                    Lines.Add(GlobalScale.Register(LineHead));
 
                     for (int i = 0; i < 19; i++)
                     {
@@ -5842,7 +5690,7 @@ namespace iiMenu.Modules.Categories
                             Line.numCornerVertices = 5;
                         }
                         Line.material.shader = GameObj.FindShader("GUI/Text Shader");
-                        Lines.Add(Line);
+                        Lines.Add(GlobalScale.Register(Line));
                     }
 
                     boneESP.Add(vrrig, Lines);
@@ -6966,7 +6814,7 @@ namespace iiMenu.Modules.Categories
                     if (rig == null || rig.isLocal) continue;
                     if (!stars.TryGetValue(rig, out GameObject star) || star == null)
                     {
-                        star = new GameObject("Star of David ESP");
+                        star = GlobalScale.Register(new GameObject("Star of David ESP"));
                         stars[rig] = star;
                         for (int triangle = 0; triangle < 2; triangle++)
                         {
@@ -7160,7 +7008,7 @@ namespace iiMenu.Modules.Categories
                     trail.material.shader = GameObj.FindShader("GUI/Text Shader");
                     trail.time = breadcrumbLength;
 
-                    breadcrumbs.Add(rig, trail);
+                    breadcrumbs.Add(rig, GlobalScale.Register(trail));
                 }
 
                 trail.startWidth = tracerWidth;
@@ -7217,7 +7065,7 @@ namespace iiMenu.Modules.Categories
                     trail.material.shader = GameObj.FindShader("GUI/Text Shader");
                     trail.time = breadcrumbLength;
 
-                    breadcrumbs.Add(rig, trail);
+                    breadcrumbs.Add(rig, GlobalScale.Register(trail));
                 }
 
                 trail.startWidth = tracerWidth;
@@ -7278,7 +7126,7 @@ namespace iiMenu.Modules.Categories
                     trail.material.shader = GameObj.FindShader("GUI/Text Shader");
                     trail.time = breadcrumbLength;
 
-                    breadcrumbs.Add(rig, trail);
+                    breadcrumbs.Add(rig, GlobalScale.Register(trail));
                 }
 
                 trail.startWidth = tracerWidth;
@@ -7920,7 +7768,7 @@ namespace iiMenu.Modules.Categories
 
             if (finalTextMeshPro == null)
             {
-                GameObject MeshHolder = RegisterVisual(new GameObject("TextMeshProObject"));
+                GameObject MeshHolder = GlobalScale.Register(new GameObject("TextMeshProObject"));
                 MeshHolder.transform.parent = nameTagHolder.transform;
                 TextMeshPro newMesh = MeshHolder.AddComponent<TextMeshPro>();
 
@@ -7994,7 +7842,7 @@ namespace iiMenu.Modules.Categories
 
             if (finalRender == null)
             {
-                GameObject lineHolder = RegisterVisual(new GameObject("LineObject"));
+                GameObject lineHolder = GlobalScale.Register(new GameObject("LineObject"));
                 lineHolder.transform.parent = lineRenderHolder.transform;
                 LineRenderer newLine = lineHolder.AddComponent<LineRenderer>();
                 if (smoothLines)

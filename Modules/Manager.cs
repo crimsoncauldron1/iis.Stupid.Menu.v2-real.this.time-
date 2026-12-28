@@ -3228,7 +3228,7 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Visual Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
                 new Module { name = "Shader Settings", aliases = new[] { "Lighting Settings", "Gorilla Lighting Settings" }, method =() => CurrentCategoryName = "Shader Settings", isTogglable = false, toolTip = "Opens the settings for Shaders.", legal = true},
 
-                new Module { name = "Global Scale", enableMethod =() => Visual.globalScale = true, disableMethod =() => Visual.globalScale = false, toolTip = "Scales visual mods up the further away they are, so they always stay the same size to you.", legal = true},
+                new Module { name = "Global Scale", enableMethod =() => GlobalScale.Enabled = true, disableMethod =() => GlobalScale.Enabled = false, toolTip = "Scales visual mods up the further away they are, so they always stay the same size to you.", legal = true},
                 ButtonHelper.CreateNumeric("Change Performance Visual Step", 0, 10, Visual.PerformanceModeStepIndex, Visual.ApplyPerformanceModeVisualStep, v => (v / 10f).ToString(), "Changes the time between rendering visual mods.", legal: true),
                 new Module { name = "Performance Visual", enableMethod =() => Visual.PerformanceVisuals = true, disableMethod =() => Visual.PerformanceVisuals = false, toolTip = "Makes visual mods render less often, to increase performange and decrease memory usage.", legal = true},
                 ButtonHelper.CreateNumeric("Change Breadcrumb Length", 1, 30, 10, Visual.ApplyBreadcrumbLength, v => v + "s", "Changes how many seconds breadcrumb trails last. 10s is the default.", legal: true),
