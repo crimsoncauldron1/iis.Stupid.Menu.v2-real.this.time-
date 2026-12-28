@@ -551,7 +551,7 @@ exit";
             catch (Exception exc) { Logs.LogError($"Could not read camera config: {exc.Message}"); }
 
             cameraConfig ??= new CameraModConfig();
-            cameraConfig.smoothing = Mathf.Clamp(cameraConfig.smoothing, 1, 10);
+            cameraConfig.smoothing = Mathf.Clamp(cameraConfig.smoothing, 0, 9);
             cameraConfig.followMode = Mathf.Clamp(cameraConfig.followMode, 0, CameraFollowModes.Length - 1);
             cameraSettingsPage = false;
         }
@@ -974,7 +974,7 @@ exit";
                 CameraButton(front, 306f, 105f, 346f, 145f, null, false, 0f, () => config.flipped ^= true);
                 CameraIcon(front, "camflip", CameraPoint(326f, 125f), 40f, new Vector2(0.5f, 0.5f), out _);
 
-                CameraStepper(front, "Smoothing", 207f, 352f, config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 1, 10));
+                CameraStepper(front, "Smoothing", 207f, 352f, config.smoothing == 0 ? "Off" : config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, 9));
                 CameraStepper(front, "FOV", 324f, 352f, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 10, 30, 180));
                 CameraStepper(front, "Clipping", 442f, 352f, config.clipping.ToString(), step => config.clipping = Mathf.Clamp(config.clipping + step, 1, 10));
                 CameraStepper(front, "Scale", 562f, 352f, config.scale.ToString("0.0"), step => config.scale = Mathf.Clamp(Mathf.Round(config.scale * 10f + step) / 10f, 0.5f, 8f));
