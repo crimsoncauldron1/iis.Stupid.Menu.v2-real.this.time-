@@ -1354,6 +1354,7 @@ namespace iiMenu.Modules.Categories
         public static void ApplyLightingView(int value)
         {
             LightingDriver.ViewMode = Mathf.Clamp(value, LightingDriver.ViewDesktop, LightingDriver.ViewCombined);
+            LightingDriver.ApplySettings();
         }
 
         private static WetWorldDriver wetWorldDriver;
@@ -1378,18 +1379,6 @@ namespace iiMenu.Modules.Categories
                 Object.Destroy(rigGlowDriver.gameObject);
 
             rigGlowDriver = null;
-        }
-
-        private static RayTracingDriver rayTracingDriver;
-        public static void EnableRayTracing() =>
-            rayTracingDriver = new GameObject("RayTracing_Driver").AddComponent<RayTracingDriver>();
-
-        public static void DisableRayTracing()
-        {
-            if (rayTracingDriver != null)
-                Object.Destroy(rayTracingDriver.gameObject);
-
-            rayTracingDriver = null;
         }
 
         private static OGTexturesDriver ogTexturesDriver;

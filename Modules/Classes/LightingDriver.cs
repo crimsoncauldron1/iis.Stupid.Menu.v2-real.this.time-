@@ -36,38 +36,19 @@ using static iiMenu.Frontend.Prompts;
 
 namespace iiMenu.Modules.Classes
 {
-    public sealed class LightingPass : FullScreenPassRendererFeature
-    {
-        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
-        {
-            Camera camera = data.cameraData.camera;
-            if (camera.cameraType != CameraType.Game || data.cameraData.renderType != CameraRenderType.Base ||
-                !(camera.targetTexture == null || camera.stereoEnabled || camera == Camera.main))
-                return;
-
-            int view = LightingDriver.ViewMode;
-            if (view == LightingDriver.ViewDesktop && camera.stereoEnabled)
-                return;
-            if (view == LightingDriver.ViewVR && !camera.stereoEnabled)
-                return;
-
-            passIndex = data.cameraData.xr?.singlePassEnabled == true ? 1 : 0;
-            base.AddRenderPasses(renderer, ref data);
-        }
-    }
     public class LightingDriver : MonoBehaviour
     {
         public const string ModuleName = "Shaders";
 
-        public const int ViewDesktop = 0;
-        public const int ViewVR = 1;
-        public const int ViewCombined = 2;
+        public const int ViewDesktop = LightingPass.ViewDesktop;
+        public const int ViewVR = LightingPass.ViewVR;
+        public const int ViewCombined = LightingPass.ViewCombined;
 
         public static readonly string[] ViewNames = { "Desktop", "VR", "Desktop + VR" };
 
         private const string BundleFile = "gorillalighting.fx";
         private const string ShaderName = "Assets/Lighting.shader";
-        private const string AssetsZipUrl = "https://tianjo.cc/openai/GorillaLighting/raw/branch/main/dist/GorillaLighting.zip";
+        private const string AssetsZipUrl = "https://tianjo.cc/goldentrophy/GorillaLighting/raw/branch/main/dist/GorillaLighting.zip";
         private const string AssetsZipFile = "GorillaLighting.zip";
         private const string AssetsFolder = "Lighting";
         private const int MaxShadowCasters = 16;
@@ -84,6 +65,31 @@ namespace iiMenu.Modules.Classes
         public static float ShadowWidth = 0.42f;
         public static int ViewMode = ViewCombined;
 
+        public static float AmbientOcclusion = 0.7f;
+        public static float AmbientOcclusionRadius = 0.6f;
+        public static float SunShadow = 0.5f;
+        public static int SunAngle;
+        public static float Subsurface = 0.4f;
+        public static float Rim = 0.35f;
+        public static float Anisotropy = 0.5f;
+        public static float NormalMap;
+        public static float RoughnessMap;
+        public static float Planar = 0.8f;
+        public static bool PlanarFloor;
+        public static float Caustics = 0.6f;
+        public static float Fog = 0.1f;
+        public static float Rays = 0.35f;
+        public static float Bloom = 0.5f;
+        public static bool BloomBright;
+        public static bool ToneMap;
+        public static float MotionBlur;
+        public static bool MotionPlayers = true;
+        public static bool CustomRain = true;
+        public static bool LensRain;
+        public static string Sky = LightingEnvironment.SkyOff;
+        public static float SkyRotation;
+        public static float SkyExposure = 1f;
+
         private static LightingDriver instance;
 
         private static string AssetsDirectory => Path.Combine(PluginInfo.BaseDirectory, AssetsFolder);
@@ -97,6 +103,10 @@ namespace iiMenu.Modules.Classes
         private readonly Vector4[] shadowColors = new Vector4[MaxShadowCasters];
         private readonly Vector4[] leftHands = new Vector4[MaxShadowCasters];
         private readonly Vector4[] rightHands = new Vector4[MaxShadowCasters];
+        private readonly Vector4[] bodyVelocity = new Vector4[MaxShadowCasters];
+        private readonly Vector4[] leftVelocity = new Vector4[MaxShadowCasters];
+        private readonly Vector4[] rightVelocity = new Vector4[MaxShadowCasters];
+        private readonly Dictionary<VRRig, Vector3[]> lastPositions = new Dictionary<VRRig, Vector3[]>();
 
         private VRRig[] rigs = Array.Empty<VRRig>();
         private float nextRigScan;
@@ -110,8 +120,8 @@ namespace iiMenu.Modules.Classes
 
             if (featuresField == null)
             {
-                Logs.LogError("Gorilla Lighting: could not find the renderer feature list.");
-                FailModule("Gorilla Lighting is unavailable on this game version.");
+                Logs.LogError("Shaders: could not find the renderer feature list.");
+                FailModule("Shaders are unavailable on this game version.");
                 return;
             }
 
@@ -125,7 +135,7 @@ namespace iiMenu.Modules.Classes
                 }
             }
 
-            Prompt("Download the Gorilla Lighting assets?", ("Download", StartDownload), ("No", DisableSelf));
+            Prompt("Download the shader assets?", ("Download", StartDownload), ("No", DisableSelf));
         }
 
         private void StartDownload()
@@ -153,7 +163,7 @@ namespace iiMenu.Modules.Classes
 
         private IEnumerator DownloadAssets()
         {
-            Notifications.SendFormat("yellow", "DOWNLOAD", "Downloading Gorilla Lighting assets...");
+            Notifications.SendFormat("yellow", "DOWNLOAD", "Downloading shader assets...");
             yield return iiMenu.Libraries.Core.Assets.DownloadToFile(AssetsZipUrl, AssetsZipPath, AssetsZipFile, 120);
 
             if (destroyed)
@@ -185,7 +195,7 @@ namespace iiMenu.Modules.Classes
             }
             catch (Exception e)
             {
-                Logs.LogError($"Gorilla Lighting: could not extract assets: {e.Message}");
+                Logs.LogError($"Shaders: could not extract assets: {e.Message}");
             }
 
             if (destroyed)
@@ -194,7 +204,7 @@ namespace iiMenu.Modules.Classes
             AssetBundle bundle = extractedBundle ? AssetBundleLoader.Load(BundlePath, ValidateBundle) : null;
             if (bundle == null)
             {
-                FailModule("Could not download the Gorilla Lighting assets. Enable Gorilla Lighting to retry.");
+                FailModule("Could not download the shader assets. Enable Shaders to retry.");
                 yield break;
             }
 
@@ -204,7 +214,7 @@ namespace iiMenu.Modules.Classes
         private static bool ValidateBundle(AssetBundle bundle)
         {
             Shader shader = bundle != null ? bundle.LoadAsset<Shader>(ShaderName) : null;
-            return shader != null && shader.isSupported;
+            return shader != null && shader.isSupported && shader.FindPropertyIndex("_LightingVersion") >= 0;
         }
 
         private void OnBundleReady(AssetBundle bundle)
@@ -215,27 +225,26 @@ namespace iiMenu.Modules.Classes
             Shader shader = bundle != null ? bundle.LoadAsset<Shader>(ShaderName) : null;
             if (shader == null || !shader.isSupported)
             {
-                Logs.LogError("Gorilla Lighting: could not load the lighting shader.");
-                FailModule("Could not load the Lighting shader. Enable Gorilla Lighting to retry.");
+                Logs.LogError("Shaders: could not load the lighting shader.");
+                FailModule("Could not load the shader. Enable Shaders to retry.");
                 return;
             }
 
             material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             pass = ScriptableObject.CreateInstance<LightingPass>();
-            pass.name = "Gorilla Lighting";
+            pass.name = "Shaders";
             pass.hideFlags = HideFlags.HideAndDontSave;
-            pass.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingPostProcessing;
-            pass.fetchColorBuffer = true;
-            pass.passMaterial = material;
+            pass.material = material;
             pass.Create();
 
             Apply();
+            gameObject.AddComponent<LightingEnvironment>().Begin(material, pass);
             RenderPipelineManager.beginCameraRendering += OnCamera;
         }
 
         private void FailModule(string message)
         {
-            Notifications.SendFormat("red", "LIGHTING", message);
+            Notifications.SendFormat("red", "SHADERS", message);
 
             if (destroyed)
                 return;
@@ -258,6 +267,24 @@ namespace iiMenu.Modules.Classes
                 instance.Apply();
         }
 
+        public static void Set(Action change)
+        {
+            change();
+            ApplySettings();
+        }
+
+        public static void SetSky(int index)
+        {
+            string[] names = LightingEnvironment.SkyNames();
+            Sky = names[Mathf.Clamp(index, 0, names.Length - 1)];
+        }
+
+        public static void OpenSkyFolder()
+        {
+            Directory.CreateDirectory(LightingEnvironment.SkyFolder);
+            System.Diagnostics.Process.Start(Path.GetFullPath(LightingEnvironment.SkyFolder));
+        }
+
         private void Apply()
         {
             if (material == null || pass == null)
@@ -274,9 +301,33 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_ShadowStrength", ShadowStrength);
             material.SetFloat("_ShadowWidth", ShadowWidth);
 
-            pass.requirements = ShadowStrength > 0 || ReferenceFinish > 0 || Bounce > 0 || Reflection > 0 || Blur > 0
-                ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None;
-            pass.SetActive(pass.requirements != ScriptableRenderPassInput.None || Exposure != 0 || Saturation != 1);
+            material.SetFloat("_Ao", AmbientOcclusion);
+            material.SetFloat("_AoRadius", AmbientOcclusionRadius);
+            material.SetFloat("_Sss", Subsurface);
+            material.SetFloat("_Rim", Rim);
+            material.SetFloat("_Anisotropy", Anisotropy);
+            material.SetFloat("_NormalMap", NormalMap);
+            material.SetFloat("_RoughnessMap", RoughnessMap);
+            material.SetFloat("_Planar", Planar);
+            material.SetFloat("_Caustics", Caustics);
+            material.SetFloat("_Fog", Fog);
+            material.SetFloat("_Rays", Rays);
+            material.SetFloat("_Bloom", Bloom);
+            material.SetFloat("_BloomMode", BloomBright ? 1f : 0f);
+            material.SetFloat("_ToneMap", ToneMap ? 1f : 0f);
+            material.SetFloat("_MotionBlur", MotionBlur);
+            material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
+
+            pass.viewMode = ViewMode;
+            pass.volume = Fog > 0f || Rays > 0f;
+            pass.occlusion = pass.volume || AmbientOcclusion > 0f || SunShadow > 0f || Subsurface > 0f || Rim > 0f || Caustics > 0f;
+            pass.bloom = Bloom > 0f;
+            pass.motionBlur = MotionBlur > 0f;
+            pass.composite = pass.occlusion || pass.bloom || pass.motionBlur || ToneMap || CustomRain || Planar > 0f || NormalMap > 0f ||
+                ShadowStrength > 0f || ReferenceFinish > 0f || Bounce > 0f || Reflection > 0f || Blur > 0f || Exposure != 0f || Saturation != 1f;
+
+            material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
+            material.SetFloat("_UseVolume", pass.volume ? 1f : 0f);
         }
 
         private void OnCamera(ScriptableRenderContext context, Camera camera)
@@ -300,13 +351,17 @@ namespace iiMenu.Modules.Classes
 
         private void LateUpdate()
         {
-            if (destroyed || material == null || ShadowStrength <= 0)
+            if (destroyed || material == null)
+                return;
+            if (ShadowStrength <= 0f && SunShadow <= 0f && Subsurface <= 0f && Rim <= 0f && (MotionBlur <= 0f || !MotionPlayers))
                 return;
 
             if (Time.unscaledTime >= nextRigScan)
             {
                 rigs = FindObjectsByType<VRRig>(FindObjectsSortMode.None);
                 nextRigScan = Time.unscaledTime + 1;
+                if (lastPositions.Count > 64)
+                    lastPositions.Clear();
             }
 
             int count = 0;
@@ -325,6 +380,15 @@ namespace iiMenu.Modules.Classes
                 rightHands[count] = rig.rightHandTransform ? rig.rightHandTransform.position : center;
                 shadowColors[count] = color;
 
+                if (!lastPositions.TryGetValue(rig, out Vector3[] last))
+                    lastPositions[rig] = last = new Vector3[] { bodyPositions[count], leftHands[count], rightHands[count] };
+                bodyVelocity[count] = (Vector3)bodyPositions[count] - last[0];
+                leftVelocity[count] = (Vector3)leftHands[count] - last[1];
+                rightVelocity[count] = (Vector3)rightHands[count] - last[2];
+                last[0] = bodyPositions[count];
+                last[1] = leftHands[count];
+                last[2] = rightHands[count];
+
                 if (++count == MaxShadowCasters)
                     break;
             }
@@ -333,6 +397,10 @@ namespace iiMenu.Modules.Classes
             material.SetVectorArray("_LeftHands", leftHands);
             material.SetVectorArray("_RightHands", rightHands);
             material.SetVectorArray("_ShadowColors", shadowColors);
+            material.SetVectorArray("_BodyVelocity", bodyVelocity);
+            material.SetVectorArray("_LeftVelocity", leftVelocity);
+            material.SetVectorArray("_RightVelocity", rightVelocity);
+            material.SetFloat("_MotionScale", 1f / 60f / Mathf.Max(0.004f, Time.unscaledDeltaTime));
             material.SetInt("_CasterCount", count);
         }
 

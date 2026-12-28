@@ -1,0 +1,951 @@
+/*
+ * ii's Stupid Menu  Modules/Classes/LightingEnvironment.cs
+ * A mod menu for Gorilla Tag with over 2000+ mods
+ *
+ * Copyright (C) 2026  Goldentrophy Software
+ * https://tianjo.cc/goldentrophy/iis.Stupid.Menu
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using GorillaLocomotion;
+using GorillaLocomotion.Swimming;
+using iiMenu.Core;
+using iiMenu.Libraries.Interface;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Unity.Collections;
+using Unity.Jobs;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
+
+namespace iiMenu.Modules.Classes
+{
+    /// <summary>
+    /// Feeds the lighting shader what the camera image cannot tell it: where the sun and rain are blocked,
+    /// where water is, which renderers glow, what the mirror camera sees, and the sky picture.
+    /// </summary>
+    public sealed class LightingEnvironment : MonoBehaviour
+    {
+        private const int MaxWater = 4;
+        private const int MaxViews = 3;
+        private const int MaxEmissive = 128;
+        private const float SunBack = 80f;
+
+        public const string SkyOff = "Off";
+        public const string SkyProcedural = "Procedural";
+
+        public static string SkyFolder => $"{PluginInfo.BaseDirectory}/HDRIs";
+
+        private static readonly Regex RainName = new Regex("(^|[^a-z])rain($|[^a-z])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private Material material;
+        private LightingPass pass;
+
+        private RayMap sunMap;
+        private RayMap rainMap;
+
+        private Vector3 sunDirection = Vector3.down;
+        private Color sunColor = Color.white;
+        private Color fogColor = Color.gray;
+        private float day = 1f;
+        private float rain;
+        private float lens;
+        private float fogBase;
+        private bool sunReady;
+        private float sunShare = 1f;
+        private float sunOpen = 1f;
+
+        private float nextWater;
+        private readonly List<Bounds> water = new List<Bounds>();
+        private readonly Vector4[] waterMin = new Vector4[MaxWater];
+        private readonly Vector4[] waterMax = new Vector4[MaxWater];
+
+        private float nextRainScan;
+        private readonly List<ParticleSystemRenderer> rainRenderers = new List<ParticleSystemRenderer>();
+
+        private float nextSkyScan;
+        private readonly List<Renderer> domes = new List<Renderer>();
+        private Texture2D skyTexture;
+        private string skyLoaded = SkyOff;
+        private Task<Radiance> skyTask;
+
+        private float nextEmissiveScan;
+        private Renderer[] scanning = Array.Empty<Renderer>();
+        private int scanned;
+        private readonly List<LightingPass.EmissiveDraw> glowing = new List<LightingPass.EmissiveDraw>();
+        private List<LightingPass.EmissiveDraw> found = new List<LightingPass.EmissiveDraw>();
+        private readonly List<Material> shared = new List<Material>();
+
+        private Camera mirror;
+        private readonly RenderTexture[] mirrorTextures = new RenderTexture[MaxViews];
+        private readonly Vector4[] mirrorEyes = new Vector4[MaxViews];
+        private readonly Matrix4x4[] mirrorMatrices = new Matrix4x4[MaxViews];
+        private static readonly string[] mirrorNames = { "_PlanarTex0", "_PlanarTex1", "_PlanarTex2" };
+        private readonly List<Camera> cameras = new List<Camera>();
+        private readonly Plane[] frustum = new Plane[6];
+        private int mirrorFails;
+
+        private RaycastHit floorHit;
+        private float floorY;
+        private bool hasFloor;
+
+        /// <summary>
+        /// A grid of rays cast in one direction around the player. Each texel says how far the ray got.
+        /// The game has no realtime lights or shadow maps, so this is what decides where sun and rain reach.
+        /// </summary>
+        private sealed class RayMap : IDisposable
+        {
+            private const int Hits = 2;
+
+            public readonly int Size;
+            public readonly float Width;
+            public readonly Texture2D Texture;
+            public Vector3 Origin { get; private set; }
+            public Quaternion Rotation { get; private set; }
+
+            private readonly float[] pixels;
+            private readonly Dictionary<int, int> counts = new Dictionary<int, int>();
+            private NativeArray<RaycastCommand> commands;
+            private NativeArray<RaycastHit> results;
+            private JobHandle handle;
+            private bool running;
+
+            public RayMap(int size, float width)
+            {
+                Size = size;
+                Width = width;
+                pixels = new float[size * size];
+                Texture = new Texture2D(size, size, TextureFormat.RFloat, false, true) { hideFlags = HideFlags.HideAndDontSave };
+                commands = new NativeArray<RaycastCommand>(size * size, Allocator.Persistent);
+                results = new NativeArray<RaycastHit>(size * size * Hits, Allocator.Persistent);
+            }
+
+            public bool Running => running;
+
+            public void Cast(Vector3 center, Vector3 direction, float back, float distance, int mask)
+            {
+                if (running) return;
+
+                // Snap to whole texels so shadow edges hold still while the player walks
+                Quaternion rotation = Quaternion.LookRotation(direction, Mathf.Abs(direction.y) > 0.99f ? Vector3.forward : Vector3.up);
+                Vector3 local = Quaternion.Inverse(rotation) * center;
+                float texel = Width / Size;
+                local.x = Mathf.Round(local.x / texel) * texel;
+                local.y = Mathf.Round(local.y / texel) * texel;
+
+                Rotation = rotation;
+                Origin = rotation * local - direction * back;
+
+                QueryParameters query = new QueryParameters(mask, false, QueryTriggerInteraction.Ignore, false);
+                Vector3 right = rotation * Vector3.right;
+                Vector3 up = rotation * Vector3.up;
+                for (int y = 0; y < Size; y++)
+                {
+                    Vector3 row = Origin + up * (((y + 0.5f) / Size - 0.5f) * Width);
+                    for (int x = 0; x < Size; x++)
+                        commands[y * Size + x] = new RaycastCommand(row + right * (((x + 0.5f) / Size - 0.5f) * Width), direction, query, distance);
+                }
+
+                handle = RaycastCommand.ScheduleBatch(commands, results, 128, Hits);
+                running = true;
+            }
+
+            public bool Finish(Func<RaycastHit, float> value, float empty)
+            {
+                if (!running || !handle.IsCompleted) return false;
+
+                handle.Complete();
+                running = false;
+
+                // An invisible box spread over most of the grid is a map boundary, not a roof
+                counts.Clear();
+                for (int i = 0; i < results.Length; i++)
+                {
+                    int id = results[i].colliderInstanceID;
+                    if (id == 0) continue;
+                    counts.TryGetValue(id, out int count);
+                    counts[id] = count + 1;
+                }
+
+                int lid = 0;
+                foreach (KeyValuePair<int, int> entry in counts)
+                {
+                    if (entry.Value < pixels.Length * 0.4f) continue;
+                    BoxCollider box = Resources.InstanceIDToObject(entry.Key) as BoxCollider;
+                    if (box != null && box.GetComponent<Renderer>() == null)
+                        lid = entry.Key;
+                }
+
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    float best = float.MaxValue;
+                    float result = empty;
+                    for (int hit = 0; hit < Hits; hit++)
+                    {
+                        RaycastHit candidate = results[i * Hits + hit];
+                        if (candidate.colliderInstanceID == 0) break;
+                        if (candidate.colliderInstanceID == lid || candidate.distance >= best) continue;
+                        best = candidate.distance;
+                        result = value(candidate);
+                    }
+                    pixels[i] = result;
+                }
+
+                Texture.SetPixelData(pixels, 0);
+                Texture.Apply(false);
+                return true;
+            }
+
+            public float Share(float distance)
+            {
+                int count = 0;
+                foreach (float pixel in pixels)
+                {
+                    if (pixel >= distance) count++;
+                }
+                return count / (float)pixels.Length;
+            }
+
+            public float this[int x, int y] => pixels[y * Size + x];
+
+            public void Dispose()
+            {
+                if (running)
+                    handle.Complete();
+                running = false;
+                if (commands.IsCreated) commands.Dispose();
+                if (results.IsCreated) results.Dispose();
+                if (Texture != null) Destroy(Texture);
+            }
+        }
+
+        public sealed class Radiance
+        {
+            public int Width;
+            public int Height;
+            public ushort[] Pixels;
+            public string Name;
+        }
+
+        public void Begin(Material target, LightingPass feature)
+        {
+            material = target;
+            pass = feature;
+            sunMap = new RayMap(64, 40f);
+            rainMap = new RayMap(48, 30f);
+            Application.onBeforeRender += OnBeforeRender;
+        }
+
+        private static int BlockingLayers()
+        {
+            try { return References.Player.locomotionEnabledLayers; }
+            catch { return Physics.DefaultRaycastLayers; }
+        }
+
+        private void LateUpdate()
+        {
+            if (material == null || pass == null) return;
+
+            Camera main = References.MainCamera;
+            if (main == null) return;
+
+            Vector3 head = main.transform.position;
+            material.SetFloat("_LightingTime", Time.time % 3600f);
+
+            try
+            {
+                UpdateSun();
+                UpdateMaps(head);
+                UpdateWater(head);
+                UpdateRain(head);
+                UpdateSky();
+                UpdateEmissive();
+            }
+            catch (Exception e)
+            {
+                Logs.Debug(e);
+            }
+        }
+
+        #region Sun and maps
+
+        // Directions the game's own lightmaps were baked with, so shadows fall the same way as the baked ones
+        private static void BakedSun(string time, out Vector3 direction, out Color color, out float light)
+        {
+            time = (time ?? "").ToLowerInvariant().Replace(" ", "");
+            if (time.Contains("night"))
+            {
+                direction = new Vector3(0.30f, -0.90f, 0.22f);
+                color = new Color(0.16f, 0.22f, 0.40f);
+                light = 0f;
+            }
+            else if (time.Contains("sunrise") || time.Contains("dawn"))
+            {
+                direction = new Vector3(-0.486f, -0.806f, -0.342f);
+                color = new Color(1f, 0.62f, 0.38f);
+                light = 0.75f;
+            }
+            else if (time.Contains("10am") || time.Contains("morning"))
+            {
+                direction = new Vector3(-0.347f, -0.896f, -0.277f);
+                color = new Color(1f, 0.88f, 0.70f);
+                light = 1f;
+            }
+            else if (time.Contains("3pm") || time.Contains("afternoon"))
+            {
+                direction = new Vector3(0.346f, -0.922f, 0.179f);
+                color = new Color(1f, 0.90f, 0.74f);
+                light = 1f;
+            }
+            else if (time.Contains("sunset") || time.Contains("evening") || time.Contains("dusk"))
+            {
+                direction = new Vector3(0.541f, -0.817f, 0.197f);
+                color = new Color(1f, 0.55f, 0.30f);
+                light = 0.6f;
+            }
+            else
+            {
+                direction = new Vector3(0.18f, -0.96f, 0.14f);
+                color = new Color(1f, 0.95f, 0.85f);
+                light = 1f;
+            }
+        }
+
+        private void UpdateSun()
+        {
+            BetterDayNightManager clock = BetterDayNightManager.instance;
+            BakedSun(clock != null ? clock.currentTimeOfDay : null, out Vector3 direction, out Color color, out float light);
+
+            if (LightingDriver.SunAngle > 0)
+            {
+                float yaw = (LightingDriver.SunAngle - 1) * 15f * Mathf.Deg2Rad;
+                float height = 35f * Mathf.Deg2Rad;
+                direction = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(height), -Mathf.Sin(height), Mathf.Cos(yaw) * Mathf.Cos(height));
+            }
+
+            color *= Mathf.Lerp(1f, 0.30f, rain);
+
+            float step = sunReady ? 1f - Mathf.Exp(-Time.unscaledDeltaTime * 0.7f) : 1f;
+            sunReady = true;
+            sunDirection = Vector3.Slerp(sunDirection, direction.normalized, step);
+            sunColor = Color.Lerp(sunColor, color, step);
+            day = Mathf.Lerp(day, light, step);
+
+            Color fog = Color.Lerp(new Color(0.05f, 0.07f, 0.12f), new Color(0.52f, 0.60f, 0.70f), day);
+            fog = Color.Lerp(fog, new Color(sunColor.r, sunColor.g, sunColor.b) * Mathf.Lerp(0.2f, 0.7f, day), 0.25f);
+            fogColor = Color.Lerp(fog, new Color(0.30f, 0.34f, 0.39f) * Mathf.Lerp(0.25f, 1f, day), rain * 0.7f);
+
+            material.SetVector("_SunColor", new Vector4(sunColor.r, sunColor.g, sunColor.b, day));
+            material.SetVector("_FogColor", fogColor);
+            material.SetVector("_Wind", new Vector4(0.12f, 0f, 0.05f, 0f));
+        }
+
+        private void UpdateMaps(Vector3 head)
+        {
+            int mask = BlockingLayers();
+
+            bool needSun = LightingDriver.SunShadow > 0f || LightingDriver.Rays > 0f || LightingDriver.Fog > 0f ||
+                LightingDriver.Subsurface > 0f || LightingDriver.Rim > 0f || LightingDriver.Caustics > 0f;
+
+            if (needSun)
+            {
+                if (sunMap.Finish(hit => hit.distance, 1e4f))
+                {
+                    Matrix4x4 toLocal = Matrix4x4.TRS(sunMap.Origin, sunMap.Rotation, Vector3.one).inverse;
+                    Matrix4x4 toMap = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0f), Quaternion.identity, new Vector3(1f / sunMap.Width, 1f / sunMap.Width, 1f));
+                    material.SetMatrix("_SunMatrix", toMap * toLocal);
+                    material.SetTexture("_SunMap", sunMap.Texture);
+                    material.SetVector("_SunMapSize", new Vector4(sunMap.Size, 0f, 0f, 0f));
+                    material.SetVector("_SunDirection", sunMap.Rotation * Vector3.forward);
+                    sunShare = sunMap.Share(SunBack - 2f);
+                }
+
+                if (!sunMap.Running)
+                    sunMap.Cast(head, sunDirection, SunBack, SunBack + 60f, mask);
+            }
+            else
+                material.SetVector("_SunDirection", sunDirection);
+
+            if (rain > 0f || LightingDriver.LensRain)
+            {
+                if (rainMap.Finish(hit => hit.point.y, -1e4f))
+                {
+                    material.SetTexture("_RainMap", rainMap.Texture);
+                    material.SetVector("_RainMapSize", new Vector4(rainMap.Size, 0f, 0f, 0f));
+                    material.SetVector("_RainMapArea", new Vector4(rainMap.Origin.x - rainMap.Width / 2f, rainMap.Origin.z - rainMap.Width / 2f, rainMap.Width, 0f));
+
+                    int middle = rainMap.Size / 2;
+                    lensOpen = rainMap[middle, middle] < head.y + 0.5f;
+                }
+
+                if (!rainMap.Running)
+                    rainMap.Cast(head, Vector3.down, 60f, 140f, mask);
+            }
+
+            // Caves and rooms are baked dark already, so sun shadows fade out where no sun gets in
+            sunOpen = Mathf.MoveTowards(sunOpen, Mathf.InverseLerp(0.04f, 0.25f, sunShare), Time.unscaledDeltaTime);
+            material.SetFloat("_SunShadow", LightingDriver.SunShadow * sunOpen * Mathf.Lerp(1f, 0.4f, rain));
+
+            hasFloor = Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
+            if (hasFloor)
+            {
+                floorY = floorHit.point.y;
+                fogBase = Mathf.Lerp(fogBase, floorY, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 0.8f));
+                if (Mathf.Abs(fogBase - floorY) > 40f)
+                    fogBase = floorY;
+            }
+
+            material.SetFloat("_FogBase", fogBase);
+            material.SetFloat("_FogHeight", 9f);
+        }
+
+        #endregion
+
+        #region Water
+
+        private void UpdateWater(Vector3 head)
+        {
+            if (LightingDriver.Planar <= 0f && LightingDriver.Caustics <= 0f)
+            {
+                material.SetInt("_WaterCount", 0);
+                water.Clear();
+                return;
+            }
+
+            if (Time.time < nextWater) return;
+            nextWater = Time.time + 1.5f;
+
+            water.Clear();
+            foreach (WaterVolume volume in FindObjectsByType<WaterVolume>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (volume.LiquidType != GTPlayer.LiquidType.Water) continue;
+
+                Bounds bounds = default;
+                bool any = false;
+                foreach (Collider part in volume.volumeColliders)
+                {
+                    if (part == null || !part.enabled || !part.gameObject.activeInHierarchy) continue;
+                    if (any) bounds.Encapsulate(part.bounds);
+                    else bounds = part.bounds;
+                    any = true;
+                }
+
+                if (!any || bounds.SqrDistance(head) > 120f * 120f) continue;
+                if (volume.surfacePlane != null)
+                {
+                    if (volume.surfacePlane.up.y < 0.98f) continue;
+                    bounds.SetMinMax(bounds.min, new Vector3(bounds.max.x, volume.surfacePlane.position.y, bounds.max.z));
+                }
+
+                water.Add(bounds);
+            }
+
+            water.Sort((a, b) => a.SqrDistance(head).CompareTo(b.SqrDistance(head)));
+            int count = Mathf.Min(MaxWater, water.Count);
+            for (int i = 0; i < MaxWater; i++)
+            {
+                Vector3 min = i < count ? water[i].min : Vector3.zero;
+                Vector3 max = i < count ? water[i].max : Vector3.zero;
+                waterMin[i] = new Vector4(min.x, min.y, min.z, 0f);
+                waterMax[i] = new Vector4(max.x, max.y, max.z, 0f);
+            }
+
+            material.SetInt("_WaterCount", count);
+            material.SetVectorArray("_WaterMin", waterMin);
+            material.SetVectorArray("_WaterMax", waterMax);
+        }
+
+        #endregion
+
+        #region Rain
+
+        private bool lensOpen;
+
+        private void UpdateRain(Vector3 head)
+        {
+            BetterDayNightManager clock = BetterDayNightManager.instance;
+            bool raining = LightingDriver.CustomRain && clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining;
+
+            if (raining && Time.time >= nextRainScan)
+            {
+                nextRainScan = Time.time + 2f;
+                foreach (ParticleSystemRenderer particles in FindObjectsByType<ParticleSystemRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    if (particles.enabled && RainName.IsMatch(particles.name) && !rainRenderers.Contains(particles))
+                        rainRenderers.Add(particles);
+                }
+            }
+
+            bool here = false;
+            foreach (ParticleSystemRenderer particles in rainRenderers)
+            {
+                if (particles == null) continue;
+                particles.enabled = !raining;
+                here |= particles.gameObject.activeInHierarchy;
+            }
+
+            if (!raining)
+                rainRenderers.Clear();
+
+            float dt = Time.unscaledDeltaTime;
+            rain = Mathf.MoveTowards(rain, raining && here ? 1f : 0f, dt / 4f);
+            lens = Mathf.MoveTowards(lens, LightingDriver.LensRain && rain > 0.2f && lensOpen ? 1f : 0f, dt / 1.5f);
+
+            material.SetFloat("_Rain", rain);
+            material.SetFloat("_LensRain", lens);
+        }
+
+        #endregion
+
+        #region Sky
+
+        public static string[] SkyNames()
+        {
+            List<string> names = new List<string> { SkyOff, SkyProcedural };
+            try
+            {
+                if (Directory.Exists(SkyFolder))
+                    names.AddRange(Directory.GetFiles(SkyFolder).Where(IsSky).Select(Path.GetFileName).OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+            }
+            catch (Exception e)
+            {
+                Logs.Debug(e);
+            }
+
+            return names.ToArray();
+        }
+
+        private static bool IsSky(string path)
+        {
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+            return extension == ".hdr" || extension == ".png" || extension == ".jpg" || extension == ".jpeg";
+        }
+
+        private void UpdateSky()
+        {
+            string wanted = LightingDriver.Sky;
+            if (wanted != skyLoaded)
+            {
+                skyLoaded = wanted;
+                skyTask = null;
+                if (skyTexture != null) Destroy(skyTexture);
+                skyTexture = null;
+
+                if (wanted != SkyOff && wanted != SkyProcedural)
+                    LoadSky(wanted);
+            }
+
+            if (skyTask != null && skyTask.IsCompleted)
+            {
+                Task<Radiance> done = skyTask;
+                skyTask = null;
+                if (done.IsFaulted || done.Result == null)
+                {
+                    Logs.LogError($"Shaders: could not read sky {skyLoaded}: {done.Exception?.GetBaseException().Message}");
+                    Notifications.SendFormat("red", "ERROR", "Could not read that sky file.");
+                }
+                else if (done.Result.Name == skyLoaded)
+                {
+                    skyTexture = new Texture2D(done.Result.Width, done.Result.Height, TextureFormat.RGBAHalf, false, true);
+                    skyTexture.SetPixelData(done.Result.Pixels, 0);
+                    FinishSky();
+                }
+            }
+
+            bool show = skyLoaded == SkyProcedural || skyTexture != null;
+            pass.sky = show;
+            material.SetFloat("_SkyMode", !show ? 0f : skyLoaded == SkyProcedural ? 1f : 2f);
+            material.SetFloat("_SkyRotation", LightingDriver.SkyRotation / 360f);
+            material.SetFloat("_SkyExposure", LightingDriver.SkyExposure);
+
+            if (!show)
+            {
+                RestoreDomes();
+                return;
+            }
+
+            if (Time.time >= nextSkyScan)
+            {
+                nextSkyScan = Time.time + 3f;
+                foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    if (!renderer.enabled || domes.Contains(renderer)) continue;
+                    Material sky = renderer.sharedMaterial;
+                    if (sky != null && (sky.name.StartsWith("newsky", StringComparison.OrdinalIgnoreCase) || sky.name.IndexOf("skybox", StringComparison.OrdinalIgnoreCase) >= 0))
+                        domes.Add(renderer);
+                }
+            }
+
+            foreach (Renderer dome in domes)
+            {
+                if (dome != null)
+                    dome.enabled = false;
+            }
+        }
+
+        private void LoadSky(string file)
+        {
+            string path = Path.Combine(SkyFolder, Path.GetFileName(file));
+            if (!File.Exists(path)) return;
+
+            if (Path.GetExtension(path).Equals(".hdr", StringComparison.OrdinalIgnoreCase))
+            {
+                skyTask = Task.Run(() => ReadRadiance(path, file));
+                return;
+            }
+
+            skyTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (skyTexture.LoadImage(File.ReadAllBytes(path)))
+                FinishSky();
+            else
+            {
+                Destroy(skyTexture);
+                skyTexture = null;
+            }
+        }
+
+        private void FinishSky()
+        {
+            skyTexture.wrapModeU = TextureWrapMode.Repeat;
+            skyTexture.wrapModeV = TextureWrapMode.Clamp;
+            skyTexture.filterMode = FilterMode.Bilinear;
+            skyTexture.Apply(false, true);
+            material.SetTexture("_SkyTex", skyTexture);
+        }
+
+        public static Radiance ReadRadiance(string path, string name)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            int at = 0;
+
+            string Line()
+            {
+                int start = at;
+                while (at < data.Length && data[at] != '\n') at++;
+                string line = System.Text.Encoding.ASCII.GetString(data, start, at - start).TrimEnd('\r');
+                at++;
+                return line;
+            }
+
+            if (!Line().StartsWith("#?"))
+                throw new InvalidDataException("not a Radiance file");
+            while (at < data.Length && Line().Length > 0) { }
+
+            string[] size = Line().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (size.Length != 4 || size[0] != "-Y" || size[2] != "+X")
+                throw new InvalidDataException("unsupported orientation");
+
+            int height = int.Parse(size[1]);
+            int width = int.Parse(size[3]);
+            if (width < 8 || height < 1 || width > 16384 || height > 8192)
+                throw new InvalidDataException("unsupported size");
+
+            int shrink = Mathf.Max(1, Mathf.CeilToInt(width / 4096f));
+            Radiance sky = new Radiance { Width = width / shrink, Height = height / shrink, Name = name };
+            sky.Pixels = new ushort[sky.Width * sky.Height * 4];
+            byte[] row = new byte[width * 4];
+
+            for (int y = 0; y < height; y++)
+            {
+                bool packed = data[at] == 2 && data[at + 1] == 2 && ((data[at + 2] << 8) | data[at + 3]) == width;
+                if (packed)
+                {
+                    at += 4;
+                    for (int channel = 0; channel < 4; channel++)
+                    {
+                        int x = 0;
+                        while (x < width)
+                        {
+                            int run = data[at++];
+                            bool repeat = run > 128;
+                            if (repeat) run -= 128;
+                            if (run == 0 || x + run > width) throw new InvalidDataException("damaged row");
+                            for (int i = 0; i < run; i++)
+                                row[(x + i) * 4 + channel] = data[repeat ? at : at + i];
+                            at += repeat ? 1 : run;
+                            x += run;
+                        }
+                    }
+                }
+                else
+                {
+                    Buffer.BlockCopy(data, at, row, 0, row.Length);
+                    at += row.Length;
+                }
+
+                if (y % shrink != 0 || y / shrink >= sky.Height) continue;
+                int target = (sky.Height - 1 - y / shrink) * sky.Width * 4;
+                for (int x = 0; x < sky.Width; x++)
+                {
+                    int from = x * shrink * 4;
+                    float scale = row[from + 3] == 0 ? 0f : (float)Math.Pow(2, row[from + 3] - 136);
+                    for (int channel = 0; channel < 3; channel++)
+                        sky.Pixels[target++] = Mathf.FloatToHalf(Math.Min(row[from + channel] * scale, 60000f));
+                    sky.Pixels[target++] = 15360;
+                }
+            }
+
+            return sky;
+        }
+
+        private void RestoreDomes()
+        {
+            if (domes.Count == 0) return;
+            foreach (Renderer dome in domes)
+            {
+                if (dome != null)
+                    dome.enabled = true;
+            }
+            domes.Clear();
+            nextSkyScan = 0f;
+        }
+
+        #endregion
+
+        #region Emissive
+
+        private void UpdateEmissive()
+        {
+            bool wanted = LightingDriver.Bloom > 0f && !LightingDriver.BloomBright;
+            pass.emissive.Clear();
+            pass.emissiveMask = wanted;
+            if (!wanted) return;
+
+            if (scanned >= scanning.Length && Time.time >= nextEmissiveScan)
+            {
+                nextEmissiveScan = Time.time + 6f;
+                scanning = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                scanned = 0;
+                found = new List<LightingPass.EmissiveDraw>();
+            }
+
+            int stop = Mathf.Min(scanning.Length, scanned + 250);
+            for (; scanned < stop; scanned++)
+            {
+                Renderer renderer = scanning[scanned];
+                if (renderer == null || !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)) continue;
+
+                renderer.GetSharedMaterials(shared);
+                for (int i = 0; i < shared.Count; i++)
+                {
+                    if (shared[i] != null && shared[i].renderQueue < 3000 && shared[i].IsKeywordEnabled("_EMISSION"))
+                        found.Add(new LightingPass.EmissiveDraw { Renderer = renderer, Submesh = i });
+                }
+
+                if (scanned == scanning.Length - 1)
+                {
+                    glowing.Clear();
+                    glowing.AddRange(found);
+                    scanning = Array.Empty<Renderer>();
+                    scanned = 0;
+                    break;
+                }
+            }
+
+            foreach (LightingPass.EmissiveDraw draw in glowing)
+            {
+                if (draw.Renderer == null || !draw.Renderer.enabled || !draw.Renderer.isVisible) continue;
+                pass.emissive.Add(draw);
+                if (pass.emissive.Count == MaxEmissive) break;
+            }
+        }
+
+        #endregion
+
+        #region Planar reflections
+
+        private void OnBeforeRender()
+        {
+            if (this == null || material == null || pass == null || mirrorFails >= 5) return;
+
+            try
+            {
+                RenderMirrors();
+                mirrorFails = 0;
+            }
+            catch (Exception e)
+            {
+                mirrorFails++;
+                Logs.LogError($"Shaders: planar reflection failed: {e.Message}");
+            }
+        }
+
+        private void RenderMirrors()
+        {
+            cameras.Clear();
+            foreach (Camera seen in pass.viewed)
+            {
+                if (seen != null && seen.isActiveAndEnabled && seen != mirror)
+                    cameras.Add(seen);
+            }
+            pass.viewed.Clear();
+
+            for (int i = 0; i < MaxViews; i++)
+                mirrorEyes[i] = Vector4.zero;
+
+            float planarFloor = LightingDriver.PlanarFloor ? LightingDriver.Planar : 0f;
+            int slot = 0;
+            int used = -1;
+
+            if (LightingDriver.Planar > 0f && cameras.Count > 0)
+            {
+                Vector3 head = cameras[0].transform.position;
+                int count = Mathf.Min(MaxWater, water.Count);
+                for (int i = 0; i < count && used < 0; i++)
+                {
+                    Bounds sheet = water[i];
+                    if (head.y <= sheet.max.y) continue;
+                    sheet.SetMinMax(new Vector3(sheet.min.x, sheet.max.y - 0.05f, sheet.min.z), sheet.max);
+                    if (sheet.SqrDistance(head) > 70f * 70f) continue;
+
+                    foreach (Camera view in cameras)
+                    {
+                        GeometryUtility.CalculateFrustumPlanes(view, frustum);
+                        if (GeometryUtility.TestPlanesAABB(frustum, sheet)) { used = i; break; }
+                    }
+                }
+
+                bool floor = used < 0 && planarFloor > 0f && hasFloor;
+                if (used >= 0 || floor)
+                {
+                    float height = used >= 0 ? water[used].max.y : floorY;
+                    foreach (Camera view in cameras)
+                    {
+                        if (view.stereoEnabled)
+                        {
+                            if (slot + 2 > MaxViews) continue;
+                            Vector3 half = view.transform.right * (view.stereoSeparation * 0.5f);
+                            RenderMirror(view, slot++, view.transform.position - half, view.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left), height, 0.4f);
+                            RenderMirror(view, slot++, view.transform.position + half, view.GetStereoProjectionMatrix(Camera.StereoscopicEye.Right), height, 0.4f);
+                        }
+                        else if (slot < MaxViews)
+                            RenderMirror(view, slot++, view.transform.position, view.projectionMatrix, height, 0.5f);
+                    }
+                }
+
+                if (!floor)
+                    planarFloor = 0f;
+            }
+
+            for (int i = 0; i < MaxWater; i++)
+                waterMin[i].w = i == used ? 1f : 0f;
+
+            material.SetVectorArray("_WaterMin", waterMin);
+            material.SetVectorArray("_PlanarEye", mirrorEyes);
+            material.SetMatrixArray("_PlanarVP", mirrorMatrices);
+            material.SetFloat("_PlanarFloor", slot > 0 ? planarFloor : 0f);
+            material.SetFloat("_FloorY", floorY);
+        }
+
+        private void RenderMirror(Camera view, int slot, Vector3 eye, Matrix4x4 projection, float height, float scale)
+        {
+            if (mirror == null)
+            {
+                GameObject holder = new GameObject("Lighting_MirrorCamera");
+                holder.transform.SetParent(transform, false);
+                mirror = holder.AddComponent<Camera>();
+                mirror.enabled = false;
+                UniversalAdditionalCameraData data = mirror.GetUniversalAdditionalCameraData();
+                data.renderShadows = false;
+                data.renderPostProcessing = false;
+                data.allowXRRendering = false;
+                pass.planarCamera = mirror;
+            }
+
+            int tall = Mathf.Clamp((int)(view.pixelHeight * scale), 128, 900);
+            int wide = Mathf.Clamp((int)(tall * (view.pixelWidth / (float)Mathf.Max(1, view.pixelHeight))), 128, 1600);
+            RenderTexture texture = mirrorTextures[slot];
+            if (texture == null || texture.width != wide || texture.height != tall)
+            {
+                if (texture != null)
+                {
+                    mirror.targetTexture = null;
+                    texture.Release();
+                    Destroy(texture);
+                }
+                mirrorTextures[slot] = texture = new RenderTexture(wide, tall, 24, RenderTextureFormat.RGB111110Float) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+            }
+
+            Quaternion rotation = view.transform.rotation;
+            Vector3 forward = rotation * Vector3.forward;
+            Vector3 up = rotation * Vector3.up;
+
+            mirror.transform.SetPositionAndRotation(new Vector3(eye.x, 2f * height - eye.y, eye.z),
+                Quaternion.LookRotation(new Vector3(forward.x, -forward.y, forward.z), new Vector3(up.x, -up.y, up.z)));
+            mirror.nearClipPlane = view.nearClipPlane;
+            mirror.farClipPlane = view.farClipPlane;
+            mirror.cullingMask = view.cullingMask;
+            mirror.clearFlags = view.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : view.clearFlags;
+            mirror.backgroundColor = view.backgroundColor;
+            mirror.stereoTargetEye = StereoTargetEyeMask.None;
+            mirror.allowMSAA = false;
+            mirror.allowHDR = false;
+            mirror.useOcclusionCulling = false;
+
+            Matrix4x4 reflect = Matrix4x4.identity;
+            reflect.m11 = -1f;
+            reflect.m13 = 2f * height;
+
+            // Mirroring turns triangles inside out, so the picture is also flipped sideways
+            Matrix4x4 look = Matrix4x4.Scale(new Vector3(-1f, 1f, 1f)) * Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(eye, rotation, Vector3.one).inverse * reflect;
+            projection.m02 = -projection.m02;
+
+            mirror.worldToCameraMatrix = look;
+            mirror.projectionMatrix = projection;
+
+            Vector3 point = look.MultiplyPoint(new Vector3(0f, height + 0.03f, 0f));
+            Vector3 normal = look.MultiplyVector(Vector3.up).normalized;
+            mirror.projectionMatrix = mirror.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(point, normal)));
+            mirror.targetTexture = texture;
+            mirror.Render();
+
+            mirrorEyes[slot] = new Vector4(eye.x, eye.y, eye.z, 1f);
+            mirrorMatrices[slot] = projection * look;
+            material.SetTexture(mirrorNames[slot], texture);
+        }
+
+        #endregion
+
+        private void OnDestroy()
+        {
+            Application.onBeforeRender -= OnBeforeRender;
+
+            foreach (ParticleSystemRenderer particles in rainRenderers)
+            {
+                if (particles != null)
+                    particles.enabled = true;
+            }
+
+            RestoreDomes();
+            sunMap?.Dispose();
+            rainMap?.Dispose();
+
+            if (skyTexture != null) Destroy(skyTexture);
+            foreach (RenderTexture texture in mirrorTextures)
+            {
+                if (texture == null) continue;
+                texture.Release();
+                Destroy(texture);
+            }
+        }
+    }
+}
