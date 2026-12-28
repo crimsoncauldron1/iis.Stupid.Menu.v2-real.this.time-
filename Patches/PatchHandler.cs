@@ -68,7 +68,7 @@ namespace iiMenu.Patches
             {
                 try
                 {
-                    instance.CreateClassProcessor(type).Patch();
+                    PatchClass(instance, type);
                     var originals = FindOriginals(type);
 
                     if (type.GetCustomAttribute<SecurityPatch>() != null && originals != null)
@@ -108,6 +108,30 @@ namespace iiMenu.Patches
 
             if (!awake)
                 IsPatched = true;
+        }
+
+        private static bool IsSafetyPatch(Type type) =>
+            type.IsDefined(typeof(SecurityPatch), false) || (type.Namespace ?? "").StartsWith("iiMenu.Patches.Safety", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Patches a class, putting safety patches ahead of every other mod's. Blocks run before anything else.
+        /// Patches that change a value run after everything else, because the last one to write it wins.
+        /// </summary>
+        private static void PatchClass(HarmonyLib.Harmony harmony, Type type)
+        {
+            PatchClassProcessor processor = harmony.CreateClassProcessor(type);
+            if (IsSafetyPatch(type))
+            {
+                foreach (object patch in (System.Collections.IEnumerable)AccessTools.Field(typeof(PatchClassProcessor), "patchMethods").GetValue(processor))
+                {
+                    HarmonyMethod info = (HarmonyMethod)AccessTools.Field(patch.GetType(), "info").GetValue(patch);
+                    HarmonyPatchType? kind = (HarmonyPatchType?)AccessTools.Field(patch.GetType(), "type").GetValue(patch);
+                    bool changesValue = kind == HarmonyPatchType.Postfix || info.method.GetParameters().Any(parameter => parameter.ParameterType.IsByRef);
+                    info.priority = changesValue ? int.MinValue : int.MaxValue;
+                }
+            }
+
+            processor.Patch();
         }
 
         private static readonly Assembly MenuAssembly = typeof(PatchHandler).Assembly;
@@ -186,7 +210,7 @@ namespace iiMenu.Patches
                 {
                     try
                     {
-                        reinit.CreateClassProcessor(type).Patch();
+                        PatchClass(reinit, type);
                     }
                     catch (Exception ex)
                     {
@@ -325,7 +349,7 @@ namespace iiMenu.Patches
         {
             try
             {
-                instance.CreateClassProcessor(type).Patch();
+                PatchClass(instance, type);
                 var reapplied = FindOriginals(type);
                 if (reapplied != null)
                 {
