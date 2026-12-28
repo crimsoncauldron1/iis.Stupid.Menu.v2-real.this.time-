@@ -43,7 +43,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 9f;
+        private const float ShaderVersion = 10f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -65,6 +65,7 @@ namespace iiMenu.Modules.Classes
         public static float Focus = 2.4f;
         public static float Exposure = -0.22f;
         public static float Saturation = 1.20f;
+        public static float Sharpness;
         public static float ReferenceFinish = 1f;
         public static float ShadowStrength = 0.78f;
         public static float ShadowWidth = 0.42f;
@@ -396,6 +397,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_Focus", Focus);
             material.SetFloat("_Exposure", Exposure);
             material.SetFloat("_Saturation", Saturation);
+            material.SetFloat("_Sharpness", Sharpness);
             material.SetFloat("_ReferenceFinish", ReferenceFinish);
             material.SetFloat("_MapSaturation", MapSaturation - 1f);
             material.SetFloat("_ShadowStrength", ShadowStrength);
@@ -433,7 +435,7 @@ namespace iiMenu.Modules.Classes
             pass.motionBlur = On(MotionBlur) > 0f;
             pass.playerMask = MapSaturation != 1f;
             pass.composite = pass.playerMask || On(RoughnessMap) > 0f || On(SlipReflection) > 0f || pass.occlusion || pass.bloom || On(Flare) > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || On(Planar) > 0f || On(NormalMap) > 0f ||
-                ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || (!Fast && Blur > 0f) || Exposure != 0f || Saturation != 1f;
+                ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || (!Fast && Blur > 0f) || Exposure != 0f || Saturation != 1f || Sharpness > 0f;
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
             material.SetFloat("_UseVolume", pass.volume ? 1f : 0f);
