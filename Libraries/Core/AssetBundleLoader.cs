@@ -68,7 +68,7 @@ namespace iiMenu.Libraries.Core
         /// <paramref name="validate"/> to reject a bundle whose contents are not what the mod expects.
         /// </summary>
         public static void Ensure(string url, string filePath, string label, Action<AssetBundle> onReady,
-            int timeoutSeconds = 120, Func<AssetBundle, bool> validate = null)
+            int timeoutSeconds = 120, Func<AssetBundle, bool> validate = null, bool optional = false)
         {
             if (onReady == null || string.IsNullOrEmpty(filePath))
                 return;
@@ -103,6 +103,7 @@ namespace iiMenu.Libraries.Core
                 return;
 
             asked.Add(filePath);
+            pending[filePath] = new List<Action<AssetBundle>> { onReady };
 
             if (string.IsNullOrEmpty(label))
             {
@@ -110,7 +111,7 @@ namespace iiMenu.Libraries.Core
                 return;
             }
 
-            Coroutines.instance.StartCoroutine(AskAndDownload(url, filePath, label, timeoutSeconds, validate));
+            Coroutines.instance.StartCoroutine(AskAndDownload(url, filePath, label, timeoutSeconds, validate, optional));
         }
 
         /// <summary>
@@ -196,26 +197,46 @@ namespace iiMenu.Libraries.Core
                 bundle.Unload(unloadAllLoadedObjects);
         }
 
-        private static IEnumerator AskAndDownload(string url, string filePath, string label, int timeoutSeconds, Func<AssetBundle, bool> validate)
+        private static IEnumerator AskAndDownload(string url, string filePath, string label, int timeoutSeconds, Func<AssetBundle, bool> validate, bool optional)
         {
+            var callbacks = pending[filePath];
+            bool Current() => pending.TryGetValue(filePath, out var active) && active == callbacks;
             long size = -1;
             using (UnityEngine.Networking.UnityWebRequest head = UnityEngine.Networking.UnityWebRequest.Head(url))
             {
                 head.timeout = 10;
                 yield return head.SendWebRequest();
+                if (!Current()) yield break;
+                if (!asked.Contains(filePath))
+                {
+                    pending.Remove(filePath);
+                    yield break;
+                }
+                // Optional effects can render locally when their server asset hasn't been published.
+                if (optional && head.responseCode == 404)
+                {
+                    Finish(filePath, null);
+                    yield break;
+                }
                 if (head.result == UnityEngine.Networking.UnityWebRequest.Result.Success &&
                     long.TryParse(head.GetResponseHeader("Content-Length"), out long length) && length > 0)
                     size = length;
             }
 
             bool accepted = false;
-            Prompt($"Download the {label}?{FormatSize(size)}", ("Download", () => accepted = true), ("No", () => asked.Remove(filePath)));
+            Prompt($"Download the {label}?{FormatSize(size)}", ("Download", () => accepted = true),
+                ("No", () => { if (Current()) asked.Remove(filePath); }));
 
-            while (!accepted && asked.Contains(filePath))
+            while (!accepted && Current() && asked.Contains(filePath))
                 yield return null;
 
-            if (!accepted)
+            if (!Current()) yield break;
+            if (!accepted || !asked.Contains(filePath))
+            {
+                if (optional) Finish(filePath, null);
+                else pending.Remove(filePath);
                 yield break;
+            }
 
             StartDownload(url, filePath, timeoutSeconds, validate);
         }
@@ -255,7 +276,14 @@ namespace iiMenu.Libraries.Core
             if (bundle == null)
                 Logs.LogError($"AssetBundleLoader: download of {fileName} failed");
 
+            Finish(filePath, bundle);
+        }
+
+        private static void Finish(string filePath, AssetBundle bundle)
+        {
             downloading.Remove(filePath);
+            if (bundle == null)
+                asked.Remove(filePath);
 
             if (pending.TryGetValue(filePath, out List<Action<AssetBundle>> queue))
             {
@@ -264,9 +292,6 @@ namespace iiMenu.Libraries.Core
                     callback?.Invoke(bundle);
             }
 
-            // A failed download should be retryable; a successful one stays cached.
-            if (bundle == null)
-                asked.Remove(filePath);
         }
     }
 }
