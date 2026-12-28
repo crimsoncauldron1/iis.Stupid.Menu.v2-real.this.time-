@@ -68,6 +68,9 @@ namespace iiMenu.Modules.Classes
         private const string BundleName = "human";
         private const float EyeHeight = 0.14f;
         private const float JumpSpeed = 4.85f;
+        private const float CrouchDepth = 0.5f;
+        private const float CrouchSpeed = 1.2f;
+        private const float CrouchLean = 25f;
         private const float DoubleRigRate = 72f;
         private const float BotRate = 30f;
         private const float BotDelay = 0.03f;
@@ -92,6 +95,7 @@ namespace iiMenu.Modules.Classes
         private static HumanBody.Rig lastLegs;
         private static float facing;
         private static float legTurn;
+        private static float crouched;
         private static float nextSend;
         private static bool sendLegs;
         private static bool warned;
@@ -104,7 +108,7 @@ namespace iiMenu.Modules.Classes
             get
             {
                 Vector3 head = References.HeadCollider.transform.position;
-                return new Vector3(head.x, head.y - EyeHeight - HumanBody.HeadHeight, head.z);
+                return new Vector3(head.x, head.y - EyeHeight - HumanBody.HeadHeight + crouched, head.z);
             }
         }
 
@@ -128,6 +132,7 @@ namespace iiMenu.Modules.Classes
         {
             Enabled = false;
             Grounded = false;
+            crouched = 0f;
 
             Object.Destroy(driver);
             if (ViewSerialization.OverrideSerialization == HoldBackOwnRig)
@@ -263,6 +268,8 @@ namespace iiMenu.Modules.Classes
             Vector3 hips = top.position - top.rotation * Vector3.up * HumanBody.TorsoLength;
             top.rotation = untwist * top.rotation;
             top.position = hips + top.rotation * Vector3.up * HumanBody.TorsoLength;
+            top.position.y -= crouched;
+            top.rotation = Quaternion.AngleAxis(CrouchLean * crouched / CrouchDepth, Vector3.Cross(Vector3.up, top.rotation * Vector3.forward)) * top.rotation;
 
             Vector3 feet = Feet;
             top.position.x = feet.x;
@@ -453,6 +460,7 @@ namespace iiMenu.Modules.Classes
             private const float StepHeight = 0.45f;
             private const float LegRadius = 0.1f;
             private const float LegHeight = 1.2f;
+            private const float CrouchRate = 2.5f;
 
             private float held;
             private float lastJumpPress = -1f;
@@ -469,6 +477,7 @@ namespace iiMenu.Modules.Classes
             {
                 if (animation == null || Movement.SourceNoclip || Movement.FortniteEmotes.Detached || OtherMovement("WASD Fly"))
                 {
+                    crouched = 0f;
                     Grounded = false;
                     return;
                 }
@@ -478,8 +487,9 @@ namespace iiMenu.Modules.Classes
 
                 // Something else pushed us up since the last step, so this is a jump.
                 bool leaving = velocity.y > (Grounded ? held : 0f) + 0.8f;
-                Vector3 feet = Feet;
                 LayerMask layers = References.Player.locomotionEnabledLayers;
+                float standing = Crouch(layers);
+                Vector3 feet = Feet;
 
                 // The game keeps the head out of the ground, so anything between it and the feet has the legs inside it.
                 float height = References.HeadCollider.transform.position.y - feet.y;
@@ -491,7 +501,7 @@ namespace iiMenu.Modules.Classes
                 if (stand)
                 {
                     float climb = -(velocity.x * hit.normal.x + velocity.z * hit.normal.z) / hit.normal.y;
-                    velocity.y = held = Mathf.Clamp(climb - gap * 15f, -8f, 5f);
+                    velocity.y = held = Mathf.Clamp(climb + standing - gap * 15f, -8f, 5f);
                 }
                 Grounded = stand;
 
@@ -500,19 +510,29 @@ namespace iiMenu.Modules.Classes
 
                 if (found && !walkable && gap < 0f)
                     velocity = PushOut(velocity, hit.normal, Mathf.Min(-gap * hit.normal.y * 15f, 3f));
-                velocity = BlockLegs(velocity, feet, layers);
+                velocity = BlockLegs(velocity, feet, Mathf.Min(LegHeight, height), layers);
 
                 rigidbody.linearVelocity = velocity;
+            }
+
+            // Returns how fast the head has to go up or down for the feet to stay where they are.
+            private static float Crouch(LayerMask layers)
+            {
+                bool wanted = WalksItself && !Emoting && !menu && !References.Player.disableMovement && (UnityInput.GetKey(Key.LeftCtrl) || rightJoystickClick);
+                float before = crouched;
+                if (wanted || !Physics.SphereCast(References.HeadCollider.transform.position, LegRadius, Vector3.up, out RaycastHit _, 0.15f, layers, QueryTriggerInteraction.Ignore))
+                    crouched = Mathf.MoveTowards(crouched, wanted ? CrouchDepth : 0f, CrouchRate * Time.fixedDeltaTime);
+                return (before - crouched) / Time.fixedDeltaTime;
             }
 
             private static Vector3 PushOut(Vector3 velocity, Vector3 normal, float speed) =>
                 velocity + normal * Mathf.Max(0f, speed - Vector3.Dot(velocity, normal));
 
             // Walls below the head stop the legs too. Anything lower than a step is climbed instead.
-            private static Vector3 BlockLegs(Vector3 velocity, Vector3 feet, LayerMask layers)
+            private static Vector3 BlockLegs(Vector3 velocity, Vector3 feet, float height, LayerMask layers)
             {
                 Vector3 low = feet + Vector3.up * (StepHeight + LegRadius);
-                Vector3 high = feet + Vector3.up * (LegHeight - LegRadius);
+                Vector3 high = feet + Vector3.up * (height - LegRadius);
                 for (int i = 0; i < 2; i++)
                 {
                     Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
@@ -545,6 +565,9 @@ namespace iiMenu.Modules.Classes
                     input = stick;
                     speed = Mathf.Lerp(0f, HumanAnimator.RunSpeed, stick.magnitude);
                 }
+
+                if (crouched > 0f)
+                    speed = Mathf.Min(speed, Mathf.Lerp(HumanAnimator.RunSpeed, CrouchSpeed, crouched / CrouchDepth));
 
                 if (References.Player.disableMovement)
                     input = Vector2.zero;

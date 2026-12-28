@@ -113,7 +113,8 @@ namespace iiMenu.Modules.Classes
 
         internal static Ghost Create(VRRig rig, bool solid)
         {
-            GorillaIK ik = rig.myIk != null ? rig.myIk : rig.GetComponent<GorillaIK>();
+            // The game only fills this in once the rig has been sent or received
+            GorillaIK ik = rig.myIk != null ? rig.myIk : rig.myIk = rig.GetComponent<GorillaIK>();
             Ghost ghost = new Ghost { Holder = new GameObject("iiMenu_LagGhost") };
             Dictionary<Transform, Transform> bones = new Dictionary<Transform, Transform> { [rig.transform] = ghost.Holder.transform };
 
