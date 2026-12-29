@@ -42,7 +42,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 12f;
+        private const float ShaderVersion = 13f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -52,7 +52,7 @@ namespace iiMenu.Modules.Classes
 
         private const string BundleFile = "gorillalighting.fx";
         private const string ShaderName = "Assets/Lighting.shader";
-        private const string AssetsZipUrl = "https://tianjo.cc/goldentrophy/GorillaLighting/raw/branch/main/dist/GorillaLighting.zip";
+        private const string AssetsZipUrl = "https://tianjo.cc/goldentrophy/GorillaLighting/raw/branch/main/dist/LightingShaders.zip";
         private const string AssetsZipFile = "GorillaLighting.zip";
         private const string AssetsFolder = "Lighting";
         private const int MaxShadowCasters = 16;
@@ -428,8 +428,7 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
 
             pass.viewMode = ViewMode;
-            pass.divisor = Quality == QualityMax ? 1 : Quality == QualityHigh ? 2 : Quality == QualityMedium ? 3 : 4;
-            pass.exact = Quality == QualityMax;
+            pass.divisor = Quality <= QualityHigh ? 2 : Quality == QualityMedium ? 3 : 4;
             pass.excludeOverlay = ExcludeOverlay;
             pass.volume = On(Fog) > 0f || On(Rays) > 0f;
             pass.occlusion = pass.volume || On(AmbientOcclusion) > 0f || On(SunShadow) > 0f || On(Subsurface) > 0f || On(Rim) > 0f || On(Caustics) > 0f;

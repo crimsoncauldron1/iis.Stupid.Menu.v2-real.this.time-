@@ -54,6 +54,14 @@ namespace iiMenu.Modules.Classes
             public const int BlurBoth = 27;
             public const int SparkleTile = 29;
             public const int CloudLayer = 31;
+            public const int SmallDepth = 33;
+            public const int Bounce = 35;
+            public const int Defocus = 37;
+            public const int Weather = 39;
+            public const int Relief = 41;
+            public const int Flare = 43;
+            public const int NearPlayers = 45;
+            public const int Plain = 47;
         }
 
         public const int PassBakedEdges = 24;
@@ -81,7 +89,6 @@ namespace iiMenu.Modules.Classes
         public bool sky;
         public bool pictureSky;
         public int divisor = 2;
-        public bool exact = true;
         public bool excludeOverlay;
         public Camera planarCamera;
         public Camera probeCamera;
@@ -275,6 +282,24 @@ namespace iiMenu.Modules.Classes
             public static readonly int BlitScaleBias = Shader.PropertyToID("_BlitScaleBias");
             public static readonly int HalfTexel = Shader.PropertyToID("_HalfTexel");
             public static readonly int SourceTexel = Shader.PropertyToID("_SourceTexel");
+            public static readonly int BounceTexel = Shader.PropertyToID("_BounceTexel");
+            public static readonly int ReliefTexel = Shader.PropertyToID("_ReliefTexel");
+            public static readonly int SmallDepth = Shader.PropertyToID("_LightingDepth");
+            public static readonly int BounceTex = Shader.PropertyToID("_LightingBounce");
+            public static readonly int DefocusTex = Shader.PropertyToID("_LightingDefocus");
+            public static readonly int WeatherTex = Shader.PropertyToID("_LightingWeather");
+            public static readonly int ReliefTex = Shader.PropertyToID("_LightingRelief");
+            public static readonly int FlareTex = Shader.PropertyToID("_LightingFlare");
+            public static readonly int BounceAmount = Shader.PropertyToID("_Bounce");
+            public static readonly int BlurAmount = Shader.PropertyToID("_Blur");
+            public static readonly int RainAmount = Shader.PropertyToID("_Rain");
+            public static readonly int SnowAmount = Shader.PropertyToID("_Snow");
+            public static readonly int ReliefAmount = Shader.PropertyToID("_NormalMap");
+            public static readonly int FlareAmount = Shader.PropertyToID("_Flare");
+            public static readonly int PlayerShadow = Shader.PropertyToID("_LightingPlayerShadow");
+            public static readonly int PlayerLight = Shader.PropertyToID("_LightingPlayerLight");
+            public static readonly int[] Extras = new[] { "_Rain", "_LensRain", "_Snow", "_MotionBlur", "_NormalMap", "_RoughnessMap",
+                "_Sharpness", "_MapSaturation", "_ToneMap", "_PlanarFloor", "_Reflection" }.Select(Shader.PropertyToID).ToArray();
             public static readonly int Occlusion = Shader.PropertyToID("_LightingOcclusion");
             public static readonly int Volume = Shader.PropertyToID("_LightingVolume");
             public static readonly int Bloom = Shader.PropertyToID("_LightingBloom");
@@ -333,7 +358,7 @@ namespace iiMenu.Modules.Classes
                     builder.UseTexture(resources.cameraDepthTexture);
 
                 // The clouds are soft enough for fewer pixels. Stars, sun and moon always get all of them.
-                data.UseClouds = !owner.exact && camera.camera != owner.probeCamera && !owner.pictureSky;
+                data.UseClouds = camera.camera != owner.probeCamera && !owner.pictureSky;
                 if (data.UseClouds)
                 {
                     RenderTextureDescriptor descriptor = camera.cameraTargetDescriptor;
@@ -379,6 +404,14 @@ namespace iiMenu.Modules.Classes
                 public TextureHandle Color;
                 public TextureHandle Source;
                 public TextureHandle Target;
+                public TextureHandle SmallDepth;
+                public TextureHandle Bounce;
+                public TextureHandle Defocus;
+                public TextureHandle Weather;
+                public TextureHandle Relief;
+                public TextureHandle Flare;
+                public TextureHandle PlayerShadow;
+                public TextureHandle PlayerLight;
                 public TextureHandle Occlusion;
                 public TextureHandle OcclusionBlurred;
                 public TextureHandle Volume;
@@ -400,10 +433,17 @@ namespace iiMenu.Modules.Classes
                 public readonly Plane[] RightPlanes = new Plane[6];
                 public Vector2Int Size;
                 public Vector2Int Half;
+                public Vector2Int Middle;
                 public Vector2Int Quarter;
                 public bool Stereo;
                 public bool Copy;
                 public bool UseOcclusion;
+                public bool UseBounce;
+                public bool UseDefocus;
+                public bool UseWeather;
+                public bool UseRelief;
+                public bool UseFlare;
+                public bool Plain;
                 public bool UseVolume;
                 public bool UseBloom;
                 public bool UseEmissive;
@@ -443,6 +483,7 @@ namespace iiMenu.Modules.Classes
                 descriptor.useMipMap = false;
 
                 const GraphicsFormat half4 = GraphicsFormat.R16G16B16A16_SFloat;
+                const GraphicsFormat light3 = GraphicsFormat.B10G11R11_UFloatPack32;
 
                 using IUnsafeRenderGraphBuilder builder = graph.AddUnsafePass("Lighting Effects", out Data data);
                 data.Stereo = camera.xr != null && camera.xr.singlePassEnabled;
@@ -454,7 +495,17 @@ namespace iiMenu.Modules.Classes
                 data.UseGloss = owner.gloss.Count > 0;
                 data.UseWater = owner.ownWater && owner.water.Count > 0;
                 data.UseSparkle = owner.sparkle;
+                data.Plain = true;
+                foreach (int extra in Ids.Extras)
+                    data.Plain &= owner.material.GetFloat(extra) == 0f;
+                data.UseBounce = owner.material.GetFloat(Ids.BounceAmount) > 0f;
+                data.UseDefocus = owner.material.GetFloat(Ids.BlurAmount) > 0f;
+                data.UseWeather = owner.material.GetFloat(Ids.RainAmount) > 0f || owner.material.GetFloat(Ids.SnowAmount) > 0f;
+                data.UseRelief = owner.material.GetFloat(Ids.ReliefAmount) > 0f;
+                data.UseFlare = owner.material.GetFloat(Ids.FlareAmount) > 0f;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
+                data.Middle = new Vector2Int(Mathf.Max(1, data.Size.x / 2), Mathf.Max(1, data.Size.y / 2));
+                data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
                 data.Half = new Vector2Int(Mathf.Max(1, descriptor.width / owner.divisor), Mathf.Max(1, descriptor.height / owner.divisor));
 
                 data.Color = resources.activeColorTexture;
@@ -471,6 +522,47 @@ namespace iiMenu.Modules.Classes
                 data.Target = data.Copy ? data.Color : spare;
                 if (!data.Copy)
                     resources.cameraColor = spare;
+
+                if (data.UseOcclusion || data.UseBounce)
+                {
+                    data.SmallDepth = Texture(graph, descriptor, data.Half, GraphicsFormat.R32_SFloat, "_LightingSmallDepth");
+                    builder.UseTexture(data.SmallDepth, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseBounce)
+                {
+                    data.Bounce = Texture(graph, descriptor, data.Quarter, half4, "_LightingBounceSmall");
+                    builder.UseTexture(data.Bounce, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseDefocus)
+                {
+                    data.Defocus = Texture(graph, descriptor, data.Middle, half4, "_LightingDefocusSmall");
+                    builder.UseTexture(data.Defocus, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseWeather)
+                {
+                    data.Weather = Texture(graph, descriptor, data.Middle, GraphicsFormat.R8G8_UNorm, "_LightingWeatherSmall");
+                    builder.UseTexture(data.Weather, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseRelief)
+                {
+                    data.Relief = Texture(graph, descriptor, data.Middle, half4, "_LightingReliefSmall");
+                    builder.UseTexture(data.Relief, AccessFlags.ReadWrite);
+                }
+
+                if (data.UseFlare)
+                {
+                    data.Flare = Texture(graph, descriptor, data.Middle, light3, "_LightingFlareSmall");
+                    builder.UseTexture(data.Flare, AccessFlags.ReadWrite);
+                }
+
+                data.PlayerShadow = Texture(graph, descriptor, data.Half, GraphicsFormat.R8G8B8A8_UNorm, "_LightingPlayerShadowSmall");
+                data.PlayerLight = Texture(graph, descriptor, data.Half, GraphicsFormat.R8_UNorm, "_LightingPlayerLightSmall");
+                builder.UseTexture(data.PlayerShadow, AccessFlags.ReadWrite);
+                builder.UseTexture(data.PlayerLight, AccessFlags.ReadWrite);
 
                 if (data.UseOcclusion)
                 {
@@ -517,9 +609,8 @@ namespace iiMenu.Modules.Classes
 
                 if (data.UseSparkle)
                 {
-                    data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
-                    data.SparklePick = Texture(graph, descriptor, data.Quarter, half4, "_LightingSparklePick");
-                    data.Sparkle = Texture(graph, descriptor, owner.smallSparkle ? new Vector2Int(Mathf.Max(1, data.Quarter.x / 2), Mathf.Max(1, data.Quarter.y / 2)) : data.Quarter, half4, "_LightingSparkleLines");
+                    data.SparklePick = Texture(graph, descriptor, data.Quarter, light3, "_LightingSparklePick");
+                    data.Sparkle = Texture(graph, descriptor, owner.smallSparkle ? new Vector2Int(Mathf.Max(1, data.Quarter.x / 2), Mathf.Max(1, data.Quarter.y / 2)) : data.Quarter, light3, "_LightingSparkleLines");
                     data.Cells = new Vector2Int((data.Quarter.x + 7) / 8, (data.Quarter.y + 7) / 8);
                     data.SparkleCells = Texture(graph, descriptor, data.Cells, GraphicsFormat.R8_UNorm, "_LightingSparkleCells");
                     data.SparkleTile = Texture(graph, descriptor, new Vector2Int((data.Cells.x + 3) / 4, (data.Cells.y + 3) / 4), GraphicsFormat.R8_UNorm, "_LightingSparkleTile");
@@ -535,7 +626,7 @@ namespace iiMenu.Modules.Classes
                     for (int i = 0; i < BloomLevels; i++)
                     {
                         data.BloomSize[i] = size;
-                        data.Bloom[i] = Texture(graph, descriptor, size, owner.exact ? half4 : GraphicsFormat.B10G11R11_UFloatPack32, "_LightingBloomLevel" + i);
+                        data.Bloom[i] = Texture(graph, descriptor, size, light3, "_LightingBloomLevel" + i);
                         builder.UseTexture(data.Bloom[i], AccessFlags.ReadWrite);
                         size = new Vector2Int(Mathf.Max(1, size.x / 2), Mathf.Max(1, size.y / 2));
                     }
@@ -586,15 +677,20 @@ namespace iiMenu.Modules.Classes
 
             private void BlurBoth(CommandBuffer cmd, Material material, Data data, Vector2 step, RTHandle occlusion, RTHandle volume)
             {
-                block.Clear();
-                block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
                 cmd.SetGlobalVector(Ids.BlurStep, step);
-                targets[0] = new RenderTargetIdentifier(occlusion.nameID, 0, CubemapFace.Unknown, -1);
-                targets[1] = new RenderTargetIdentifier(volume.nameID, 0, CubemapFace.Unknown, -1);
-                cmd.SetRenderTarget(targets, BuiltinRenderTextureType.None, 0, CubemapFace.Unknown, -1);
-                cmd.DrawProcedural(Matrix4x4.identity, material, Pass.BlurBoth + (data.Stereo ? 1 : 0), MeshTopology.Triangles, 3, 1, block);
+                DrawTwo(cmd, material, Pass.BlurBoth, data.Stereo, occlusion, volume);
                 cmd.SetGlobalTexture(Ids.Occlusion, occlusion);
                 cmd.SetGlobalTexture(Ids.Volume, volume);
+            }
+
+            private void DrawTwo(CommandBuffer cmd, Material material, int pass, bool stereo, RTHandle first, RTHandle second)
+            {
+                block.Clear();
+                block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
+                targets[0] = new RenderTargetIdentifier(first.nameID, 0, CubemapFace.Unknown, -1);
+                targets[1] = new RenderTargetIdentifier(second.nameID, 0, CubemapFace.Unknown, -1);
+                cmd.SetRenderTarget(targets, BuiltinRenderTextureType.None, 0, CubemapFace.Unknown, -1);
+                cmd.DrawProcedural(Matrix4x4.identity, material, pass + (stereo ? 1 : 0), MeshTopology.Triangles, 3, 1, block);
             }
 
             private void Render(CommandBuffer cmd, Data data)
@@ -607,6 +703,19 @@ namespace iiMenu.Modules.Classes
                     Blitter.BlitCameraTexture(cmd, data.Color, data.Source);
                 cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Half));
 
+                cmd.SetGlobalVector(Ids.BounceTexel, Texel(data.Quarter));
+                cmd.SetGlobalVector(Ids.ReliefTexel, Texel(data.Middle));
+
+                if (data.UseOcclusion || data.UseBounce)
+                {
+                    Draw(cmd, material, Pass.SmallDepth, data.Stereo, data.Source, data.SmallDepth, block);
+                    cmd.SetGlobalTexture(Ids.SmallDepth, data.SmallDepth);
+                }
+
+                DrawTwo(cmd, material, Pass.NearPlayers, data.Stereo, data.PlayerShadow, data.PlayerLight);
+                cmd.SetGlobalTexture(Ids.PlayerShadow, data.PlayerShadow);
+                cmd.SetGlobalTexture(Ids.PlayerLight, data.PlayerLight);
+
                 if (data.UseOcclusion)
                 {
                     Draw(cmd, material, Pass.Occlusion, data.Stereo, data.Source, data.Occlusion, block);
@@ -617,13 +726,8 @@ namespace iiMenu.Modules.Classes
                 {
                     Draw(cmd, material, Pass.Volume, data.Stereo, data.Source, data.Volume, block);
                     cmd.SetGlobalTexture(Ids.Volume, data.Volume);
-                    if (owner.exact)
-                        BlurBoth(cmd, material, data, Vector2.zero, data.OcclusionBlurred, data.VolumeBlurred);
-                    else
-                    {
-                        BlurBoth(cmd, material, data, Vector2.right, data.OcclusionBlurred, data.VolumeBlurred);
-                        BlurBoth(cmd, material, data, Vector2.up, data.Occlusion, data.Volume);
-                    }
+                    BlurBoth(cmd, material, data, Vector2.right, data.OcclusionBlurred, data.VolumeBlurred);
+                    BlurBoth(cmd, material, data, Vector2.up, data.Occlusion, data.Volume);
                 }
                 else if (data.UseOcclusion)
                 {
@@ -675,6 +779,36 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalTexture(Ids.Water, data.Water);
                 }
 
+                if (data.UseBounce)
+                {
+                    Draw(cmd, material, Pass.Bounce, data.Stereo, data.Source, data.Bounce, block);
+                    cmd.SetGlobalTexture(Ids.BounceTex, data.Bounce);
+                }
+
+                if (data.UseDefocus)
+                {
+                    Draw(cmd, material, Pass.Defocus, data.Stereo, data.Source, data.Defocus, block);
+                    cmd.SetGlobalTexture(Ids.DefocusTex, data.Defocus);
+                }
+
+                if (data.UseWeather)
+                {
+                    Draw(cmd, material, Pass.Weather, data.Stereo, data.Source, data.Weather, block);
+                    cmd.SetGlobalTexture(Ids.WeatherTex, data.Weather);
+                }
+
+                if (data.UseRelief)
+                {
+                    Draw(cmd, material, Pass.Relief, data.Stereo, data.Source, data.Relief, block);
+                    cmd.SetGlobalTexture(Ids.ReliefTex, data.Relief);
+                }
+
+                if (data.UseFlare)
+                {
+                    Draw(cmd, material, Pass.Flare, data.Stereo, data.Source, data.Flare, block);
+                    cmd.SetGlobalTexture(Ids.FlareTex, data.Flare);
+                }
+
                 if (data.UseSparkle)
                 {
                     cmd.SetGlobalVector(Ids.SourceTexel, Texel(data.Size));
@@ -718,7 +852,7 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalMatrixArray(Ids.PreviousVP, data.Previous);
                 }
 
-                Draw(cmd, material, Pass.Composite, data.Stereo, data.Source, data.Target, block);
+                Draw(cmd, material, data.Plain ? Pass.Plain : Pass.Composite, data.Stereo, data.Source, data.Target, block);
             }
         }
     }

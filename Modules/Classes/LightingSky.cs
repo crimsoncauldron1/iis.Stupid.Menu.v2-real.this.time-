@@ -196,15 +196,16 @@ namespace iiMenu.Modules.Classes
         // Directions the game's own lightmaps were baked with, so shadows fall the same way as the baked ones
         private Vector3 Baked(int index, Vector3 head)
         {
-            string time = names != null && index < names.Length ? (names[index] ?? "").ToLowerInvariant() : "";
-            if (time.Contains("night"))
+            string time = names != null && index < names.Length ? names[index] ?? "" : "";
+            bool Is(string part) => time.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (Is("night"))
                 return (head - GameDome).sqrMagnitude < GameDomeRadius * GameDomeRadius * 0.8f
                     ? (head - GameMoon).normalized
                     : (GameDome - GameMoon).normalized;
-            if (time.Contains("sunrise")) return new Vector3(-0.486f, -0.806f, -0.342f);
-            if (time.Contains("10am")) return new Vector3(-0.347f, -0.896f, -0.277f);
-            if (time.Contains("3pm")) return new Vector3(0.346f, -0.922f, 0.179f);
-            if (time.Contains("sunset")) return new Vector3(0.541f, -0.817f, 0.197f);
+            if (Is("sunrise")) return new Vector3(-0.486f, -0.806f, -0.342f);
+            if (Is("10am")) return new Vector3(-0.347f, -0.896f, -0.277f);
+            if (Is("3pm")) return new Vector3(0.346f, -0.922f, 0.179f);
+            if (Is("sunset")) return new Vector3(0.541f, -0.817f, 0.197f);
             return new Vector3(0.18f, -0.96f, 0.14f);
         }
     }
