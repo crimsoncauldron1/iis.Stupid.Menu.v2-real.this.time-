@@ -156,13 +156,13 @@ namespace iiMenu.Libraries.Networking
         {
             StopEmote();
             int request = emoteRequest;
-            FortniteEmotes.BotEmote.Start(Emote, EmoteVolume / 20f, started =>
+            FortniteEmotes.Need(() => FortniteEmotes.BotEmote.Start(Emote ?? FortniteEmotes.SelectedId, EmoteVolume / 20f, started =>
             {
                 if (request == emoteRequest)
                     emote = started;
                 else
                     started.Stop();
-            });
+            }));
         }
 
         public static void StopEmote()

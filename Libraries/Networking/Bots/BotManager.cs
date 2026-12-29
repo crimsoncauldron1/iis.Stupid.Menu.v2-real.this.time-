@@ -79,6 +79,7 @@ namespace iiMenu.Libraries.Networking.Bots
 
         internal static void Emote(BotKind kind, int slot, int index)
         {
+            Modules.Categories.Movement.FortniteEmotes.ReadList();
             if (index < 0 || index >= EmoteLibrary.Emotes.Length) return;
 
             string id = EmoteLibrary.Emotes[index].id;

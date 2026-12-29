@@ -5805,11 +5805,9 @@ namespace iiMenu.Modules.Categories
         {
             public const string Category = "Fortnite Emotes";
 
+            public const string SelectCategory = "Select Emote";
             private const string SearchCategory = "Emote Search";
             private const string PlayingModule = "Emote Playing";
-
-            private static readonly string[] Targets = { "Me", "Photon Bots", "External Bots" };
-            private static int target;
 
             private static string EmoteModuleName(EmoteLibrary.Emote emote) => "Emote " + emote.id;
 
@@ -5851,8 +5849,80 @@ namespace iiMenu.Modules.Categories
                 });
             }
 
+            private static EmoteLibrary.Emote[] shown = Array.Empty<EmoteLibrary.Emote>();
+            private static string[] names = Array.Empty<string>();
+            private static readonly List<Module> pickers = new List<Module>();
+            private static Module versionPicker, selector;
+            private static bool listed;
+
+            /// <summary>Reads the emotes that were downloaded before, the first time something needs them.</summary>
+            public static void ReadList()
+            {
+                if (listed)
+                    return;
+
+                listed = true;
+                EmoteLibrary.ReadDisk();
+                if (EmoteLibrary.Versions.Length > 0)
+                    versionPicker.onValueChanged();
+                if (EmoteLibrary.Version != null)
+                    EmoteLibrary.ReadDisk();
+
+                ListEmotes();
+            }
+
+            /// <summary>Runs the action once the emotes are there, and downloads the list when it was never downloaded.</summary>
+            public static void Need(Action action)
+            {
+                ReadList();
+                if (EmoteLibrary.Emotes.Length > 0 && EmoteLibrary.Rig != null)
+                    action();
+                else
+                    EmoteLibrary.Refresh(ready =>
+                    {
+                        ListEmotes();
+                        if (ready)
+                            action();
+                        else
+                            Notifications.SendFormat("red", "FORTNITE EMOTES", "The emotes could not be downloaded. Try again later.");
+                    });
+            }
+
+            /// <summary>Emote modules only exist once the list is read, so a favorite or a bind of one reads it.</summary>
+            public static void ReadListFor(string module)
+            {
+                if (!listed && module.StartsWith("Emote EID_", StringComparison.Ordinal))
+                    ReadList();
+            }
+
+            /// <summary>A button that goes through the emotes for the bots.</summary>
+            public static Module Picker(string name, Action<string> choose, string toolTip)
+            {
+                Module picker = Frontend.Classes.ButtonHelper.Create(name, () => names, "Selected Emote", index => choose(index == 0 ? null : shown[index - 1].id), toolTip, true);
+                Action<bool> cycle = picker.cycleValue;
+                picker.cycleValue = positive => Need(() => cycle(positive));
+                pickers.Add(picker);
+                return picker;
+            }
+
+            /// <summary>The emote picked in Select Emote. Bots play it too, unless they have their own.</summary>
+            public static string SelectedId => Array.Find(EmoteLibrary.Emotes, emote => emote.name == (string)selector.value)?.id;
+
+            private static void Select(EmoteLibrary.Emote emote)
+            {
+                selector.value = emote.name;
+                selector.onValueChanged();
+                Backend.Preferences.SaveButton(selector);
+
+                if (Manager.CurrentCategoryName == SelectCategory || Manager.CurrentCategoryName == SearchCategory)
+                    Manager.CurrentCategoryName = Category;
+            }
+
+            private static void PlaySelected() => Need(() => Find(SelectedId, PlayMyself));
+
             private static void Find(string id, Action<EmoteLibrary.Emote> found)
             {
+                ReadList();
                 EmoteLibrary.Emote emote = EmoteLibrary.Find(id);
                 if (emote != null && EmoteLibrary.Rig != null)
                 {
@@ -5867,7 +5937,7 @@ namespace iiMenu.Modules.Categories
                     if (emote != null && EmoteLibrary.Rig != null)
                         found(emote);
                     else
-                        Notifications.SendFormat("red", "EMOTES", "Pick an emote in Fortnite Emotes first.");
+                        Notifications.SendFormat("red", "EMOTES", "Pick an emote in Select Emote first.");
                 });
             }
 
@@ -5880,18 +5950,26 @@ namespace iiMenu.Modules.Categories
                     voiceClip.Volume = emoteVolume;
             }
 
-            private static Module[] settings;
-
             public static Module[] BuildModules()
             {
-                EmoteLibrary.ReadDisk();
-                settings = new[]
+                Manager.OnCategoryChanged += () =>
+                {
+                    if (Manager.CurrentCategoryName == Category || Manager.CurrentCategoryName == SelectCategory || Manager.CurrentCategoryName == "Internal Photon Bots" || Manager.CurrentCategoryName == "External Photon Bots")
+                        Open();
+                };
+
+                versionPicker = Frontend.Classes.ButtonHelper.Create("Emote Version", () => EmoteLibrary.Versions.Length == 0 ? EmoteLibrary.Versions : EmoteLibrary.Versions.Prepend("Newest").ToArray(), "Newest", ChangeVersion, "Which version of Fortnite the emotes come from.");
+                selector = new Module { name = "Select Emote", method = () => Manager.CurrentCategoryName = SelectCategory, isTogglable = false, isSetting = true, value = "Dance Moves", toolTip = "Opens every emote to pick one from." };
+                selector.onValueChanged = () => selector.displayName = $"Select Emote {Strings.Bracket("green", (string)selector.value)}";
+                selector.onValueChanged();
+
+                return new[]
                 {
                     new Module { name = "Exit Fortnite Emotes", method = () => Manager.CurrentCategoryName = "Rig Mods", isTogglable = false, toolTip = "Returns you back to the rig mods." },
-                    new Module { name = "Search Emotes", method = Search, isTogglable = false, toolTip = "Finds an emote by its name." },
-                    new Module { name = "Stop Emote", method = StopTarget, isTogglable = false, toolTip = "Stops the current emote." },
-                    Frontend.Classes.ButtonHelper.Create("Emotes Play On", () => Targets, 0, value => target = value, "Who plays the emotes you pick here."),
-                    Frontend.Classes.ButtonHelper.Create("Emote Version", () => EmoteLibrary.Versions.Prepend("Newest").ToArray(), "Newest", ChangeVersion, "Which version of Fortnite the emotes come from."),
+                    selector,
+                    new Module { name = "Play Emote", method = PlaySelected, isTogglable = false, toolTip = "Plays the selected emote." },
+                    new Module { name = "Stop Emote", method = StopCurrent, isTogglable = false, toolTip = "Stops the current emote." },
+                    versionPicker,
                     Frontend.Classes.ButtonHelper.CreateNumeric("Emote Volume", 0, 20, 5, ApplyEmoteVolume,
                         value => $"{value * 5}%", "Adjusts emote playback and broadcast volume in 5% steps. Applies immediately."),
                     Frontend.Classes.ButtonHelper.CreateNumeric("Emote Speed", 3, 30, 10, ApplyEmoteSpeed,
@@ -5900,21 +5978,34 @@ namespace iiMenu.Modules.Categories
                     new Module { name = "Full Body Rotation", enableMethod = () => fullRotation = true, disableMethod = () => fullRotation = false, toolTip = "Matches the emote's pitch and roll too instead of only turning your body left and right." },
                     new Module { name = PlayingModule, method = Run, disableMethod = End, excludeFromSave = true, toolTip = "On while you are emoting. Turn it off to stop." }
                 };
-
-                return settings.Concat(EmoteLibrary.Emotes.Select(EmoteModule)).ToArray();
             }
+
+            public static Module[] SelectModules() => selectButtons;
+
+            private static readonly Module[] selectButtons =
+            {
+                new Module { name = "Exit Select Emote", method = () => Manager.CurrentCategoryName = Category, isTogglable = false, toolTip = "Returns you back to the emote controls." },
+                new Module { name = "Search Emote", method = Search, isTogglable = false, toolTip = "Finds an emote by its name." }
+            };
 
             private static Module EmoteModule(EmoteLibrary.Emote emote) => new Module
             {
                 name = EmoteModuleName(emote),
                 displayName = emote.name,
-                method = () => Play(emote),
+                method = () => Select(emote),
                 isTogglable = false,
-                toolTip = $"Plays the {emote.name} emote. Press it again to stop."
+                toolTip = $"Selects the {emote.name} emote."
             };
 
-            private static void ListEmotes() =>
-                Manager.modules[Category] = settings.Concat(EmoteLibrary.Emotes.Select(EmoteModule)).ToArray();
+            private static void ListEmotes()
+            {
+                Manager.modules[SelectCategory] = selectButtons.Concat(EmoteLibrary.Emotes.Select(EmoteModule)).ToArray();
+                shown = EmoteLibrary.Emotes;
+                names = shown.Length == 0 ? Array.Empty<string>() : shown.Select(emote => emote.name).Prepend("Selected Emote").ToArray();
+                versionPicker.onValueChanged();
+                foreach (Module picker in pickers)
+                    picker.onValueChanged();
+            }
 
             private static void ChangeVersion(int index)
             {
@@ -5935,10 +6026,10 @@ namespace iiMenu.Modules.Categories
                 string[] words = keyboardInput.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<Module> results = new List<Module>
                 {
-                    new Module { name = "Exit Emote Search", method = () => Manager.CurrentCategoryName = Category, isTogglable = false, toolTip = "Returns you back to all of the emotes." },
-                    new Module { name = "Search Emotes Again", method = Search, isTogglable = false, toolTip = "Finds another emote by its name." }
+                    new Module { name = "Exit Emote Search", method = () => Manager.CurrentCategoryName = SelectCategory, isTogglable = false, toolTip = "Returns you back to all of the emotes." },
+                    new Module { name = "Search Emote Again", method = Search, isTogglable = false, toolTip = "Finds another emote by its name." }
                 };
-                results.AddRange(Manager.modules[Category].Skip(settings.Length).Where(module => words.All(word => module.displayName.Contains(word, StringComparison.OrdinalIgnoreCase))));
+                results.AddRange(Manager.modules[SelectCategory].Skip(selectButtons.Length).Where(module => words.All(word => module.displayName.Contains(word, StringComparison.OrdinalIgnoreCase))));
 
                 Manager.modules[SearchCategory] = results.ToArray();
                 Manager.CurrentCategoryName = SearchCategory;
@@ -5947,9 +6038,9 @@ namespace iiMenu.Modules.Categories
 
             private static bool refreshed;
 
-            public static void Open()
+            private static void Open()
             {
-                Manager.CurrentCategoryName = Category;
+                ReadList();
                 if (refreshed)
                     return;
 
@@ -5966,46 +6057,6 @@ namespace iiMenu.Modules.Categories
                     ListEmotes();
                     Frontend.Core.ReloadMenu();
                 });
-            }
-
-            /// <summary>Opens the emotes so that the ones you pick play on the bots.</summary>
-            public static void OpenFor(int who)
-            {
-                Module picker = Manager.GetIndex("Emotes Play On");
-                picker.value = Targets[who];
-                target = who;
-                Open();
-            }
-
-            private static void Play(EmoteLibrary.Emote emote)
-            {
-                switch (target)
-                {
-                    case 1:
-                        PhotonBots.Emote = emote.id;
-                        PhotonBots.PlayEmote();
-                        break;
-                    case 2:
-                        ExternalPhotonBots.Emote = emote.id;
-                        ExternalPhotonBots.PlayEmote();
-                        break;
-                    default:
-                        if (current == emote)
-                            StopCurrent();
-                        else
-                            PlayMyself(emote);
-                        break;
-                }
-            }
-
-            private static void StopTarget()
-            {
-                if (target == 1)
-                    PhotonBots.StopEmote();
-                else if (target == 2)
-                    ExternalPhotonBots.StopEmote();
-                else
-                    StopCurrent();
             }
 
             private static EmoteLibrary.Emote wanted;
@@ -6312,6 +6363,7 @@ namespace iiMenu.Modules.Categories
                 if (GTPlayer.Instance == null || References.LocalRig == null)
                     return null;
 
+                ReadList();
                 if (EmoteLibrary.Rig == null)
                 {
                     EmoteLibrary.Refresh(_ => ListEmotes());

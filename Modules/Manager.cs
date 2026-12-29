@@ -1111,6 +1111,7 @@ namespace iiMenu.Modules
             },
 
             [Movement.FortniteEmotes.Category] = Movement.FortniteEmotes.BuildModules(),
+            [Movement.FortniteEmotes.SelectCategory] = Movement.FortniteEmotes.SelectModules(),
             [Animations.Category] = Animations.BuildModules(),
             ["Rig Mods"] = new[]
             {
@@ -1209,7 +1210,7 @@ namespace iiMenu.Modules
                 new Module { name = $"Freeze Body Rotation {Bracket("green", "G")}", method = Rig.FreezeBodyRotation, disableMethod =() => Rig.SetBodyPatch(false), toolTip = "Freezes your body rotation in place, but not your head, when holding <color=green>grip</color>."},
                 new Module { name = $"Auto Dance {Bracket("green", "A")}", aliases = new[] { "Emote" }, method = Rig.AutoDance, toolTip = "Makes you dance when holding <color=green>A</color>."},
                 new Module { name = $"Auto Griddy {Bracket("green", "A")}", method = Rig.AutoGriddy, toolTip = "Makes you griddy when holding <color=green>A</color>."},
-                new Module { name = "Fortnite Emotes", method = Movement.FortniteEmotes.Open, isTogglable = false, toolTip = "Opens the Fortnite emotes." },
+                new Module { name = "Fortnite Emotes", method =() => CurrentCategoryName = Movement.FortniteEmotes.Category, isTogglable = false, toolTip = "Opens the Fortnite emotes." },
                 new Module { name = "Animations", method =() => CurrentCategoryName = Animations.Category, isTogglable = false, toolTip = "Plays animations from your Animations folder, and records your own." },
                 new Module { name = $"Auto T Pose {Bracket("green", "A")}", displayName = $"T Pose {Bracket("green", "A")}", method = Rig.AutoTPose, toolTip = "Makes you t pose when holding <color=green>A</color>. Good for fly trolling."},
                 new Module { name = $"Helicopter {Bracket("green", "A")}", method = Rig.Helicopter, toolTip = "Turns you into a helicopter when holding <color=green>A</color>."},
@@ -3561,7 +3562,7 @@ namespace iiMenu.Modules
                 new Module { name = "Disable Bots Auto Join My Room", enableMethod =() => PhotonBots.AutoJoinRoom = false, disableMethod =() => PhotonBots.AutoJoinRoom = true, toolTip = "Stops the bots from joining whatever room you are in. They join your room by default.", legal = true},
                 new Module { name = "Bots Join My Room", method = PhotonBots.JoinMyRoom, isTogglable = false, toolTip = "Sends the bots to your current room once.", legal = true},
                 new Module { name = "Bots Sync Join My Room", method = PhotonBots.SyncJoinMyRoom, isTogglable = false, toolTip = "Every bot leaves its room right away, then they all join your room at the same moment.", legal = true},
-                new Module { name = "Bot Emote", displayName = "Choose Bot Emote", method =() => Movement.FortniteEmotes.OpenFor(1), isTogglable = false, toolTip = "Opens the Fortnite emotes, where the ones you pick play on the bots. They always use traversal mode, so they keep moving while they emote.", legal = true},
+                Movement.FortniteEmotes.Picker("Bot Emote", id => PhotonBots.Emote = id, "Which Fortnite emote the bots play: the one you selected in Fortnite Emotes, or their own. They always use traversal mode, so they keep moving while they emote."),
                 new Module { name = "Bots Play Emote", method = PhotonBots.PlayEmote, isTogglable = false, toolTip = "Makes every bot play the selected emote.", legal = true},
                 new Module { name = "Bots Stop Emote", method = PhotonBots.StopEmote, isTogglable = false, toolTip = "Makes every bot stop emoting.", legal = true},
                 ButtonHelper.CreateNumeric("Bot Emote Volume", 0, 20, PhotonBots.EmoteVolume, v => PhotonBots.EmoteVolume = v, v => $"{v * 5}%", "How loud the emote audio of the bots is.", true),
@@ -3620,7 +3621,7 @@ namespace iiMenu.Modules
                 new Module { name = "External Bots Spam Hand Taps", enableMethod =() => ExternalPhotonBots.SpamHandTaps = true, disableMethod =() => ExternalPhotonBots.SpamHandTaps = false, toolTip = "The external bots spam hand taps with your selected Custom Sound ID.", legal = true },
                 ButtonHelper.CreateNumeric("External Bot Hand Tap Delay", 1, 30, ExternalPhotonBots.TapDelay, v => ExternalPhotonBots.TapDelay = v, v => (v / 10f) + "s", "How long each external bot waits between hand taps.", true),
                 new Module { name = "External Bots Take Turns", enableMethod =() => ExternalPhotonBots.TakeTurns = true, disableMethod =() => ExternalPhotonBots.TakeTurns = false, toolTip = "The external bots take turns hand tapping instead of all going at once. 5 bots with a 0.5s delay give one every 0.1s.", legal = true },
-                new Module { name = "External Bot Emote", displayName = "Choose External Bot Emote", method =() => Movement.FortniteEmotes.OpenFor(2), isTogglable = false, toolTip = "Opens the Fortnite emotes, where the ones you pick play on the external bots.", legal = true},
+                Movement.FortniteEmotes.Picker("External Bot Emote", id => ExternalPhotonBots.Emote = id, "Which Fortnite emote the external bots play: the one you selected in Fortnite Emotes, or their own."),
                 new Module { name = "External Bots Play Emote", method = ExternalPhotonBots.PlayEmote, isTogglable = false, toolTip = "Makes every external bot play the selected emote with its sound.", legal = true},
                 new Module { name = "External Bots Stop Emote", method = ExternalPhotonBots.StopEmote, isTogglable = false, toolTip = "Makes every external bot stop emoting.", legal = true},
                 ButtonHelper.CreateNumeric("External Bot Emote Volume", 0, 20, ExternalPhotonBots.EmoteVolume, ExternalPhotonBots.SetEmoteVolume, v => $"{v * 5}%", "How loud the emote audio of the external bots is.", true),
@@ -4116,6 +4117,7 @@ namespace iiMenu.Modules
                 catch { cacheGetIndex.Remove(buttonText); }
             }
 
+            Movement.FortniteEmotes.ReadListFor(buttonText);
             foreach (KeyValuePair<string, Module[]> category in modules)
             {
                 int moduleIndex = 0;

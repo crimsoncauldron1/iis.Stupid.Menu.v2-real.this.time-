@@ -246,11 +246,11 @@ namespace iiMenu.Libraries.Networking
             Host.Broadcast("{\"t\":\"sync\",\"d\":" + JsonUtility.ToJson(new SyncJoin { room = PhotonNetwork.CurrentRoom.Name, at = DateTime.UtcNow.AddSeconds(3).Ticks }) + "}");
         }
 
-        public static void PlayEmote()
+        public static void PlayEmote() => FortniteEmotes.Need(() =>
         {
-            emoteId = Emote;
+            emoteId = Emote ?? FortniteEmotes.SelectedId;
             emoteSeq++;
-        }
+        });
 
         public static void StopEmote()
         {
