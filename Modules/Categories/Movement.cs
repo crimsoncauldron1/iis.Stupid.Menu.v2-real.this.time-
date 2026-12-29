@@ -1650,7 +1650,7 @@ namespace iiMenu.Modules.Categories
                 return new Vector3(0f, JumpForce - yVelocity, 0f);
             }
 
-            private bool CheckGround() => HumanRig.Standing ? HumanRig.Grounded :
+            private bool CheckGround() => HumanRig.HeldUp ? HumanRig.Grounded :
                 Physics.Raycast(new Ray(References.BodyCollider.transform.position, Vector3.down), References.BodyCollider.bounds.extents.y + 0.1f, References.Player.locomotionEnabledLayers);
 
             private void UpdateWalkSound(bool walking)
@@ -6118,6 +6118,7 @@ namespace iiMenu.Modules.Categories
 
             private static readonly List<GameObject> portedCosmetics = new List<GameObject>();
             private static readonly List<GameObject> mirrorOnlyParts = new List<GameObject>();
+            private static readonly List<Renderer> hiddenRenderers = new List<Renderer>();
 
             private static void DisableCosmetics()
             {
@@ -6132,15 +6133,10 @@ namespace iiMenu.Modules.Categories
                         portedCosmetics.Add(cosmetic);
                         cosmetic.transform.SetParent(References.LocalRig.headMesh.transform, false);
                         cosmetic.transform.localPosition += new Vector3(0f, 0.1333f, 0.1f);
-
-                        // The headset does not draw this layer, only the PC camera does
-                        foreach (Transform part in cosmetic.GetComponentsInChildren<Transform>(true))
-                            if (part.gameObject.layer == (int)UnityLayer.MirrorOnly)
-                            {
-                                mirrorOnlyParts.Add(part.gameObject);
-                                part.gameObject.layer = (int)UnityLayer.Default;
-                            }
+                        Ragdoll.ShowHiddenRenderers(cosmetic, hiddenRenderers);
                     }
+
+                    Ragdoll.ShowMirrorParts(mirrorOnlyParts);
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
             }
@@ -6159,10 +6155,8 @@ namespace iiMenu.Modules.Categories
                 }
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
 
-                foreach (GameObject part in mirrorOnlyParts)
-                    if (part != null) part.layer = (int)UnityLayer.MirrorOnly;
-
-                mirrorOnlyParts.Clear();
+                Ragdoll.HideMirrorParts(mirrorOnlyParts);
+                Ragdoll.HideRenderers(hiddenRenderers);
                 portedCosmetics.Clear();
             }
 
@@ -6312,7 +6306,7 @@ namespace iiMenu.Modules.Categories
                 kyle.transform.position = rig.transform.Find("rig/body_pivot").position - new Vector3(0f, 1.15f, 0f);
                 kyle.transform.rotation = rig.transform.Find("rig/body_pivot").rotation;
 
-                if (HumanRig.Standing)
+                if (HumanRig.HeldUp)
                     kyle.transform.position = HumanRig.Feet;
 
                 current = emote;
@@ -6498,7 +6492,7 @@ namespace iiMenu.Modules.Categories
                     if (current != null)
                         kyle.transform.rotation = Quaternion.Euler(0f, GorillaTagger.Instance.bodyCollider.transform.eulerAngles.y, 0f);
 
-                    if (HumanRig.Standing)
+                    if (HumanRig.HeldUp)
                         kyle.transform.position = HumanRig.Feet;
                 }
                 else
@@ -6509,7 +6503,7 @@ namespace iiMenu.Modules.Categories
                     GorillaTagger.Instance.rigidbody.linearVelocity = Vector3.zero;
                 }
 
-                if (HumanRig.Standing)
+                if (HumanRig.HeldUp)
                     return;
 
                 rig.transform.position = spine.position - spine.right / 2.5f;

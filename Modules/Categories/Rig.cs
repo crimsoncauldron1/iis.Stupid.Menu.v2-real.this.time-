@@ -3221,6 +3221,8 @@ namespace iiMenu.Modules.Categories
         private static float ragdollSoundEnd;
         private static readonly List<(Transform item, Transform parent, Vector3 position, Quaternion rotation)> ragdollCosmetics = new List<(Transform item, Transform parent, Vector3 position, Quaternion rotation)>();
         private static readonly List<(GameObject item, bool active)> ragdollShoulders = new List<(GameObject item, bool active)>();
+        private static readonly List<GameObject> ragdollMirrorParts = new List<GameObject>();
+        private static readonly List<Renderer> ragdollHiddenRenderers = new List<Renderer>();
         private static GameObject ragdollFace;
         private static int ragdollFaceLayer;
 
@@ -3309,6 +3311,50 @@ namespace iiMenu.Modules.Categories
             FollowRagdoll();
         }
 
+        // The headset does not draw this layer, only the PC camera does. Hats keep their mirror copy in the override list.
+        public static void ShowMirrorParts(List<GameObject> shown)
+        {
+            foreach (GameObject cosmetic in References.LocalRig.cosmetics.Concat(References.LocalRig.overrideCosmetics))
+            {
+                if (cosmetic == null || !cosmetic.activeSelf)
+                    continue;
+
+                foreach (Transform part in cosmetic.GetComponentsInChildren<Transform>(true))
+                    if (part.gameObject.layer == (int)UnityLayer.MirrorOnly)
+                    {
+                        shown.Add(part.gameObject);
+                        part.gameObject.layer = (int)UnityLayer.Default;
+                    }
+            }
+        }
+
+        // The game's option to hide hats in first person stays on the renderers after they are moved to the head
+        public static void ShowHiddenRenderers(GameObject cosmetic, List<Renderer> shown)
+        {
+            foreach (Renderer renderer in cosmetic.GetComponentsInChildren<Renderer>(true))
+                if (renderer.forceRenderingOff)
+                {
+                    shown.Add(renderer);
+                    renderer.forceRenderingOff = false;
+                }
+        }
+
+        public static void HideRenderers(List<Renderer> shown)
+        {
+            foreach (Renderer renderer in shown)
+                if (renderer != null) renderer.forceRenderingOff = true;
+
+            shown.Clear();
+        }
+
+        public static void HideMirrorParts(List<GameObject> shown)
+        {
+            foreach (GameObject part in shown)
+                if (part != null) part.layer = (int)UnityLayer.MirrorOnly;
+
+            shown.Clear();
+        }
+
         private static void StartRagdoll()
         {
             if (!References.LocalRig.enabled)
@@ -3367,7 +3413,9 @@ namespace iiMenu.Modules.Categories
                 ragdollCosmetics.Add((item, item.parent, item.localPosition, item.localRotation));
                 item.SetParent(ragdollRig.headMesh.transform, false);
                 item.localPosition += new Vector3(0, 0.1333f, 0.1f);
+                ShowHiddenRenderers(cosmetic, ragdollHiddenRenderers);
             }
+            ShowMirrorParts(ragdollMirrorParts);
             ragdollUICoroutine = iiMenu.Libraries.Core.Coroutines.instance.StartCoroutine(ShowRagdollUI());
             AudioClip sound = ragdollBundle.LoadAsset<AudioClip>("GMOD-Net");
             if (sound != null)
@@ -3469,6 +3517,8 @@ namespace iiMenu.Modules.Categories
                 saved.item.localRotation = saved.rotation;
             }
             ragdollCosmetics.Clear();
+            HideMirrorParts(ragdollMirrorParts);
+            HideRenderers(ragdollHiddenRenderers);
             foreach (var saved in ragdollShoulders)
                 if (saved.item != null) saved.item.SetActive(saved.active);
             ragdollShoulders.Clear();
