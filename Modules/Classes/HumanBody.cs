@@ -122,6 +122,10 @@ namespace iiMenu.Modules.Classes
         public static Vector3 Elbow(bool left, Vector3 elbow, Vector3 hand) =>
             Elbow(new Rig { rotation = Quaternion.identity }, left ? LeftShoulderSpace : RightShoulderSpace, left ? LeftShoulder : RightShoulder, elbow, hand, Vector3.back);
 
+        /// <summary>Which way an arm bends on a rig with the given rotation. The joints are in the world and can be from a body of another size.</summary>
+        public static Vector3 Elbow(bool left, Quaternion rotation, Vector3 shoulder, Vector3 elbow, Vector3 hand) =>
+            Elbow(new Rig { rotation = rotation }, left ? LeftShoulderSpace : RightShoulderSpace, shoulder, elbow, hand, rotation * Vector3.back);
+
         /// <summary>Where a leg starts.</summary>
         public static Vector3 Socket(Rig top, bool left) => top.position + top.rotation * new Vector3(left ? -HipWidth : HipWidth, -TorsoLength, 0f);
 

@@ -960,7 +960,7 @@ namespace iiMenu.Modules.Categories
         }
         public static void SpazElbows() =>
             SetElbows(UnityEngine.Random.rotation * Vector3.forward, UnityEngine.Random.rotation * Vector3.forward);
-        private static void SetElbows(Vector3 left, Vector3 right)
+        public static void SetElbows(Vector3 left, Vector3 right)
         {
             var ik = GorillaIK.playerIK;
             if (ik == null)

@@ -5816,7 +5816,7 @@ namespace iiMenu.Modules.Categories
 
             public static bool Traversal;
             private static bool sessionTraversal;
-            private static bool fullRotation;
+            private static bool fullRotation, matchElbows;
 
             public static bool IsPlaying => kyle != null;
 
@@ -5976,6 +5976,7 @@ namespace iiMenu.Modules.Categories
                         value => $"{value * 10}%", "Speeds up or slows down the emote animation and its audio in 10% steps. Applies immediately."),
                     new Module { name = "Traversal Emotes", enableMethod = () => Traversal = true, disableMethod = () => Traversal = false, toolTip = "The emote rig follows you around instead of you leaving your body for the third person view." },
                     new Module { name = "Full Body Rotation", enableMethod = () => fullRotation = true, disableMethod = () => fullRotation = false, toolTip = "Matches the emote's pitch and roll too instead of only turning your body left and right." },
+                    new Module { name = "Match Elbow Rotation", enableMethod = () => matchElbows = true, disableMethod = () => { matchElbows = false; if (IsPlaying) Rig.ResetElbows(); }, toolTip = "Your elbows bend the way they do in the emote. Others only see it if you have VIM with body tracking turned on in the game." },
                     new Module { name = PlayingModule, method = Run, disableMethod = End, excludeFromSave = true, toolTip = "On while you are emoting. Turn it off to stop." }
                 };
             }
@@ -6459,6 +6460,9 @@ namespace iiMenu.Modules.Categories
 
                 AudioOut.Stop();
 
+                if (matchElbows)
+                    Rig.ResetElbows();
+
                 if (References.LocalRig != null)
                 {
                     References.LocalRig.enabled = true;
@@ -6516,6 +6520,14 @@ namespace iiMenu.Modules.Categories
                 rig.leftHand.rigTarget.transform.rotation = leftHand.rotation * Quaternion.Euler(0, 0, 75);
                 rig.rightHand.rigTarget.transform.rotation = rightHand.rotation * Quaternion.Euler(180, 0, -75);
                 rig.head.rigTarget.transform.rotation = spine.Find("Neck/Head").rotation * Quaternion.Euler(0f, 0f, 90f);
+
+                if (!matchElbows)
+                    return;
+
+                Vector3 Elbow(bool left, Transform hand) =>
+                    HumanBody.Elbow(left, rig.transform.rotation, hand.parent.parent.position, hand.parent.position, hand.position);
+
+                Rig.SetElbows(Elbow(true, leftHand), Elbow(false, rightHand));
             }
 
                         private static bool PcStopHeld => !XRSettings.isDeviceActive && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.vKey.isPressed;
