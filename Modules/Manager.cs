@@ -80,7 +80,6 @@ using static iiMenu.Frontend.Keyboard;
 using static iiMenu.Frontend.Prompts;
 using static iiMenu.Frontend.Resources.Fonts;
 using static iiMenu.Frontend.Settings;
-using static iiMenu.Libraries.Audio.Sounds;
 using static iiMenu.Libraries.Audio.Transcription;
 using static iiMenu.Libraries.Controls.Controllers;
 using static iiMenu.Libraries.Networking.LocalPlayer;
@@ -2559,7 +2558,7 @@ namespace iiMenu.Modules
                 new Module { name = "Text Cycle Gun", enableMethod =() => Fun.EnableTextCycle("Text Cycle Gun"), method = Fun.TextCycleGun, disableMethod = Fun.StopTextCycleGun, toolTip = "Puts your name in front of the face of whoever your hand desires, cycling through your words.", settings = "Change Cycle Delay" },
                 new Module { name = "Text Cycle All", enableMethod =() => Fun.EnableTextCycle("Text Cycle All"), method = Fun.TextCycleAll, disableMethod = Fun.DisableTextCycleAll, toolTip = "Puts your name in front of everyone's face, cycling through your words.", settings = "Change Cycle Delay" },
                 new Module { name = "Text Cycle Lyrics", enableMethod =() => Fun.textCycleLyrics = true, disableMethod =() => Fun.textCycleLyrics = false, toolTip = "Makes the text cycle gun and all use the lyrics of the song you're listening to." },
-                new Module { name = "Lyric Name Cycle", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyric Name Cycle"), method = Libraries.Audio.Lyrics.CycleName, disableMethod = Libraries.Audio.Lyrics.StopNameCycle, toolTip = "Changes your name to the lyrics of the song you're listening to." },
+                new Module { name = "Lyric Name Cycle", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyric Name Cycle"), method = Libraries.Audio.Lyrics.CycleName, disableMethod = Libraries.Audio.Lyrics.StopNameCycle, toolTip = "Changes your name to the lyrics of the song you're listening to.", settings = "Skip Banned Lyrics" },
                 new Module { name = "Animated Name", method = Fun.AnimatedName, disableMethod =() => { ChangeName(Fun.name); Fun.name = null;  }, toolTip = "Animates your current username." },
                 new Module { name = "Flash Color", method = Fun.FlashColor, toolTip = "Makes your character flash.", settings = "Change Color Delay" },
                 new Module { name = "Strobe Color", method = Fun.StrobeColor, toolTip = "Makes your character random colors.", settings = "Change Color Delay" },
@@ -3710,6 +3709,7 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Identity & Cosmetic Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings page."},
 
                 ButtonHelper.CreateNumeric("Change Cycle Delay", 1, 4, Fun.cycleSpeedIndex, Fun.ApplyCycleDelay, v => (v / 2f).ToString(), "Changes the delay on name cycle mods.", overlapText: "Change Name Cycle Delay"),
+                new Module { name = "Skip Banned Lyrics", enableMethod =() => Libraries.Audio.Lyrics.SkipBannedWords = true, disableMethod =() => Libraries.Audio.Lyrics.SkipBannedWords = false, toolTip = "Makes the lyric name mods skip words that are on the name ban list instead of swapping letters in them." },
                 ButtonHelper.CreateNumeric("Change Color Delay", 1, 100, Fun.colorDelayIndex, Fun.ApplyColorDelay, v => (v / 100f).ToString("0.00"), "Changes the delay on flash, strobe, and rainbow color mods.", overlapText: "Change Color Delay"),
                 ButtonHelper.CreateNumeric("Change Color Return Frames", 1, 10, 2, v => Libraries.Networking.LocalPlayer.colorReturnFrames = v, v => v.ToString(), "Changes how many frames your rig stays at the wardrobe when changing color before it goes back to you. Raise it if your color doesn't change for others."),
 

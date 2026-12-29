@@ -19,13 +19,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Patches.Safety.AntiBan;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.Language;
 using iiMenu.Modules;
-using iiMenu.Patches.Safety.AntiBan;
 using iiMenu.Libraries.QuickSongWS;
 using System;
 using System.Collections;
@@ -355,6 +355,8 @@ namespace iiMenu.Libraries.Audio
             }
         }
 
+        public static bool SkipBannedWords;
+
         public static void CycleName()
         {
             Tick();
@@ -376,6 +378,12 @@ namespace iiMenu.Libraries.Audio
             // Lyrics swear, and a banned name gets you banned
             if (name.Length == 0)
                 return;
+
+            if (SkipBannedWords && !CheckAutoBanListForName.CheckBanList(name))
+            {
+                lastLyricTime = Time.time;
+                return;
+            }
 
             name = Modules.Categories.Safety.LookalikeName(name, out _);
 
