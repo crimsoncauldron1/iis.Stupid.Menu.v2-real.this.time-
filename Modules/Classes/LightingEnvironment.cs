@@ -447,15 +447,20 @@ namespace iiMenu.Modules.Classes
             float? height = null;
             if (LightingDriver.SunHeight > 0)
                 height = (LightingDriver.SunHeight - 1) * 5f;
+            LightingSkyType type = ownSky ? LightingDriver.SkyType : null;
+            if (type != null)
+                height = type.SunHeight;
 
             skyClock.Update(BetterDayNightManager.instance, ownSky, heading, height, head);
             sunDirection = skyClock.LightDirection;
 
-            Color sun = skyClock.LightColor * Mathf.Lerp(1f, 0.30f, ownSky ? Mathf.Max(rain, storm) : rain);
+            Color sun = (type != null ? type.Light * skyClock.LightStrength : skyClock.LightColor) * Mathf.Lerp(1f, 0.30f, ownSky ? Mathf.Max(rain, storm) : rain);
             float day = skyClock.Day;
 
             Color fog = Color.Lerp(new Color(0.05f, 0.07f, 0.12f), new Color(0.52f, 0.60f, 0.70f), day);
             fog = Color.Lerp(fog, sun * Mathf.Lerp(0.2f, 0.7f, day), 0.25f);
+            if (type != null)
+                fog = Color.Lerp(type.Middle, type.Horizon, 0.6f);
             fog = Color.Lerp(fog, new Color(0.30f, 0.34f, 0.39f) * Mathf.Lerp(0.25f, 1f, day), rain * 0.7f);
 
             material.SetVector("_SunColor", new Vector4(sun.r, sun.g, sun.b, day));
@@ -472,6 +477,7 @@ namespace iiMenu.Modules.Classes
             material.SetVector("_SkyTune", new Vector4(LightingDriver.Stars, LightingDriver.Twinkle, LightingDriver.DiscSize, LightingDriver.SkyGlow));
             material.SetVector("_SkyTune2", new Vector4(LightingDriver.Clouds, LightingDriver.HasMoon ? 1f : 0f, LightingDriver.MoonPhase * Mathf.Deg2Rad, LightingDriver.Quality >= LightingDriver.QualityMedium ? 1f : 0f));
             material.SetFloat("_SkyStorm", storm);
+            LightingSkyType.Send(material, type, skyClock.Sun, skyClock.Moon);
         }
 
         private void UpdateMaps(Vector3 head)

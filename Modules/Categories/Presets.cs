@@ -22,6 +22,7 @@
 using iiMenu.Core;
 using iiMenu.Backend;
 using iiMenu.Libraries.Interface;
+using iiMenu.Modules.Classes;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -121,20 +122,26 @@ namespace iiMenu.Modules.Categories
         private static int shaderPreset;
         private static bool overridingShaders;
 
+        public static void SetShaderSkyType(int index)
+        {
+            LightingDriver.SkyType = index == 0 ? null : LightingSkyType.All[index - 1];
+            RunShaderSettings();
+        }
+
         public static void SetShaderPreset(int index)
         {
             shaderPreset = index;
             RunShaderSettings();
         }
 
-        // Shader settings call this after every change, so the preset wins over whatever was just set
+        // Shader settings call this after every change, so the preset and sky type win over whatever was just set
         public static void OverrideShaders()
         {
-            if (shaderPreset != 0)
+            if (shaderPreset != 0 || LightingDriver.SkyType != null)
                 RunShaderSettings();
         }
 
-        // Runs every setting with the value of the preset, or its own without one. The settings themselves keep their value and label.
+        // Runs every setting with the value of the sky type, then the preset, or its own without either. The settings themselves keep their value and label.
         private static void RunShaderSettings()
         {
             if (overridingShaders) return;
@@ -147,6 +154,8 @@ namespace iiMenu.Modules.Categories
                     if (setting == null) continue;
 
                     object forced = shaderPresets[shaderPreset]?[name];
+                    if (LightingDriver.SkyType != null && LightingDriver.SkyType.Settings.TryGetValue(name, out object sky))
+                        forced = sky;
                     if (setting.isTogglable)
                     {
                         if (forced is bool on ? on : setting.enabled) setting.enableMethod?.Invoke();

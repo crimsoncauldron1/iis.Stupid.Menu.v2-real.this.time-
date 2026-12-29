@@ -42,7 +42,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 13f;
+        private const float ShaderVersion = 14f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -103,6 +103,7 @@ namespace iiMenu.Modules.Classes
         public static bool LensRain;
         public static bool CustomSnow = true;
         public static string Sky = LightingEnvironment.SkyOff;
+        public static LightingSkyType SkyType;
         public static float SkyRotation;
         public static float SkyExposure = 1f;
         public static float Moonlight = 1f;
