@@ -31,6 +31,8 @@ using iiMenu.Libraries.Core;
 using iiMenu.Libraries.DiscordRPC;
 using iiMenu.Libraries.DiscordRPC.Entities;
 using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.Networking;
+using iiMenu.Modules.Classes;
 using iiMenu.Patches.Events;
 using iiMenu.Patches.Terms;
 using System;
@@ -46,6 +48,7 @@ using TMPro;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TextCore;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -58,6 +61,7 @@ using static iiMenu.Frontend.Resources.Fonts;
 using static iiMenu.Frontend.Settings;
 using static iiMenu.Libraries.Controls.Controllers;
 using ExtGradient = iiMenu.Frontend.Colors.ExtGradient;
+using CanvasScaler = UnityEngine.UI.CanvasScaler;
 using Graphic = UnityEngine.UI.Graphic;
 using Image = UnityEngine.UI.Image;
 using Object = UnityEngine.Object;
@@ -498,10 +502,12 @@ exit";
             public float scale = 1f;
             public float minDistance = 2f;
             public int followSpeed = 1;
+            public bool obs;
         }
 
         private static readonly string[] CameraFollowModes = { "Follow", "Back", "Front", "Orbit", "Body", "Head" };
         private const float CameraPixel = 0.3f / 485f;
+        private const float CameraLeft = 201f, CameraRight = 670f;
 
         private static CameraModConfig cameraConfig;
         private static GameObject cameraDevice;
@@ -546,6 +552,10 @@ exit";
             cameraConfig.smoothing = Mathf.Clamp(cameraConfig.smoothing, 0, 9);
             cameraConfig.followMode = Mathf.Clamp(cameraConfig.followMode, 0, CameraFollowModes.Length - 1);
             cameraSettingsPage = false;
+            obsStreamConfirm = 0f;
+            ObsRemote.ShowMeters(cameraConfig.obs);
+            if (cameraConfig.obs)
+                ObsRemote.Start();
         }
 
         private static void SaveCameraConfig()
@@ -569,6 +579,7 @@ exit";
             if (previewTexture != null)
                 Object.Destroy(previewTexture);
 
+            ObsRemote.Stop();
             cameraDevice = null;
             previewCamera = null;
             previewTexture = null;
@@ -609,7 +620,7 @@ exit";
             }
             else if (Time.time > cameraSignatureCheck)
             {
-                cameraSignatureCheck = Time.time + 0.5f;
+                cameraSignatureCheck = Time.time + (cameraConfig.obs ? 0.1f : 0.5f);
                 if (CameraMenuSignature() != cameraSignature)
                     BuildCameraDevice();
             }
@@ -630,6 +641,8 @@ exit";
             foreach (Graphic graphic in cameraTinted)
                 if (graphic != null)
                     graphic.color = textColor;
+
+            UpdateObsPanel();
 
             if (cameraCone != null)
                 cameraCone.localRotation = Quaternion.Euler(0f, 0f, rockWatermark ? Mathf.Sin(Time.time * 2f) * 10f : 0f);
@@ -803,7 +816,7 @@ exit";
         }
 
         private static string CameraMenuSignature() => string.Join("|", MenuLookSignature(),
-            Casting.Active ? $"{Casting.config.view} {Casting.config.fov} {Casting.config.smoothing} {Casting.config.nearClip} {Casting.DeviceLocked} {Casting.NameOf(Casting.Target)}" : null);
+            Casting.Active ? $"{Casting.config.view} {Casting.config.fov} {Casting.config.smoothing} {Casting.config.nearClip} {Casting.DeviceLocked} {Casting.NameOf(Casting.Target)}" : $"{(cameraSettingsPage ? CameraModStates() : null)} {(cameraConfig.obs || ObsRemote.Running ? $"{ObsRemote.Version} {Time.time < obsStreamConfirm}" : null)}");
 
         private static Vector2 CameraPoint(float x, float y) => new Vector2(x - 435.5f, 252f - y);
 
@@ -836,7 +849,7 @@ exit";
             return graphic;
         }
 
-        private static void CameraText(Transform canvas, string text, float x, float y, float width, float size)
+        private static TextMeshProUGUI CameraText(Transform canvas, string text, float x, float y, float width, float size)
         {
             TextMeshProUGUI label = CameraElement<TextMeshProUGUI>(canvas, CameraPoint(x, y), new Vector2(width, size * 1.5f));
             label.SafeSetFont(activeFont);
@@ -850,6 +863,7 @@ exit";
             label.fontSizeMax = size;
             FollowMenuSettings(label);
             cameraTinted.Add(label);
+            return label;
         }
 
         private static void CameraIcon(Transform canvas, string icon, Vector2 position, float size, Vector2 pivot, out RectTransform rect)
@@ -873,11 +887,215 @@ exit";
             cameraButtons.Add((new Rect(min.x, min.y, right - left, bottom - top), press));
         }
 
-        private static void CameraStepper(Transform canvas, string name, float left, float top, string value, Action<int> change)
+        private static void CameraStepper(Transform canvas, string name, int column, string value, Action<int> change)
         {
-            CameraText(canvas, $"{name} {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, value.ToString())}", left + 51f, top - 16f, 104f, 19f);
-            CameraButton(canvas, left, top, left + 48f, top + 48f, "-", false, 44f, () => change(-1));
-            CameraButton(canvas, left + 53f, top, left + 101f, top + 48f, "+", false, 44f, () => change(1));
+            float left = CameraLeft + column * 120f;
+            CameraText(canvas, name + (value == null ? "" : $" {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, value)}"), left + 54.5f, 338f, 109f, 19f);
+            CameraButton(canvas, left, 354f, left + 53f, 402f, "-", false, 44f, () => change(-1));
+            CameraButton(canvas, left + 56f, 354f, left + 109f, 402f, "+", false, 44f, () => change(1));
+        }
+
+        private static void CameraInlineStepper(Transform canvas, string name, float left, float top, string value, Action<int> change)
+        {
+            CameraButton(canvas, left, top, left + 41f, top + 41f, "-", false, 34f, () => change(-1));
+            CameraText(canvas, $"{name} {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, value)}", left + 105f, top + 20.5f, 122f, 22f);
+            CameraButton(canvas, left + 169f, top, left + 210f, top + 41f, "+", false, 34f, () => change(1));
+        }
+
+        private static readonly (string title, (string label, string module)[] mods)[] CameraModRows =
+        {
+            ("Time", new[] { ("Dawn", "Morning Time"), ("Day", "Day Time"), ("Noon", "Noon Time"), ("Sunset", "Evening Time"), ("Night", "Night Time") }),
+            ("Weather", new[] { ("Rain", "Rainy Weather"), ("Clear", "Clear Weather"), ("Snow", "Enable Snow"), ("Fog", "Enable Fog"), ("No Fog", "Disable Fog") }),
+            ("Overlays", new[] { ("Name Tags", "Sakuraa Name Tags"), ("Minimap", "Minimap"), ("Scoreboard", "Casting Scoreboard"), ("Killfeed", "TF2 Killfeed"), ("Speech", "TF2 Speech Bubble") })
+        };
+
+        private static readonly string[][] CameraExclusive =
+        {
+            CameraModRows[0].mods.Select(mod => mod.module).ToArray(),
+            new[] { "Rainy Weather", "Clear Weather" },
+            new[] { "Enable Fog", "Disable Fog" }
+        };
+
+        private static bool ModOn(string module) => Manager.GetIndex(module)?.enabled == true;
+
+        private static string CameraModStates() => string.Concat(CameraModRows.SelectMany(row => row.mods).Select(mod => ModOn(mod.module) ? '1' : '0'));
+
+        private static void PressCameraMod(string module)
+        {
+            foreach (string other in CameraExclusive.Where(group => group.Contains(module)).SelectMany(group => group))
+                if (other != module && ModOn(other))
+                    Manager.Toggle(other);
+
+            Manager.Toggle(module);
+            if (CameraExclusive[0].Contains(module) && !ModOn(module))
+                ManagerRegistry.BetterDayNightManager.currentSetting = TimeSettings.Normal;
+        }
+
+        private static void BuildCameraSettings(Transform front)
+        {
+            CameraModConfig config = cameraConfig;
+            CameraButton(front, CameraLeft, 104f, 411f, 145f, $"Follow Mode {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, CameraFollowModes[config.followMode])}", false, 24f, () =>
+            {
+                config.followMode = (config.followMode + 1) % CameraFollowModes.Length;
+                config.anchorPosition = null;
+            });
+            CameraButton(front, 415f, 104f, 625f, 145f, $"Head Rotation {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, config.followHeadRotation ? "ON" : "OFF")}", config.followHeadRotation, 24f, () => config.followHeadRotation ^= true);
+            CameraInlineStepper(front, "Distance", CameraLeft, 148f, config.minDistance.ToString("0.#"), step => config.minDistance = Mathf.Clamp(config.minDistance + step * 0.5f, 0.5f, 10f));
+            CameraInlineStepper(front, "Speed", 415f, 148f, config.followSpeed.ToString(), step => config.followSpeed = Mathf.Clamp(config.followSpeed + step, 1, 10));
+
+            float width = (CameraRight - CameraLeft - 12f) / 5f;
+            for (int row = 0; row < CameraModRows.Length; row++)
+            {
+                float top = 214f + row * 70f;
+                CameraText(front, CameraModRows[row].title, 435.5f, top - 11f, 300f, 19f);
+                for (int i = 0; i < CameraModRows[row].mods.Length; i++)
+                {
+                    (string label, string module) = CameraModRows[row].mods[i];
+                    Module mod = Manager.GetIndex(module);
+#if LEGAL || LEGAL_DEBUG
+                    if (mod?.legal != true)
+                        continue;
+#endif
+                    if (mod == null)
+                        continue;
+
+                    float left = CameraLeft + i * (width + 3f);
+                    CameraButton(front, left, top, left + width, top + 41f, label, mod.enabled, 22f, () => PressCameraMod(module));
+                }
+            }
+        }
+
+        private class ObsMeter
+        {
+            public ObsRemote.AudioInput input;
+            public int channel;
+            public RectTransform[] zones;
+            public RectTransform peak;
+            public float level = MeterBottom, held = MeterBottom, heldUntil;
+        }
+
+        private const float MeterBottom = -60f;
+        private const float MeterPixels = 306f;
+        private const int ObsMaxInputs = 6;
+        private static readonly Color ObsRed = new Color32(230, 50, 50, 255);
+        private static readonly (float start, float end, Color color)[] MeterZones =
+        {
+            (MeterBottom, -20f, new Color32(70, 210, 80, 255)),
+            (-20f, -9f, new Color32(230, 200, 50, 255)),
+            (-9f, 0f, new Color32(230, 50, 50, 255))
+        };
+
+        private static readonly List<ObsMeter> obsMeters = new List<ObsMeter>();
+        private static TextMeshProUGUI obsStatus;
+        private static Image obsDot;
+        private static float obsStreamConfirm;
+
+        private static float MeterX(float db) => (Mathf.Clamp(db, MeterBottom, 0f) - MeterBottom) / -MeterBottom * MeterPixels;
+
+        private static string ObsStatusText() => ObsRemote.State switch
+        {
+            ObsRemote.Link.Ready => ObsRemote.MessageShown ? ObsRemote.Message : string.Join("   ", new[]
+            {
+                ObsRemote.Recording ? $"{(ObsRemote.Paused ? "PAUSED" : "REC")} {ObsRemote.RecordTime:hh\\:mm\\:ss}" : "Not recording",
+                ObsRemote.Streaming ? $"LIVE {ObsRemote.StreamTime:hh\\:mm\\:ss}" : null
+            }.Where(part => part != null)),
+            ObsRemote.Link.ServerOff => "In OBS, open Tools > WebSocket Server Settings and enable it",
+            ObsRemote.Link.WrongPassword => "OBS did not accept the password",
+            ObsRemote.Link.NoAnswer => "Waiting for OBS to open",
+            _ => "Connecting to OBS"
+        };
+
+        private static Image MeterBar(Transform canvas, float x, float y, float width, float height, Color color)
+        {
+            Image bar = CameraElement<Image>(canvas, CameraPoint(x, y), new Vector2(width, height));
+            bar.rectTransform.pivot = new Vector2(0f, 0.5f);
+            bar.color = color;
+            return bar;
+        }
+
+        private static void BuildObsPanel(Transform front, float t)
+        {
+            bool ready = ObsRemote.State == ObsRemote.Link.Ready;
+            ObsRemote.AudioInput[] inputs = ObsRemote.Inputs.Take(ObsMaxInputs).ToArray();
+
+            CameraBox(193f, 423f, 678f, ready ? 547f + inputs.Length * 47f : 469f, 0f, t, false, backgroundColor);
+            obsStatus = CameraText(front, "", 435.5f, ready ? 486f : 446f, 460f, 20f);
+            if (!ready)
+                return;
+
+            bool confirm = Time.time < obsStreamConfirm;
+            CameraButton(front, 201f, 431f, 316f, 471f, ObsRemote.Recording ? "Stop" : "Record", ObsRemote.Recording, 26f, ObsRemote.ToggleRecord);
+            CameraButton(front, 319f, 431f, 434f, 471f, ObsRemote.Paused ? "Resume" : "Pause", ObsRemote.Paused, 26f, ObsRemote.TogglePause);
+            CameraButton(front, 437f, 431f, 552f, 471f, "Save Clip", false, 26f, ObsRemote.SaveReplay);
+            CameraButton(front, 555f, 431f, 670f, 471f, confirm ? "Sure?" : ObsRemote.Streaming ? "End Live" : "Go Live", ObsRemote.Streaming || confirm, 26f, () =>
+            {
+                if (Time.time < obsStreamConfirm)
+                {
+                    obsStreamConfirm = 0f;
+                    ObsRemote.ToggleStream();
+                }
+                else
+                    obsStreamConfirm = Time.time + 3f;
+            });
+
+            CameraButton(front, 201f, 501f, 241f, 537f, "<", false, 30f, () => ObsRemote.ChangeScene(-1));
+            CameraText(front, $"Scene {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, PlainText(ObsRemote.Scene))}", 435.5f, 519f, 370f, 24f);
+            CameraButton(front, 630f, 501f, 670f, 537f, ">", false, 30f, () => ObsRemote.ChangeScene(1));
+
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                ObsRemote.AudioInput input = inputs[i];
+                float top = 545f + i * 47f;
+
+                CameraText(front, PlainText(input.name), 201f + MeterPixels / 2f - 40f, top + 10f, MeterPixels - 80f, 19f).alignment = TextAlignmentOptions.Left;
+                CameraText(front, input.volume <= ObsRemote.SilentDb ? "-inf dB" : $"{input.volume:0.0} dB", 201f + MeterPixels - 40f, top + 10f, 80f, 17f).alignment = TextAlignmentOptions.Right;
+
+                int channels = Mathf.Clamp(input.peaks.Length, 1, 2);
+                float height = channels == 1 ? 16f : 7f;
+                for (int channel = 0; channel < channels; channel++)
+                {
+                    float y = top + (channels == 1 ? 30f : 25.5f + channel * 9f);
+                    ObsMeter meter = new ObsMeter { input = input, channel = channel, zones = new RectTransform[MeterZones.Length] };
+                    foreach (var (start, end, color) in MeterZones)
+                        MeterBar(front, 201f + MeterX(start), y, MeterX(end) - MeterX(start), height, Color.Lerp(Color.black, input.muted ? Color.gray : color, 0.35f));
+                    for (int zone = 0; zone < MeterZones.Length; zone++)
+                        meter.zones[zone] = MeterBar(front, 201f + MeterX(MeterZones[zone].start), y, 0f, height, input.muted ? Color.gray : MeterZones[zone].color).rectTransform;
+                    meter.peak = MeterBar(front, 201f, y, 2f, height, Color.white).rectTransform;
+                    obsMeters.Add(meter);
+                }
+
+                CameraButton(front, 514f, top, 551f, top + 40f, "-", false, 34f, () => ObsRemote.ChangeVolume(input, -3f));
+                CameraButton(front, 554f, top, 591f, top + 40f, "+", false, 34f, () => ObsRemote.ChangeVolume(input, 3f));
+                CameraButton(front, 594f, top, 670f, top + 40f, input.muted ? "Muted" : "Mute", input.muted, 24f, () => ObsRemote.ToggleMute(input));
+            }
+        }
+
+        private static string PlainText(string text) => $"<noparse>{text.Replace("</noparse>", "")}</noparse>";
+
+        private static void UpdateObsPanel()
+        {
+            if (obsDot != null)
+                obsDot.enabled = !ObsRemote.Recording || ObsRemote.Paused || Time.time % 1f < 0.6f;
+
+            if (obsStatus != null)
+                obsStatus.SafeSetText(Strings.FollowMenuSettings(ObsStatusText()));
+
+            foreach (ObsMeter meter in obsMeters)
+            {
+                float[] peaks = meter.input.peaks;
+                float peak = meter.channel < peaks.Length && peaks[meter.channel] > 0f ? Mathf.Clamp(20f * Mathf.Log10(peaks[meter.channel]), MeterBottom, 0f) : MeterBottom;
+
+                meter.level = Mathf.Max(peak, meter.level - 24f * Time.deltaTime);
+                if (meter.level >= meter.held || Time.time > meter.heldUntil)
+                {
+                    meter.held = meter.level;
+                    meter.heldUntil = Time.time + 1.5f;
+                }
+
+                for (int zone = 0; zone < MeterZones.Length; zone++)
+                    meter.zones[zone].sizeDelta = new Vector2(Mathf.Clamp(MeterX(meter.level), MeterX(MeterZones[zone].start), MeterX(MeterZones[zone].end)) - MeterX(MeterZones[zone].start), meter.zones[zone].sizeDelta.y);
+                meter.peak.anchoredPosition = new Vector2(CameraPoint(201f + MeterX(meter.held) - 2f, 0f).x, meter.peak.anchoredPosition.y);
+            }
         }
 
         private static void BuildCameraDevice()
@@ -887,6 +1105,9 @@ exit";
 
             cameraButtons.Clear();
             cameraTinted.Clear();
+            obsMeters.Clear();
+            obsStatus = null;
+            obsDot = null;
             cameraSignature = CameraMenuSignature();
 
             float t = 0.01f * menuThickness;
@@ -902,14 +1123,7 @@ exit";
                 BuildCastingButtons(front, t);
             else if (cameraSettingsPage)
             {
-                CameraButton(front, 215f, 150f, 505f, 190f, $"Follow Mode {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, CameraFollowModes[config.followMode])}", false, 26f, () =>
-                {
-                    config.followMode = (config.followMode + 1) % CameraFollowModes.Length;
-                    config.anchorPosition = null;
-                });
-                CameraButton(front, 215f, 200f, 505f, 240f, $"Head Rotation {Bracket(iiMenu.Frontend.Keyboard.inputTextColor, config.followHeadRotation ? "ON" : "OFF")}", config.followHeadRotation, 26f, () => config.followHeadRotation ^= true);
-                CameraStepper(front, "Distance", 222f, 340f, config.minDistance.ToString("0.#"), step => config.minDistance = Mathf.Clamp(config.minDistance + step * 0.5f, 0.5f, 10f));
-                CameraStepper(front, "Speed", 340f, 340f, config.followSpeed.ToString(), step => config.followSpeed = Mathf.Clamp(config.followSpeed + step, 1, 10));
+                BuildCameraSettings(front);
             }
             else
             {
@@ -928,23 +1142,38 @@ exit";
                 CameraButton(front, 201f, 231f, 298f, 270f, "Lock Rot.", config.lockRotation, 26f, () => config.lockRotation ^= true);
                 CameraButton(front, 201f, 275f, 298f, 314f, "Lock Roll", config.lockRoll, 26f, () => config.lockRoll ^= true);
 
-                CameraBox(305f, 103f, 668f, 312f, -t / 2f, t * 0.06f, false);
-                RawImage preview = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(486.5f, 207.5f), new Vector2(355f, 201f));
+                CameraBox(305f, 103f, CameraRight, 312f, -t / 2f, t * 0.06f, false);
+                RawImage preview = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(487.5f, 207.5f), new Vector2(357f, 201f));
                 preview.texture = previewTexture;
 
                 CameraButton(front, 306f, 105f, 346f, 145f, null, false, 0f, () => config.flipped ^= true);
                 CameraIcon(front, "camflip", CameraPoint(326f, 125f), 40f, new Vector2(0.5f, 0.5f), out _);
 
-                CameraStepper(front, "Smoothing", 207f, 352f, config.smoothing == 0 ? "Off" : config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, 9));
-                CameraStepper(front, "FOV", 324f, 352f, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 10, 30, 180));
-                CameraStepper(front, "Clipping", 442f, 352f, config.clipping.ToString(), step => config.clipping = Mathf.Clamp(config.clipping + step, 1, 10));
-                CameraStepper(front, "Scale", 562f, 352f, config.scale.ToString("0.0"), step => config.scale = Mathf.Clamp(Mathf.Round(config.scale * 10f + step) / 10f, 0.5f, 8f));
+                CameraStepper(front, "Smoothing", 0, config.smoothing == 0 ? "Off" : config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, 9));
+                CameraStepper(front, "FOV", 1, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 10, 30, 180));
+                CameraStepper(front, "Clipping", 2, config.clipping.ToString(), step => config.clipping = Mathf.Clamp(config.clipping + step, 1, 10));
+                CameraStepper(front, "Scale", 3, config.scale.ToString("0.0"), step => config.scale = Mathf.Clamp(Mathf.Round(config.scale * 10f + step) / 10f, 0.5f, 8f));
             }
 
             if (!casting)
             {
-                CameraButton(front, 627f, 104f, 668f, 144f, null, cameraSettingsPage, 0f, () => cameraSettingsPage ^= true);
-                CameraIcon(front, "settings", CameraPoint(647.5f, 124f), 34f, new Vector2(0.5f, 0.5f), out _);
+                CameraButton(front, 629f, 104f, CameraRight, 145f, null, cameraSettingsPage, 0f, () => cameraSettingsPage ^= true);
+                CameraIcon(front, "settings", CameraPoint(649.5f, 124.5f), 34f, new Vector2(0.5f, 0.5f), out _);
+
+                float recordTop = cameraSettingsPage ? 148f : 270f;
+                CameraButton(front, 629f, recordTop, CameraRight, recordTop + 41f, null, config.obs, 0f, () =>
+                {
+                    config.obs ^= true;
+                    ObsRemote.ShowMeters(config.obs);
+                    if (config.obs)
+                        ObsRemote.Start();
+                });
+                obsDot = CameraElement<Image>(front, CameraPoint(649.5f, recordTop + 20.5f), Vector2.one * 24f);
+                obsDot.sprite = ProfilePicture.Circle;
+                obsDot.color = ObsRed;
+
+                if (config.obs)
+                    BuildObsPanel(front, t);
             }
 
             Transform back = CameraCanvas(t / 2f + 0.0005f, 180f);
@@ -960,6 +1189,104 @@ exit";
             previewCamera.CopyFrom(TPC);
             previewCamera.targetTexture = previewTexture;
             previewCamera.stereoTargetEye = StereoTargetEyeMask.None;
+        }
+
+        public static bool minimapOnLeft, minimapPerspective;
+        public static float minimapSize = 200f, minimapRange = 10f, minimapHeight = 10f;
+
+        private static GameObject minimapCanvas;
+        private static Image minimapFrame;
+        private static Camera minimapCamera;
+        private static RenderTexture minimapTexture;
+        private static float minimapDelay;
+
+        // How far down the top right corner of the screen is taken up
+        public static float MinimapSpace => minimapCanvas != null && !minimapOnLeft ? minimapSize + 28f : 0f;
+
+        public static void Minimap()
+        {
+            if (TPC == null)
+                return;
+
+            if (minimapCanvas == null)
+                BuildMinimap();
+
+            RectTransform frame = minimapFrame.rectTransform;
+            float side = minimapOnLeft ? 0f : 1f;
+            frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(side, 1f);
+            frame.anchoredPosition = new Vector2(minimapOnLeft ? 20f : -20f, -20f);
+            frame.sizeDelta = Vector2.one * minimapSize;
+            minimapFrame.color = backgroundColor.GetCurrentColor();
+
+            if (Time.unscaledTime < minimapDelay)
+                return;
+            minimapDelay = Time.unscaledTime + 1f / 20f;
+
+            minimapCamera.orthographic = !minimapPerspective;
+            minimapCamera.orthographicSize = minimapRange;
+            minimapCamera.cullingMask = TPC.cullingMask & ~(1 << 19);
+            minimapCamera.transform.SetPositionAndRotation(References.HeadCollider.transform.position + Vector3.up * minimapHeight, Quaternion.Euler(90f, 0f, 0f));
+            minimapCamera.Render();
+        }
+
+        private static void BuildMinimap()
+        {
+            minimapTexture = new RenderTexture(512, 512, 24);
+
+            minimapCamera = new GameObject("iiMenu_MinimapCamera").AddComponent<Camera>();
+            minimapCamera.enabled = false;
+            LightingPass.plainCameras.Add(minimapCamera);
+            minimapCamera.fieldOfView = 60f;
+            minimapCamera.nearClipPlane = 0.1f;
+            minimapCamera.farClipPlane = 150f;
+            minimapCamera.clearFlags = CameraClearFlags.SolidColor;
+            minimapCamera.backgroundColor = Color.black;
+            minimapCamera.stereoTargetEye = StereoTargetEyeMask.None;
+            minimapCamera.targetTexture = minimapTexture;
+            UniversalAdditionalCameraData data = minimapCamera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            data.allowXRRendering = false;
+
+            minimapCanvas = DesktopCanvas("iiMenu_Minimap");
+            minimapFrame = CameraElement<Image>(minimapCanvas.transform, Vector2.zero, Vector2.zero);
+            RawImage picture = CameraElement<RawImage>(minimapFrame.transform, Vector2.zero, Vector2.one * -6f);
+            picture.rectTransform.anchorMin = Vector2.zero;
+            picture.rectTransform.anchorMax = Vector2.one;
+            picture.texture = minimapTexture;
+            minimapFrame.raycastTarget = picture.raycastTarget = false;
+        }
+
+        // Drawn on the computer screen only, never in the headset
+        public static GameObject DesktopCanvas(string name)
+        {
+            GameObject holder = new GameObject(name);
+            Canvas canvas = holder.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = -1;
+            CanvasScaler scaler = holder.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 1f;
+            LightingOverlay.Track(holder);
+            return holder;
+        }
+
+        public static void DisableMinimap()
+        {
+            if (minimapCanvas != null)
+                Object.Destroy(minimapCanvas);
+            if (minimapCamera != null)
+            {
+                LightingPass.plainCameras.Remove(minimapCamera);
+                Object.Destroy(minimapCamera.gameObject);
+            }
+            if (minimapTexture != null)
+                Object.Destroy(minimapTexture);
+
+            minimapCanvas = null;
+            minimapCamera = null;
+            minimapTexture = null;
         }
 
         private static CastingUI castingUI;
@@ -1136,16 +1463,14 @@ exit";
                     config.view = Casting.View.FreeCam;
             });
 
-            CameraBox(305f, 103f, 668f, 312f, -t / 2f, t * 0.06f, false);
-            RawImage preview = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(486.5f, 207.5f), new Vector2(355f, 201f));
+            CameraBox(305f, 103f, CameraRight, 312f, -t / 2f, t * 0.06f, false);
+            RawImage preview = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(487.5f, 207.5f), new Vector2(357f, 201f));
             preview.texture = previewTexture;
 
-            CameraStepper(front, "Smoothing", 207f, 352f, config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, Casting.MaxSmoothing));
-            CameraStepper(front, "FOV", 324f, 352f, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 5, Casting.MinFov, Casting.MaxFov));
-            CameraStepper(front, "Clip", 442f, 352f, config.nearClip.ToString(), step => config.nearClip = Mathf.Clamp(config.nearClip + step, Casting.MinNearClip, Casting.MaxNearClip));
-            CameraText(front, Bracket(iiMenu.Frontend.Keyboard.inputTextColor, Casting.NameOf(Casting.Target)), 613f, 336f, 104f, 19f);
-            CameraButton(front, 562f, 352f, 610f, 400f, "-", false, 44f, () => Casting.Cycle(-1));
-            CameraButton(front, 615f, 352f, 663f, 400f, "+", false, 44f, () => Casting.Cycle(1));
+            CameraStepper(front, "Smoothing", 0, config.smoothing.ToString(), step => config.smoothing = Mathf.Clamp(config.smoothing + step, 0, Casting.MaxSmoothing));
+            CameraStepper(front, "FOV", 1, config.fov.ToString(), step => config.fov = Mathf.Clamp(config.fov + step * 5, Casting.MinFov, Casting.MaxFov));
+            CameraStepper(front, "Clip", 2, config.nearClip.ToString(), step => config.nearClip = Mathf.Clamp(config.nearClip + step, Casting.MinNearClip, Casting.MaxNearClip));
+            CameraStepper(front, Bracket(iiMenu.Frontend.Keyboard.inputTextColor, Casting.NameOf(Casting.Target)), 3, null, step => Casting.Cycle(step));
         }
 
         private static Quaternion firstPersonRotation;

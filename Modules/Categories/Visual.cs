@@ -204,7 +204,7 @@ namespace iiMenu.Modules.Categories
         private static readonly Dictionary<string, Dictionary<VRRig, GameObject>> rigTags = new Dictionary<string, Dictionary<VRRig, GameObject>>();
 
         // A null text removes the rig's tag, an empty one keeps it but takes no space above the head
-        public static void RigTags(string key, Func<VRRig, string> text, Func<VRRig, Color> color = null)
+        public static void RigTags(string key, Func<VRRig, string> text, Func<VRRig, Color> color = null, Action<TextMeshPro> style = null)
         {
             if (!rigTags.TryGetValue(key, out Dictionary<VRRig, GameObject> tags))
                 rigTags[key] = tags = new Dictionary<VRRig, GameObject>();
@@ -237,6 +237,7 @@ namespace iiMenu.Modules.Categories
                         TextMeshPro label = tag.GetComponent<TextMeshPro>();
                         label.SafeSetText(value);
                         StyleNameTag(label, rig);
+                        style?.Invoke(label);
                     }
 
                     TextMeshPro tmp = tag.GetComponent<TextMeshPro>();
@@ -4127,6 +4128,20 @@ namespace iiMenu.Modules.Categories
             minecraftTagBackgrounds.Clear();
         }
 
+        public static void SakuraaTags() =>
+            RigTags("Sakuraa",
+                rig => $"<size=120%><sprite name=\"{rig.GetPlatform()}\" tint=1></size> {Extensions.Strings.FollowMenuSettings(CleanPlayerName(GetPlayerFromVRRig(rig).NickName), false)}",
+                rig => ThemedColor(Color.Lerp(rig.playerColor, Color.white, 0.4f)),
+                label =>
+                {
+                    label.spriteAsset = InfoSprites;
+                    label.gameObject.layer = Manager.GetIndex("Hidden on Camera").enabled ? 19 : 0;
+                    Frontend.Core.FollowMenuSettings(label);
+                });
+
+        public static void DisableSakuraaTags() =>
+            DisableRigTags("Sakuraa");
+
         public static void CastingTags()
         {
             bool hoc = Manager.GetIndex("Hidden on Camera").enabled;
@@ -5210,11 +5225,82 @@ namespace iiMenu.Modules.Categories
             tabRoom = null;
         }
 
+        private class BoardRow
+        {
+            public RectTransform rect;
+            public SlantedImage swatch;
+            public TextMeshProUGUI index, name;
+        }
+
+        private static GameObject boardCanvas;
+        private static readonly List<BoardRow> boardRows = new List<BoardRow>();
+        private static float boardDelay;
+
+        public static void CastingScoreboard()
+        {
+            if (boardCanvas == null)
+                boardCanvas = Important.DesktopCanvas("iiMenu_CastingScoreboard");
+
+            if (Time.unscaledTime < boardDelay)
+                return;
+            boardDelay = Time.unscaledTime + 0.1f;
+
+            List<VRRig> rigs = Networking.InRoom
+                ? Players.ActiveRigs.Where(rig => rig != null && rig.GetPlayer() != null).OrderBy(rig => rig.GetPlayer().ActorNumber).ToList()
+                : new List<VRRig>();
+
+            while (boardRows.Count < rigs.Count)
+                boardRows.Add(BuildBoardRow());
+
+            for (int i = 0; i < boardRows.Count; i++)
+            {
+                BoardRow row = boardRows[i];
+                row.rect.gameObject.SetActive(i < rigs.Count);
+                if (i >= rigs.Count)
+                    continue;
+
+                row.rect.anchoredPosition = new Vector2(20f, 20f + (rigs.Count - 1 - i) * 34f);
+                row.swatch.texture = TabImage("furmat");
+                row.swatch.color = rigs[i].playerColor;
+                TabWrite(row.index, i.ToString(), false);
+                TabWrite(row.name, CleanPlayerName(rigs[i].GetPlayer().NickName), false);
+            }
+        }
+
+        private static BoardRow BuildBoardRow()
+        {
+            BoardRow row = new BoardRow { rect = TabRect(boardCanvas.transform, "Row", 0f, 0f, 300f, 30f) };
+            row.rect.anchorMin = row.rect.anchorMax = row.rect.pivot = Vector2.zero;
+
+            SlantedImage background = row.rect.gameObject.AddComponent<SlantedImage>();
+            background.color = new Color32(0, 0, 0, 140);
+            background.slantRight = 18f;
+
+            row.swatch = TabRect(row.rect, "Color", 40f, 1f, 26f, 28f).gameObject.AddComponent<SlantedImage>();
+            row.swatch.slantLeft = row.swatch.slantRight = 16f;
+
+            row.index = TabText(row.rect, 4f, 0f, 34f, 30f, 24f, TextAlignmentOptions.Center);
+            row.name = TabText(row.rect, 90f, 0f, 204f, 30f, 24f, TextAlignmentOptions.Left);
+            return row;
+        }
+
+        public static void DisableCastingScoreboard()
+        {
+            if (boardCanvas != null)
+                Object.Destroy(boardCanvas);
+
+            boardCanvas = null;
+            boardRows.Clear();
+        }
+
         private const float FeedLifetime = 6f;
         private const int FeedLimit = 5;
 
         private static readonly List<(GameObject row, float expires)> feedRows = new List<(GameObject, float)>();
         private static GameObject feedCanvas;
+        private static bool feedInHeadset;
+        // The camera can't see the headset version, so it goes on the computer screen while the Camera Mod is on
+        private static bool FeedInHeadset => XRSettings.isDeviceActive && Manager.GetIndex("Camera Mod")?.enabled != true;
         private static RectTransform feedList;
         private static Material feedMaterial;
         private static Sprite feedSprite;
@@ -5256,10 +5342,11 @@ namespace iiMenu.Modules.Categories
             feedMaterial = new Material(GameObj.FindShader("UI/Default"));
             feedMaterial.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
 
+            feedInHeadset = FeedInHeadset;
             feedCanvas = new GameObject("iiMenu_TF2Killfeed");
             Canvas canvas = feedCanvas.AddComponent<Canvas>();
             LightingOverlay.Track(feedCanvas);
-            if (XRSettings.isDeviceActive)
+            if (feedInHeadset)
             {
                 canvas.renderMode = RenderMode.WorldSpace;
                 canvas.GetComponent<RectTransform>().sizeDelta = new Vector2(1000f, 1000f);
@@ -5277,7 +5364,7 @@ namespace iiMenu.Modules.Categories
             feedList = new GameObject("List", typeof(RectTransform)).GetComponent<RectTransform>();
             feedList.SetParent(feedCanvas.transform, false);
             feedList.anchorMin = feedList.anchorMax = feedList.pivot = Vector2.one;
-            feedList.anchoredPosition = XRSettings.isDeviceActive ? new Vector2(-140f, -240f) : new Vector2(-24f, -24f);
+            feedList.anchoredPosition = feedInHeadset ? new Vector2(-140f, -240f) : new Vector2(-24f, -24f);
         }
 
         private static void AddFeedRow(NetPlayer tagger, NetPlayer tagged)
@@ -5322,10 +5409,14 @@ namespace iiMenu.Modules.Categories
 
         public static void Tf2Killfeed()
         {
+            if (feedCanvas != null && feedInHeadset != FeedInHeadset)
+                DisableTf2Killfeed();
             if (feedCanvas == null)
                 return;
 
-            if (XRSettings.isDeviceActive)
+            if (!feedInHeadset)
+                feedList.anchoredPosition = new Vector2(-24f, -24f - Important.MinimapSpace);
+            else
             {
                 Transform view = References.MainCamera.transform;
                 float scale = scaleWithPlayer ? References.Player.scale : 1f;
@@ -8098,13 +8189,13 @@ namespace iiMenu.Modules.Categories
 
             foreach (VRRig rig in Players.ActiveRigs)
             {
-                Vector3 scale = rig.transform.localScale;
+                Vector3 scale = new Vector3(
+                    wide ? 2.7f : thin ? 0.34f : 1f,
+                    tall ? 2.7f : shortMonke ? 0.34f : flat ? 0.001f : 1f,
+                    longMonke ? 2.7f : twoD ? 0.001f : 1f);
 
-                scale.x = wide ? 2.7f : thin ? 0.34f : 1f;
-                scale.y = tall ? 2.7f : shortMonke ? 0.34f : flat ? 0.001f : 1f;
-                scale.z = longMonke ? 2.7f : twoD ? 0.001f : 1f;
-
-                rig.transform.localScale = scale;
+                if (rig.transform.localScale != scale)
+                    rig.transform.localScale = scale;
             }
         }
 
