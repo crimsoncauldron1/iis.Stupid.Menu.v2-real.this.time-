@@ -1,0 +1,200 @@
+/*
+ * ii's Stupid Menu  Libraries/Core/EmoteLibrary.cs
+ * A mod menu for Gorilla Tag with over 2000+ mods
+ *
+ * Copyright (C) 2026  Goldentrophy Software
+ * https://tianjo.cc/goldentrophy/iis.Stupid.Menu
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Networking;
+using Logs = iiMenu.Core.Logs;
+using Object = UnityEngine.Object;
+
+namespace iiMenu.Libraries.Core
+{
+    /// <summary>
+    /// Every Fortnite emote of a game version, from the emote server. The list is refreshed when it is opened,
+    /// an emote downloads the first time it is played, and everything stays on disk and works without the server.
+    /// </summary>
+    public static class EmoteLibrary
+    {
+        private const string Server = "https://fn.iidk.online";
+        private const int KeepSounds = 8;
+
+        public sealed class Emote
+        {
+            public string id, name, motion, sound, icon;
+            public float intro, loop;
+            public float? soundLoop;
+        }
+
+        public sealed class Index
+        {
+            public string version;
+            public Emote[] emotes;
+        }
+
+        public static Emote[] Emotes = Array.Empty<Emote>();
+        public static string[] Versions = Array.Empty<string>();
+        public static EmoteMotion.Bone[] Rig;
+
+        /// <summary>The chosen game version, or null for the newest one.</summary>
+        public static string Version;
+
+        private static readonly List<(string hash, AudioClip clip)> sounds = new List<(string, AudioClip)>();
+
+        private static string PathFor(string file) => $"{PluginInfo.BaseDirectory}/Emotes/{file}";
+        private static string IndexFile => $"v/{(Versions.Contains(Version) ? Version : Versions.FirstOrDefault())}/index.json";
+
+        public static Emote Find(string id) => string.IsNullOrEmpty(id) ? null : Array.Find(Emotes, emote => emote.id == id);
+
+        public static void ReadDisk()
+        {
+            Versions = Read<string[]>("versions.json") ?? Versions;
+            Rig = Read<EmoteMotion.Bone[]>("rig.json") ?? Rig;
+            Emotes = Read<Index>(IndexFile)?.emotes ?? Array.Empty<Emote>();
+        }
+
+        private static T Read<T>(string file) where T : class
+        {
+            string path = PathFor(file);
+            if (!File.Exists(path))
+                return null;
+
+            try { return Files.FromJson<T>(File.ReadAllText(path)); }
+            catch (Exception e)
+            {
+                Logs.LogError($"The emote file {file} is damaged: {e.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Downloads the newest list, then calls done with whether there are emotes to play.</summary>
+        public static void Refresh(Action<bool> done = null)
+        {
+            Coroutines.instance.StartCoroutine(Load());
+
+            IEnumerator Load()
+            {
+                yield return Download("versions.json");
+                yield return Download("rig.json");
+                ReadDisk();
+                if (Versions.Length > 0)
+                    yield return Download(IndexFile);
+
+                ReadDisk();
+                done?.Invoke(Rig != null && Emotes.Length > 0);
+            }
+        }
+
+        private static IEnumerator Download(string file) =>
+            Assets.DownloadToFile($"{Server}/{file}", PathFor(file), file, 20);
+
+        /// <summary>Gets an emote ready to play. The motion is null when it could not be downloaded, the sound when it has none.</summary>
+        public static void Get(Emote emote, Action<EmoteMotion, AudioClip> ready)
+        {
+            Coroutines.instance.StartCoroutine(Load());
+
+            IEnumerator Load()
+            {
+                string motionFile = "f/" + Path.GetFileName(emote.motion);
+                if (!File.Exists(PathFor(motionFile)))
+                    yield return Download(motionFile);
+
+                EmoteMotion motion = null;
+                if (File.Exists(PathFor(motionFile)))
+                {
+                    try { motion = new EmoteMotion(File.ReadAllBytes(PathFor(motionFile))); }
+                    catch (Exception e)
+                    {
+                        Logs.LogError($"Could not read the emote {emote.name}: {e.Message}");
+                        File.Delete(PathFor(motionFile));
+                    }
+                }
+
+                AudioClip sound = null;
+                if (motion != null && !string.IsNullOrEmpty(emote.sound))
+                    yield return LoadSound(Path.GetFileName(emote.sound), clip => sound = clip);
+
+                ready(motion, sound);
+            }
+        }
+
+        private static IEnumerator LoadSound(string hash, Action<AudioClip> loaded)
+        {
+            AudioClip cached = sounds.Find(entry => entry.hash == hash).clip;
+            if (cached != null)
+            {
+                loaded(cached);
+                yield break;
+            }
+
+            string path = PathFor("f/" + hash);
+            if (!File.Exists(path))
+                yield return Download("f/" + hash);
+            if (!File.Exists(path))
+                yield break;
+
+            using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(Path.GetFullPath(path)).AbsoluteUri, AudioType.OGGVORBIS);
+            yield return request.SendWebRequest();
+
+            AudioClip clip = request.result == UnityWebRequest.Result.Success ? DownloadHandlerAudioClip.GetContent(request) : null;
+            if (clip == null || clip.samples == 0)
+            {
+                Logs.LogError($"Could not read the emote sound {hash}: {request.error}");
+                File.Delete(path);
+                yield break;
+            }
+
+            sounds.Add((hash, clip));
+            if (sounds.Count > KeepSounds)
+            {
+                Object.Destroy(sounds[0].clip);
+                sounds.RemoveAt(0);
+            }
+
+            loaded(clip);
+        }
+
+        /// <summary>A sound that plays its intro once, then repeats the rest without a gap for as long as it is played.</summary>
+        public static AudioClip Endless(AudioClip sound, float loopStart)
+        {
+            int channels = sound.channels, length = sound.samples;
+            int start = Mathf.Clamp(Mathf.RoundToInt(loopStart * sound.frequency), 0, length - 1);
+            float[] samples = new float[length * channels];
+            sound.GetData(samples, 0);
+
+            int position = 0;
+            return AudioClip.Create(sound.name, sound.frequency * 3600, channels, sound.frequency, true, data =>
+            {
+                for (int i = 0; i < data.Length; i += channels)
+                {
+                    for (int channel = 0; channel < channels; channel++)
+                        data[i + channel] = samples[position * channels + channel];
+                    if (++position >= length)
+                        position = start;
+                }
+            }, moved => position = moved < length ? moved : start + (moved - start) % (length - start));
+        }
+    }
+}

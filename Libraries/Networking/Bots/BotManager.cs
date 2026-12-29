@@ -20,6 +20,7 @@
  */
 
 using System.Collections.Generic;
+using iiMenu.Libraries.Core;
 using UnityEngine;
 
 namespace iiMenu.Libraries.Networking.Bots
@@ -78,8 +79,11 @@ namespace iiMenu.Libraries.Networking.Bots
 
         internal static void Emote(BotKind kind, int slot, int index)
         {
-            if (kind == BotKind.Internal) { PhotonBots.Emote = index; PhotonBots.PlayEmote(); }
-            else { ExternalPhotonBots.Emote = index; ExternalPhotonBots.PlayEmote(); }
+            if (index < 0 || index >= EmoteLibrary.Emotes.Length) return;
+
+            string id = EmoteLibrary.Emotes[index].id;
+            if (kind == BotKind.Internal) { PhotonBots.Emote = id; PhotonBots.PlayEmote(); }
+            else { ExternalPhotonBots.Emote = id; ExternalPhotonBots.PlayEmote(); }
         }
 
         internal static void StopEmote(BotKind kind)

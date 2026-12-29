@@ -5805,136 +5805,13 @@ namespace iiMenu.Modules.Categories
         {
             public const string Category = "Fortnite Emotes";
 
-            private const string BundleUrl = "https://tianjo.cc/goldentrophy/FortniteEmoteWheel/raw/branch/master/Resources/fn";
-            private const string BundleFile = "fn";
+            private const string SearchCategory = "Emote Search";
+            private const string PlayingModule = "Emote Playing";
 
-            private static string BundlePath => $"{PluginInfo.BaseDirectory}/{BundleFile}";
-            public static bool IsDownloaded => iiMenu.Libraries.Core.AssetBundleLoader.IsDownloaded(BundlePath);
+            private static readonly string[] Targets = { "Me", "Photon Bots", "External Bots" };
+            private static int target;
 
-            private enum Fingers { None, RightMiddle, BothMiddle, AllFour }
-
-            private struct Emote
-            {
-                public string title, animation, sound;
-                public bool loop;
-                public Fingers fingers;
-            }
-
-            private static Emote E(string title, string animation, string sound, bool loop = true, Fingers fingers = Fingers.None) =>
-                new Emote { title = title, animation = animation, sound = sound, loop = loop, fingers = fingers };
-
-            private static readonly (string name, Emote?[] slots)[] Pages =
-            {
-                ("ORIGINAL 1", new Emote?[]
-                {
-                    E("DANCE MOVES", "Dance Moves", "default", false),
-                    E("TAKE THE L", "TakeTheL", "takethel", true, Fingers.RightMiddle),
-                    E("REANIMATED", "Reanimated", "reanimated"),
-                    E("ELECTRO SHUFFLE", "ElectroShuffle", "electroshuffle"),
-                    E("ORANGE JUSTICE", "OrangeJustice", "oj"),
-                    E("RIDE THE PONY", "RideThePony", "ridethepony"),
-                    E("FRESH", "Emote_Fresh", "fresh"),
-                    E("ELECTRO SWING", "ElectroSwing", "swing")
-                }),
-                ("ORIGINAL 2", new Emote?[]
-                {
-                    E("FLOSS", "Emote_FlossDance_CMM", "floss", true, Fingers.AllFour),
-                    E("DISCO FEVER", "DiscoFever", "discofever", true, Fingers.BothMiddle),
-                    E("BOOGIE DOWN", "BoogieDownLoop", "boogiedown", true, Fingers.AllFour),
-                    E("THE ROBOT", "Emote_RobotDance", "therobot"),
-                    E("BEST MATES", "BestMates", "bestmates", true, Fingers.AllFour),
-                    null, null, null
-                }),
-                ("NEW", new Emote?[]
-                {
-                    E("PAWS & CLAWS", "Paws&Claws", "pawsclaws"),
-                    E("GET GRIDDY", "Get Griddy", "Emote_Griddles_Music_Loop_01"),
-                    E("PULL UP", "Pull Up", "Gas_Station_Loop"),
-                    E("POPULAR VIBE", "Popular Vibe", "Emote_SpeedDial_Loop"),
-                    E("LUCID DREAMS", "Lucid DreamsLoop", "Emote_KelpLinen_Music_Loop"),
-                    E("EMPTY OUT YOUR POCKETS", "Empty Out Your PocketsLoop", "eoyp"),
-                    E("WHAT YOU WANT", "WhatYouWant", "whatyouwant"),
-                    E("THE RENEGADE", "The Renegade", "Emote_Just_Home_Music_Loop")
-                }),
-                ("COMMISSIONS 1", new Emote?[]
-                {
-                    E("JABBA SWITCHWAY", "Jabba Switchway Loop", "Emote_January_Bop_Loop"),
-                    E("INFINITE DAB", "InfinidabLoop", "infinitedab"),
-                    E("CELEBRATE ME", "Celebrate Me", "IP_Emote_Cottontail_Loop"),
-                    E("BILLY BOUNCE", "BillyBounce", "billybounce"),
-                    E("WINDMILL FLOSS", "WindmillFloss", "whirlfloss"),
-                    E("HYPE", "Hype", "hype"),
-                    E("ENTRANCED", "Entranced", "entranced"),
-                    E("LAUGH IT UP", "LaughItUp", "Emote_Laugh_01", false)
-                }),
-                ("COMMISSIONS 2", new Emote?[]
-                {
-                    E("SNOOP WALK", "SnoopWalk", "snoopwalk"),
-                    E("SCENARIO", "Scenario", "scenario"),
-                    E("NIGHT OUT", "Night Out", "nightout"),
-                    E("POINT AND STRUT", "pointandstrut", "pointandstrut"),
-                    E("MOONGAZER", "moongazer", "moongazer"),
-                    E("ROLLIE", "Rollie", "Emote_Twist_Daytona_Music_Loop_01"),
-                    E("HEEL CLICK BREAKDOWN", "HEEL", "heelclickbreakdown"),
-                    E("SWITCHSTEP", "SwitchStep", "switchstep")
-                }),
-                ("COMMISSIONS 3", new Emote?[]
-                {
-                    E("FREESTYLIN'", "Freestylin'", "freestylin"),
-                    E("GO MUFASA", "Go Mufasa", "Emote_Sandwich_Bop_Loop"),
-                    E("JUBI SLIDE", "jubislide", "Emote_GoodbyeUpbeat_Loop"),
-                    E("RUNNING MAN", "RunningMan", "Athena_Emote_Music_RunningMan"),
-                    E("ZANY", "Zany", "zany"),
-                    E("PUMPERNICKEL", "pumpernickel2", "Athena_Emotes_Music_PumpDance"),
-                    E("PONY UP", "RideThePony", "ponyup"),
-                    E("HULA", "HULA", "emote_hula_01")
-                }),
-                ("COMMISSIONS 4", new Emote?[]
-                {
-                    E("NEVER GONNA'", "Never Gonna Loop", "Emote_NeverGonna_Loop_01", true, Fingers.AllFour),
-                    E("SAY SO", "Say So", "Emote_HotPink_Loop_258"),
-                    E("TAKE IT SLOW", "Takeitslow", "takeitslow"),
-                    E("MACARENA", "Macarena", "Emote_Macaroon_Music_Loop_01"),
-                    E("CUPID'S ARROW", "cupid", "cupid"),
-                    E("GANGNAM STYLE", "gangnam", "gangnam"),
-                    E("REAL SLIM SHADY", "realslimshady", "slim"),
-                    E("PARTY HIPS", "partyhips", "partyhips")
-                }),
-                ("COMMISSIONS 5", new Emote?[]
-                {
-                    E("OUT WEST", "outwest", "outwest"),
-                    E("MY WORLD", "myworld", "Myworld"),
-                    E("JAKE BUG DANCE", "Jake", "jake"),
-                    E("MIKU MIKU BEAM", "miku", "miku"),
-                    null, null, null, null
-                })
-            };
-
-            private static readonly List<Emote> AllEmotes = BuildEmoteList();
-
-            private static List<Emote> BuildEmoteList()
-            {
-                List<Emote> list = new List<Emote>();
-                foreach ((string _, Emote?[] slots) in Pages)
-                    foreach (Emote? slot in slots)
-                        if (slot is Emote emote)
-                            list.Add(emote);
-                return list;
-            }
-
-            private static string EmoteModuleName(int index) => "Emote " + AllEmotes[index].title;
-
-            private static string DisplayTitle(string title)
-            {
-                System.Text.StringBuilder builder = new System.Text.StringBuilder();
-                bool start = true;
-                foreach (char c in title.ToLowerInvariant())
-                {
-                    builder.Append(start ? char.ToUpperInvariant(c) : c);
-                    start = c == ' ' || c == '&';
-                }
-                return builder.ToString();
-            }
+            private static string EmoteModuleName(EmoteLibrary.Emote emote) => "Emote " + emote.id;
 
             private static float emoteVolume = 0.25f;
             private static float emoteSpeed = 1f;
@@ -5950,46 +5827,48 @@ namespace iiMenu.Modules.Categories
 
             public static Animator Body => kyle == null ? null : kyle.transform.Find("KyleRobot")?.GetComponent<Animator>();
 
-            private static string[] emoteNames;
-            public static string[] EmoteNames => emoteNames ??= AllEmotes.ConvertAll(emote => DisplayTitle(emote.title)).ToArray();
-
             public static void SetVolume(int value) => ApplyEmoteVolume(value);
 
             public static void SetSpeed(int value) => ApplyEmoteSpeed(value);
 
             private static void ApplyEmoteSpeed(int value)
             {
-                float previous = emoteSpeed;
                 emoteSpeed = Mathf.Clamp(value, 3, 30) / 10f;
-
-                if (kyle == null)
-                    return;
-
-                Animator animator = kyle.transform.Find("KyleRobot")?.GetComponent<Animator>();
-                if (animator != null)
-                    animator.speed = emoteSpeed;
 
                 if (audioHost != null)
                     audioHost.GetComponent<AudioSource>().pitch = emoteSpeed;
                 if (voiceClip != null)
                     voiceClip.Speed = emoteSpeed;
-
-                if (!emoteLooping)
-                    emoteEnd = Time.time + (emoteEnd - Time.time) * previous / emoteSpeed;
             }
 
-            public static void PlayRemote(int index)
+            public static void PlayRemote(string id)
             {
-                if (index < 0 || index >= AllEmotes.Count || !IsDownloaded)
-                    return;
-
                 Traversal = true;
+                Find(id, emote =>
+                {
+                    if (current != emote)
+                        PlayMyself(emote);
+                });
+            }
 
-                string name = EmoteModuleName(index);
-                if (Manager.GetIndex(name).enabled)
-                    Manager.Toggle(name);
+            private static void Find(string id, Action<EmoteLibrary.Emote> found)
+            {
+                EmoteLibrary.Emote emote = EmoteLibrary.Find(id);
+                if (emote != null && EmoteLibrary.Rig != null)
+                {
+                    found(emote);
+                    return;
+                }
 
-                Manager.Toggle(name);
+                EmoteLibrary.Refresh(_ =>
+                {
+                    ListEmotes();
+                    emote = EmoteLibrary.Find(id);
+                    if (emote != null && EmoteLibrary.Rig != null)
+                        found(emote);
+                    else
+                        Notifications.SendFormat("red", "EMOTES", "Pick an emote in Fortnite Emotes first.");
+                });
             }
 
             private static void ApplyEmoteVolume(int value)
@@ -6001,104 +5880,158 @@ namespace iiMenu.Modules.Categories
                     voiceClip.Volume = emoteVolume;
             }
 
+            private static Module[] settings;
+
             public static Module[] BuildModules()
             {
-                List<Module> modules = new List<Module>
+                EmoteLibrary.ReadDisk();
+                settings = new[]
                 {
                     new Module { name = "Exit Fortnite Emotes", method = () => Manager.CurrentCategoryName = "Rig Mods", isTogglable = false, toolTip = "Returns you back to the rig mods." },
-                    new Module { name = "Stop Emote", method = StopCurrent, isTogglable = false, toolTip = "Stops the current emote." },
+                    new Module { name = "Search Emotes", method = Search, isTogglable = false, toolTip = "Finds an emote by its name." },
+                    new Module { name = "Stop Emote", method = StopTarget, isTogglable = false, toolTip = "Stops the current emote." },
+                    Frontend.Classes.ButtonHelper.Create("Emotes Play On", () => Targets, 0, value => target = value, "Who plays the emotes you pick here."),
+                    Frontend.Classes.ButtonHelper.Create("Emote Version", () => EmoteLibrary.Versions.Prepend("Newest").ToArray(), "Newest", ChangeVersion, "Which version of Fortnite the emotes come from."),
                     Frontend.Classes.ButtonHelper.CreateNumeric("Emote Volume", 0, 20, 5, ApplyEmoteVolume,
                         value => $"{value * 5}%", "Adjusts emote playback and broadcast volume in 5% steps. Applies immediately."),
                     Frontend.Classes.ButtonHelper.CreateNumeric("Emote Speed", 3, 30, 10, ApplyEmoteSpeed,
                         value => $"{value * 10}%", "Speeds up or slows down the emote animation and its audio in 10% steps. Applies immediately."),
                     new Module { name = "Traversal Emotes", enableMethod = () => Traversal = true, disableMethod = () => Traversal = false, toolTip = "The emote rig follows you around instead of you leaving your body for the third person view." },
-                    new Module { name = "Full Body Rotation", enableMethod = () => fullRotation = true, disableMethod = () => fullRotation = false, toolTip = "Matches the emote's pitch and roll too instead of only turning your body left and right." }
+                    new Module { name = "Full Body Rotation", enableMethod = () => fullRotation = true, disableMethod = () => fullRotation = false, toolTip = "Matches the emote's pitch and roll too instead of only turning your body left and right." },
+                    new Module { name = PlayingModule, method = Run, disableMethod = End, excludeFromSave = true, toolTip = "On while you are emoting. Turn it off to stop." }
                 };
 
-                for (int i = 0; i < AllEmotes.Count; i++)
-                {
-                    int index = i;
-                    modules.Add(new Module
-                    {
-                        name = EmoteModuleName(i),
-                        displayName = DisplayTitle(AllEmotes[i].title),
-                        enableMethod = () => requested = index,
-                        method = () => Run(index),
-                        disableMethod = () => End(index),
-                        excludeFromSave = true,
-                        toolTip = "Plays this emote."
-                    });
-                }
-
-                return modules.ToArray();
+                return settings.Concat(EmoteLibrary.Emotes.Select(EmoteModule)).ToArray();
             }
+
+            private static Module EmoteModule(EmoteLibrary.Emote emote) => new Module
+            {
+                name = EmoteModuleName(emote),
+                displayName = emote.name,
+                method = () => Play(emote),
+                isTogglable = false,
+                toolTip = $"Plays the {emote.name} emote. Press it again to stop."
+            };
+
+            private static void ListEmotes() =>
+                Manager.modules[Category] = settings.Concat(EmoteLibrary.Emotes.Select(EmoteModule)).ToArray();
+
+            private static void ChangeVersion(int index)
+            {
+                string version = index <= 0 || index > EmoteLibrary.Versions.Length ? null : EmoteLibrary.Versions[index - 1];
+                if (EmoteLibrary.Version == version)
+                    return;
+
+                EmoteLibrary.Version = version;
+                EmoteLibrary.Refresh(_ =>
+                {
+                    ListEmotes();
+                    Frontend.Core.ReloadMenu();
+                });
+            }
+
+            private static void Search() => Prompt("Search for an emote.", true, ("Search", () =>
+            {
+                string[] words = keyboardInput.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                List<Module> results = new List<Module>
+                {
+                    new Module { name = "Exit Emote Search", method = () => Manager.CurrentCategoryName = Category, isTogglable = false, toolTip = "Returns you back to all of the emotes." },
+                    new Module { name = "Search Emotes Again", method = Search, isTogglable = false, toolTip = "Finds another emote by its name." }
+                };
+                results.AddRange(Manager.modules[Category].Skip(settings.Length).Where(module => words.All(word => module.displayName.Contains(word, StringComparison.OrdinalIgnoreCase))));
+
+                Manager.modules[SearchCategory] = results.ToArray();
+                Manager.CurrentCategoryName = SearchCategory;
+                Frontend.Core.ReloadMenu();
+            }), ("Cancel", null));
+
+            private static bool refreshed;
 
             public static void Open()
             {
-                if (IsDownloaded)
-                {
-                    Manager.CurrentCategoryName = Category;
-                    return;
-                }
-
-                iiMenu.Libraries.Core.AssetBundleLoader.Ensure(BundleUrl, BundlePath, "Fortnite Emotes assets", OnBundleReady, 900);
-            }
-
-            private static bool EnsureDownloaded(int index)
-            {
-                if (IsDownloaded)
-                    return true;
-
-                Manager.Toggle(EmoteModuleName(index));
-                Open();
-                return false;
-            }
-
-            private static void OnBundleReady(AssetBundle loaded)
-            {
-                if (loaded == null)
-                {
-                    Notifications.SendFormat("red", "FORTNITE EMOTES", "The download failed. Try again later.");
-                    return;
-                }
-
-                bundle = loaded;
-                Notifications.SendFormat("green", "FORTNITE EMOTES", "Download finished.");
                 Manager.CurrentCategoryName = Category;
-                Frontend.Core.ReloadMenu();
+                if (refreshed)
+                    return;
+
+                refreshed = true;
+                EmoteLibrary.Refresh(ready =>
+                {
+                    refreshed = ready;
+                    if (!ready)
+                    {
+                        Notifications.SendFormat("red", "FORTNITE EMOTES", "The emotes could not be downloaded. Try again later.");
+                        return;
+                    }
+
+                    ListEmotes();
+                    Frontend.Core.ReloadMenu();
+                });
             }
 
-            private static AssetBundle bundle;
-            private static readonly Dictionary<string, AudioClip> audioPool = new Dictionary<string, AudioClip>();
-
-            private static bool LoadBundle()
+            /// <summary>Opens the emotes so that the ones you pick play on the bots.</summary>
+            public static void OpenFor(int who)
             {
-                if (bundle != null)
-                    return true;
-
-                bundle = iiMenu.Libraries.Core.AssetBundleLoader.Load(BundlePath);
-                if (bundle != null)
-                    return true;
-
-                Notifications.SendFormat("red", "ERROR", "The emote assets are broken and were removed. Open Fortnite Emotes again to download them.");
-                return false;
+                Module picker = Manager.GetIndex("Emotes Play On");
+                picker.value = Targets[who];
+                target = who;
+                Open();
             }
 
-            private static GameObject LoadAsset(string assetName)
+            private static void Play(EmoteLibrary.Emote emote)
             {
-                GameObject prefab = bundle.LoadAsset<GameObject>(assetName);
-                return prefab == null ? null : Object.Instantiate(prefab);
+                switch (target)
+                {
+                    case 1:
+                        PhotonBots.Emote = emote.id;
+                        PhotonBots.PlayEmote();
+                        break;
+                    case 2:
+                        ExternalPhotonBots.Emote = emote.id;
+                        ExternalPhotonBots.PlayEmote();
+                        break;
+                    default:
+                        if (current == emote)
+                            StopCurrent();
+                        else
+                            PlayMyself(emote);
+                        break;
+                }
             }
 
-            private static AudioClip LoadSound(string assetName)
+            private static void StopTarget()
             {
-                if (audioPool.TryGetValue(assetName, out AudioClip clip) && clip != null)
-                    return clip;
+                if (target == 1)
+                    PhotonBots.StopEmote();
+                else if (target == 2)
+                    ExternalPhotonBots.StopEmote();
+                else
+                    StopCurrent();
+            }
 
-                clip = bundle.LoadAsset(assetName) as AudioClip;
-                if (clip != null)
-                    audioPool[assetName] = clip;
-                return clip;
+            private static EmoteLibrary.Emote wanted;
+
+            private static void PlayMyself(EmoteLibrary.Emote emote)
+            {
+                if (GTPlayer.Instance == null || References.LocalRig == null || EmoteLibrary.Rig == null)
+                    return;
+
+                wanted = emote;
+                EmoteLibrary.Get(emote, (motion, sound) =>
+                {
+                    if (wanted != emote)
+                        return;
+
+                    wanted = null;
+                    if (motion == null)
+                    {
+                        Notifications.SendFormat("red", "EMOTES", $"{emote.name} could not be downloaded.");
+                        return;
+                    }
+
+                    StartEmote(emote, motion, sound);
+                    if (!Manager.GetIndex(PlayingModule).enabled)
+                        Manager.Toggle(PlayingModule);
+                });
             }
 
             private static GameObject audioHost;
@@ -6124,8 +6057,11 @@ namespace iiMenu.Modules.Categories
             }
 
             private static GameObject kyle;
-            private static float emoteEnd;
-            private static bool emoteLooping;
+            private static EmoteLibrary.Emote current;
+            private static EmoteMotion currentMotion;
+            private static Transform[] currentBones;
+            private static float playhead, soundLength;
+            private static AudioClip loopingSound;
             private static Vector3 archivePosition;
 
             private static readonly List<GameObject> portedCosmetics = new List<GameObject>();
@@ -6178,34 +6114,38 @@ namespace iiMenu.Modules.Categories
                 portedCosmetics.Clear();
             }
 
-            private static void CurlFingers(Fingers fingers)
+            private static void CurlFingers()
             {
                 VRRig rig = References.LocalRig;
-                if (fingers == Fingers.None) return;
+                float Curl(int finger) => currentMotion.Curl(finger, playhead);
 
-                if (fingers == Fingers.RightMiddle || fingers == Fingers.BothMiddle || fingers == Fingers.AllFour)
-                {
-                    rig.rightMiddle.calcT = 1f;
-                    rig.rightMiddle.LerpFinger(1f, false);
-                }
+                rig.leftThumb.calcT = Curl(0);
+                rig.leftIndex.calcT = Curl(1);
+                rig.leftMiddle.calcT = Curl(2);
+                rig.rightThumb.calcT = Curl(3);
+                rig.rightIndex.calcT = Curl(4);
+                rig.rightMiddle.calcT = Curl(5);
 
-                if (fingers == Fingers.BothMiddle || fingers == Fingers.AllFour)
-                {
-                    rig.leftMiddle.calcT = 1f;
-                    rig.leftMiddle.LerpFinger(1f, false);
-                }
-
-                if (fingers == Fingers.AllFour)
-                {
-                    rig.leftIndex.calcT = 1f;
-                    rig.rightIndex.calcT = 1f;
-                    rig.leftIndex.LerpFinger(1f, false);
-                    rig.rightIndex.LerpFinger(1f, false);
-                }
+                rig.leftThumb.LerpFinger(1f, false);
+                rig.leftIndex.LerpFinger(1f, false);
+                rig.leftMiddle.LerpFinger(1f, false);
+                rig.rightThumb.LerpFinger(1f, false);
+                rig.rightIndex.LerpFinger(1f, false);
+                rig.rightMiddle.LerpFinger(1f, false);
             }
 
-            private static AnimationClip FindAnimation(Animator animator, Emote emote) =>
-                animator == null ? null : animator.runtimeAnimatorController.animationClips.FirstOrDefault(clip => clip.name == emote.animation);
+            private static Voices.Clip Say(EmoteLibrary.Emote emote, AudioClip sound, float volume, float speed)
+            {
+                Voices.Clip voice = sound == null ? null : Voices.Get().AudioClip(sound);
+                if (voice == null)
+                    return null;
+
+                voice.LoopStart = emote.soundLoop ?? 0f;
+                voice.Looping = emote.soundLoop != null;
+                voice.Volume = volume;
+                voice.Speed = speed;
+                return voice;
+            }
 
             /// <summary>An emote that plays out of sight, for photon bots to copy the moves and the sound of.</summary>
             public sealed class BotEmote
@@ -6213,68 +6153,44 @@ namespace iiMenu.Modules.Categories
                 private readonly GameObject rig;
                 private readonly Transform spine;
                 private readonly Voices.Clip voice;
-                private readonly float end;
+                private readonly EmoteMotion motion;
+                private readonly Transform[] bones;
+                private readonly float started, length;
                 private readonly float pivotHeight;
 
-                public bool Finished => Time.time > end;
+                public bool Finished => !motion.Loops && Time.time - started > length;
 
-                private BotEmote(GameObject rig, Animator animator, AnimationClip animation, Emote emote, float volume)
+                private BotEmote(EmoteLibrary.Emote emote, EmoteMotion motion, AudioClip sound, float volume)
                 {
-                    this.rig = rig;
+                    this.motion = motion;
+                    rig = EmoteMotion.SpawnRig(EmoteLibrary.Rig);
+                    bones = EmoteMotion.Bones(rig.transform);
                     spine = rig.transform.Find("KyleRobot/ROOT/Hips/Spine1/Spine2");
                     pivotHeight = References.LocalRig.transform.InverseTransformPoint(References.LocalRig.transform.Find("rig/body_pivot").position).y;
 
                     Object.DontDestroyOnLoad(rig);
                     rig.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    foreach (Renderer renderer in rig.GetComponentsInChildren<Renderer>(true))
-                        renderer.enabled = false;
 
-                    animator.enabled = true;
-                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                    animation.wrapMode = emote.loop ? WrapMode.Loop : WrapMode.Default;
-                    animator.Play(animation.name);
-
-                    AudioClip sound = LoadSound(emote.sound);
-                    voice = sound == null ? null : Voices.Get().AudioClip(sound);
+                    voice = Say(emote, sound, volume, 1f);
                     if (voice != null)
-                    {
                         voice.BotsOnly = true;
-                        voice.Looping = emote.loop;
-                        voice.Volume = volume;
-                        voice.Speed = 1f;
-                    }
 
-                    end = emote.loop ? float.PositiveInfinity : Time.time + Mathf.Max(animation.length, sound == null ? 0f : sound.length);
+                    started = Time.time;
+                    length = Mathf.Max(motion.Length, sound == null ? 0f : sound.length);
                 }
 
-                public static BotEmote Start(int index, float volume)
+                public static void Start(string id, float volume, Action<BotEmote> started)
                 {
-                    if (index < 0 || index >= AllEmotes.Count || References.LocalRig == null)
-                        return null;
+                    if (References.LocalRig == null)
+                        return;
 
-                    if (!IsDownloaded)
+                    Find(id, emote => EmoteLibrary.Get(emote, (motion, sound) =>
                     {
-                        Open();
-                        return null;
-                    }
-
-                    if (!LoadBundle())
-                        return null;
-
-                    Emote emote = AllEmotes[index];
-                    GameObject spawned = LoadAsset("Rig");
-                    Animator animator = spawned == null ? null : spawned.transform.Find("KyleRobot")?.GetComponent<Animator>();
-                    AnimationClip animation = FindAnimation(animator, emote);
-                    if (animation == null)
-                    {
-                        if (spawned != null)
-                            Object.Destroy(spawned);
-
-                        Notifications.SendFormat("red", "EMOTES", $"The {emote.title.ToLower()} animation is missing.");
-                        return null;
-                    }
-
-                    return new BotEmote(spawned, animator, animation, emote, volume);
+                        if (motion == null)
+                            Notifications.SendFormat("red", "EMOTES", $"{emote.name} could not be downloaded.");
+                        else
+                            started(new BotEmote(emote, motion, sound, volume));
+                    }));
                 }
 
                 public void SetVolume(float volume)
@@ -6286,6 +6202,8 @@ namespace iiMenu.Modules.Categories
                 /// <summary>The pose for a bot that faces forward. The position is how far its rig is from where it stands normally.</summary>
                 public HumanBody.Rig Pose()
                 {
+                    motion.Apply(bones, Time.time - started);
+
                     Quaternion rotation = fullRotation ? spine.rotation * Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(0f, spine.eulerAngles.y, 0f);
                     Vector3 position = spine.position - spine.right / 2.5f;
                     Quaternion toRig = Quaternion.Inverse(rotation);
@@ -6315,7 +6233,7 @@ namespace iiMenu.Modules.Categories
                 }
             }
 
-            private static bool StartEmote(Emote emote)
+            private static void StartEmote(EmoteLibrary.Emote emote, EmoteMotion motion, AudioClip sound)
             {
                 VRRig rig = References.LocalRig;
                 bool alreadyEmoting = kyle != null;
@@ -6323,23 +6241,7 @@ namespace iiMenu.Modules.Categories
                 if (alreadyEmoting)
                     Object.Destroy(kyle);
 
-                GameObject spawned = LoadAsset("Rig");
-                if (spawned == null)
-                {
-                    Notifications.SendFormat("red", "EMOTES", "The emote rig is missing from the assets.");
-                    return false;
-                }
-
-                Animator animator = spawned.transform.Find("KyleRobot")?.GetComponent<Animator>();
-                AnimationClip animation = FindAnimation(animator, emote);
-
-                if (animation == null)
-                {
-                    Object.Destroy(spawned);
-                    Notifications.SendFormat("red", "EMOTES", $"The {emote.title.ToLower()} animation is missing.");
-                    return false;
-                }
-
+                GameObject spawned = EmoteMotion.SpawnRig(EmoteLibrary.Rig);
                 rig.enabled = false;
 
                 if (!alreadyEmoting)
@@ -6354,55 +6256,40 @@ namespace iiMenu.Modules.Categories
                     }
                 }
 
-                PlayUI(LoadSound("play"), emoteVolume);
-
                 kyle = spawned;
                 kyle.transform.position = rig.transform.Find("rig/body_pivot").position - new Vector3(0f, 1.15f, 0f);
                 kyle.transform.rotation = rig.transform.Find("rig/body_pivot").rotation;
-                kyle.transform.Find("KyleRobot/RobotKile").gameObject.GetComponent<Renderer>().renderingLayerMask = 0;
-
-                animator.enabled = true;
-                animator.speed = emoteSpeed;
-                animation.wrapMode = emote.loop ? WrapMode.Loop : WrapMode.Default;
-                animator.Play(animation.name);
 
                 if (HumanRig.Standing)
                     kyle.transform.position = HumanRig.Feet;
 
-                CurlFingers(emote.fingers);
+                current = emote;
+                currentMotion = motion;
+                currentBones = EmoteMotion.Bones(kyle.transform);
+                playhead = 0f;
+                soundLength = sound == null ? 0f : sound.length;
 
-                AudioClip sound = LoadSound(emote.sound);
                 AudioSource source = AudioOut;
+                source.Stop();
                 source.volume = emoteVolume;
                 source.pitch = emoteSpeed;
-                source.loop = emote.loop;
+                Object.Destroy(loopingSound);
+                loopingSound = sound != null && emote.soundLoop != null ? EmoteLibrary.Endless(sound, emote.soundLoop.Value) : null;
+                source.loop = loopingSound != null;
+                source.clip = loopingSound != null ? loopingSound : sound;
                 if (sound != null)
+                    source.Play();
+
+                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/EmoteStart.ogg", "Audio/Mods/Movement/EmoteStart.ogg", clip =>
                 {
-                    if (emote.loop)
-                    {
-                        source.clip = sound;
-                        source.Play();
-                    }
-                    else
-                        source.PlayOneShot(sound);
-                }
+                    if (clip != null)
+                        source.PlayOneShot(clip);
+                });
 
                 StopVoice();
-                if (sound != null)
-                {
-                    voiceClip = Voices.Get().AudioClip(sound);
-                    if (voiceClip != null)
-                    {
-                        voiceClip.Looping = emote.loop;
-                        voiceClip.Volume = emoteVolume;
-                        voiceClip.Speed = emoteSpeed;
-                        voiceClip.PlaysLocally = true;
-                    }
-                }
-
-                emoteLooping = emote.loop;
-                emoteEnd = Time.time + Mathf.Max(animation.length, sound == null ? 0f : sound.length) / emoteSpeed;
-                return true;
+                voiceClip = Say(emote, sound, emoteVolume, emoteSpeed);
+                if (voiceClip != null)
+                    voiceClip.PlaysLocally = true;
             }
 
             private static Voices.Clip voiceClip;
@@ -6425,25 +6312,18 @@ namespace iiMenu.Modules.Categories
                 if (GTPlayer.Instance == null || References.LocalRig == null)
                     return null;
 
-                if (!IsDownloaded || !LoadBundle())
+                if (EmoteLibrary.Rig == null)
                 {
-                    Notifications.SendFormat("red", "ANIMATIONS", "Animations play on the emote rig. Open Fortnite Emotes once to download its assets.");
+                    EmoteLibrary.Refresh(_ => ListEmotes());
+                    Notifications.SendFormat("red", "ANIMATIONS", "The rig that animations play on is downloading. Try again in a moment.");
                     return null;
                 }
 
                 StopCurrent();
                 StopEmote();
 
-                GameObject spawned = LoadAsset("Rig");
-                Animator animator = spawned == null ? null : spawned.transform.Find("KyleRobot")?.GetComponent<Animator>();
-                if (animator == null)
-                {
-                    if (spawned != null)
-                        Object.Destroy(spawned);
-
-                    Notifications.SendFormat("red", "ANIMATIONS", "The emote rig is missing from the assets.");
-                    return null;
-                }
+                GameObject spawned = EmoteMotion.SpawnRig(EmoteLibrary.Rig);
+                Animator animator = spawned.transform.Find("KyleRobot").GetComponent<Animator>();
 
                 VRRig rig = References.LocalRig;
                 rig.enabled = false;
@@ -6453,18 +6333,10 @@ namespace iiMenu.Modules.Categories
                 kyle = spawned;
                 kyle.transform.position = rig.transform.Find("rig/body_pivot").position - new Vector3(0f, 1.15f, 0f);
                 kyle.transform.rotation = rig.transform.Find("rig/body_pivot").rotation;
-                kyle.transform.Find("KyleRobot/RobotKile").gameObject.GetComponent<Renderer>().renderingLayerMask = 0;
                 return animator;
             }
 
-            public static Animator StartPose()
-            {
-                Animator animator = SpawnRig();
-                if (animator != null)
-                    animator.enabled = false;
-
-                return animator;
-            }
+            public static Animator StartPose() => SpawnRig();
 
             public static void FollowPose()
             {
@@ -6491,7 +6363,6 @@ namespace iiMenu.Modules.Categories
                 customGraph.Play();
 
                 customClip = clip;
-                emoteLooping = loop;
                 return true;
             }
 
@@ -6532,6 +6403,7 @@ namespace iiMenu.Modules.Categories
 
                 Object.Destroy(kyle);
                 kyle = null;
+                current = null;
 
                 AudioOut.Stop();
 
@@ -6567,7 +6439,7 @@ namespace iiMenu.Modules.Categories
                     kyle.transform.position = GorillaTagger.Instance.bodyCollider.transform.position - new Vector3(0f, 1.15f, 0f);
 
                     // Poses and custom animations also come through here and keep the way they were placed.
-                    if (active >= 0)
+                    if (current != null)
                         kyle.transform.rotation = Quaternion.Euler(0f, GorillaTagger.Instance.bodyCollider.transform.eulerAngles.y, 0f);
 
                     if (HumanRig.Standing)
@@ -6594,63 +6466,33 @@ namespace iiMenu.Modules.Categories
                 rig.head.rigTarget.transform.rotation = spine.Find("Neck/Head").rotation * Quaternion.Euler(0f, 0f, 90f);
             }
 
-            private static int requested = -1, active = -1;
-
-            private static bool PcStopHeld => !XRSettings.isDeviceActive && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.vKey.isPressed;
+                        private static bool PcStopHeld => !XRSettings.isDeviceActive && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.vKey.isPressed;
 
             public static void StopCurrent()
             {
-                if (active >= 0)
-                    Manager.Toggle(EmoteModuleName(active));
+                wanted = null;
+                if (Manager.GetIndex(PlayingModule).enabled)
+                    Manager.Toggle(PlayingModule);
             }
 
-            private static void End(int index)
+            private static void End()
             {
-                if (requested == index)
-                    requested = -1;
-
-                if (active != index)
-                    return;
-
-                active = -1;
-                StopEmote();
+                if (current != null)
+                    StopEmote();
             }
 
-            private static void Run(int index)
+            private static void Run()
             {
-                if (GTPlayer.Instance == null || References.LocalRig == null || !EnsureDownloaded(index) || !LoadBundle())
-                    return;
-
-                if (requested == index && active != index)
+                playhead += Time.deltaTime * emoteSpeed;
+                if (current == null || kyle == null || Controllers.leftJoystickClick || PcStopHeld
+                    || !currentMotion.Loops && playhead > Mathf.Max(currentMotion.Length, soundLength))
                 {
-                    if (active >= 0)
-                        Manager.Toggle(EmoteModuleName(active));
-
-                    requested = -1;
-                    if (!StartEmote(AllEmotes[index]))
-                    {
-                        Manager.Toggle(EmoteModuleName(index));
-                        return;
-                    }
-
-                    active = index;
-                }
-
-                if (active != index || kyle == null)
-                    return;
-
-                if (Controllers.leftJoystickClick || PcStopHeld)
-                {
-                    Manager.Toggle(EmoteModuleName(index));
+                    Manager.Toggle(PlayingModule);
                     return;
                 }
 
-                if (!emoteLooping && Time.time > emoteEnd)
-                {
-                    Manager.Toggle(EmoteModuleName(index));
-                    return;
-                }
-
+                currentMotion.Apply(currentBones, playhead);
+                CurlFingers();
                 FollowEmote();
             }
         }

@@ -88,7 +88,7 @@ namespace iiMenu.Libraries.Networking
         public static bool HighQualityMicrophone;
         public static bool MicVisualizer;
         public static int VisualizerStrength = 5;
-        public static int Emote;
+        public static string Emote;
         public static int EmoteVolume = 5;
         public static int SerializationRate = 10;
         public static bool SnappySerialization;
@@ -150,15 +150,24 @@ namespace iiMenu.Libraries.Networking
 
         private static readonly BotMicrophone microphone = new BotMicrophone("ExtBotsMic");
         private static FortniteEmotes.BotEmote emote;
+        private static int emoteRequest;
 
         public static void PlayEmote()
         {
             StopEmote();
-            emote = FortniteEmotes.BotEmote.Start(Emote, EmoteVolume / 20f);
+            int request = emoteRequest;
+            FortniteEmotes.BotEmote.Start(Emote, EmoteVolume / 20f, started =>
+            {
+                if (request == emoteRequest)
+                    emote = started;
+                else
+                    started.Stop();
+            });
         }
 
         public static void StopEmote()
         {
+            emoteRequest++;
             emote?.Stop();
             emote = null;
         }

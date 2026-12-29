@@ -62,6 +62,8 @@ namespace iiMenu.Libraries.Audio
             public float Speed { get; set; } = 1f;
             public bool IsPaused { get; set; }
             public bool Looping { get; set; }
+            /// <summary>Where a looping sound goes back to, in seconds. What comes before only plays once.</summary>
+            public float LoopStart { get; set; }
             /// <summary>Said by the photon bots instead of by you.</summary>
             public bool BotsOnly { get; set; }
             /// <summary>The mod already plays this sound for you, so you don't have to hear your microphone.</summary>
@@ -486,7 +488,7 @@ namespace iiMenu.Libraries.Audio
                         {
                             if (clip.Looping)
                             {
-                                clip.InternalPosition = 0d;
+                                clip.InternalPosition = Mathf.Clamp((int)(clip.LoopStart * OutputRate), 0, maxFrames - 1);
                                 continue;
                             }
 
@@ -502,7 +504,7 @@ namespace iiMenu.Libraries.Audio
                         {
                             if (clip.Looping)
                             {
-                                clip.InternalPosition = 0d;
+                                clip.InternalPosition = Mathf.Clamp((int)(clip.LoopStart * OutputRate), 0, maxFrames - 1);
 
                                 if (clip.Channels == 1)
                                 {

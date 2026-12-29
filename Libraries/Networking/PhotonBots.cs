@@ -86,7 +86,7 @@ namespace iiMenu.Libraries.Networking
         public static bool AutoJoinRoom = true;
         public static bool LowPowerBots = true;
         public static bool LimitBotFps = true;
-        public static int Emote;
+        public static string Emote;
         public static int EmoteVolume = 5;
         public static int MicVolume = 10;
         public static int SerializationRate = 10;
@@ -123,7 +123,8 @@ namespace iiMenu.Libraries.Networking
         public static bool SpazArms;
         public static bool SpazRig;
         public static bool JumpscareMe;
-        private static int emoteIndex = -1, emoteSeq, tpSeq;
+        private static string emoteId;
+        private static int emoteSeq, tpSeq;
         private static volatile float currentMicLevel;
 
         public static bool Enabled { get; private set; }
@@ -145,7 +146,8 @@ namespace iiMenu.Libraries.Networking
             public Vector3 head;
             public Vector3 headForward;
             public int mode, radius, orbitSpeed, walkSpeed, tapDelay, tapSound;
-            public int emote, emoteSeq, tpSeq, emoteVolume, micVolume;
+            public string emote;
+            public int emoteSeq, tpSeq, emoteVolume, micVolume;
             public float micLevel;
             public int grab;
             public Vector3 grabPos;
@@ -246,13 +248,13 @@ namespace iiMenu.Libraries.Networking
 
         public static void PlayEmote()
         {
-            emoteIndex = Emote;
+            emoteId = Emote;
             emoteSeq++;
         }
 
         public static void StopEmote()
         {
-            emoteIndex = -1;
+            emoteId = null;
             emoteSeq++;
         }
 
@@ -598,7 +600,7 @@ namespace iiMenu.Libraries.Networking
                     forward = forward.sqrMagnitude > 0.001f ? forward.normalized : Vector3.forward,
                     head = References.HeadCollider.transform.position,
                     headForward = References.HeadCollider.transform.forward,
-                    emote = emoteIndex, emoteSeq = emoteSeq, tpSeq = tpSeq,
+                    emote = emoteId, emoteSeq = emoteSeq, tpSeq = tpSeq,
                     emoteVolume = EmoteVolume, micVolume = MicVolume,
                     micLevel = currentMicLevel,
                     spazArms = SpazArms, spazRig = SpazRig, jumpscare = JumpscareMe,
@@ -999,7 +1001,7 @@ namespace iiMenu.Libraries.Networking
                 if (s.emoteSeq != lastEmoteSeq)
                 {
                     lastEmoteSeq = s.emoteSeq;
-                    if (s.emote >= 0)
+                    if (!string.IsNullOrEmpty(s.emote))
                         FortniteEmotes.PlayRemote(s.emote);
                     else
                         FortniteEmotes.StopCurrent();
