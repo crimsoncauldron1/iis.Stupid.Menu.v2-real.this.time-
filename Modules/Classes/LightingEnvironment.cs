@@ -38,7 +38,6 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
-using Object = UnityEngine.Object;
 
 namespace iiMenu.Modules.Classes
 {

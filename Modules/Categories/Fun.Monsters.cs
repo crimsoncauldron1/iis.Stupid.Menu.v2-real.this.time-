@@ -19,8 +19,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using GorillaTag;
-using GorillaTagScripts;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Interface;
@@ -29,9 +27,7 @@ using System;
 using System.Linq;
 using UnityEngine;
 using static iiMenu.Extensions.GameObj;
-using static iiMenu.Extensions.Players;
 using static iiMenu.Libraries.Controls.Controllers;
-using static iiMenu.Modules.Classes.GunLibrary;
 using Random = UnityEngine.Random;
 
 namespace iiMenu.Modules.Categories

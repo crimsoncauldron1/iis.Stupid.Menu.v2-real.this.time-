@@ -38,7 +38,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using UnityEngine.Windows.Speech;
 using static iiMenu.Extensions.Players;
 using static iiMenu.Frontend.Prompts;
 using static iiMenu.Libraries.Audio.Transcription;

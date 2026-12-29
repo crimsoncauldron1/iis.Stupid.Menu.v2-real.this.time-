@@ -34,7 +34,6 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using Object = UnityEngine.Object;
 using static iiMenu.Frontend.Prompts;
 
 namespace iiMenu.Modules.Classes

@@ -21,7 +21,6 @@
 
 using GorillaLocomotion;
 using HarmonyLib;
-using iiMenu.Modules.Categories;
 using UnityEngine;
 
 namespace iiMenu.Patches.Locomotion

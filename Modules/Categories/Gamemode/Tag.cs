@@ -31,7 +31,6 @@ using iiMenu.Patches.Netcode;
 using iiMenu.Patches.Tagging;
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using static iiMenu.Core.Security;

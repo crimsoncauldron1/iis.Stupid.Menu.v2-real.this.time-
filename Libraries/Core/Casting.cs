@@ -32,7 +32,6 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
-using UnityEngine.XR;
 using Valve.Newtonsoft.Json;
 using static iiMenu.Frontend.Settings;
 

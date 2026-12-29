@@ -21,7 +21,6 @@
 
 using GorillaGameModes;
 using GorillaTagScripts.Builder;
-using GorillaTagScripts.VirtualStumpCustomMaps;
 using Photon.Pun;
 using Photon.Realtime;
 using iiMenu.Core;
@@ -48,7 +47,6 @@ using static iiMenu.Libraries.Controls.Controllers;
 using static iiMenu.Libraries.Networking.GameModes;
 using static iiMenu.Libraries.Networking.Serialization;
 using static iiMenu.Modules.Classes.GunLibrary;
-using static iiMenu.Modules.Manager;
 using Audio = iiMenu.Modules.Categories.Sound.Audio;
 using Random = UnityEngine.Random;
 

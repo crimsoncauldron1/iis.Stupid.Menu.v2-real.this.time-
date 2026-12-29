@@ -44,8 +44,6 @@ using static iiMenu.Extensions.GameObj;
 using Random = UnityEngine.Random;
 using Security = iiMenu.Core.Security;
 using static iiMenu.Core.Security;
-using Manager = iiMenu.Modules.Manager;
-using Module = iiMenu.Modules.Module;
 
 namespace iiMenu.Modules.Categories.Gamemode
 {

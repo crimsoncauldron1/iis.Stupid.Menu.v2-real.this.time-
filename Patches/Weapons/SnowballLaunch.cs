@@ -22,7 +22,6 @@
 using HarmonyLib;
 using iiMenu.Core;
 using iiMenu.Extensions;
-using iiMenu.Libraries.Entities;
 using iiMenu.Modules.Categories;
 using System.Collections.Generic;
 using System.Linq;

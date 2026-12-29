@@ -23,7 +23,6 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Controls;
-using iiMenu.Libraries.Core;
 using iiMenu.Modules;
 using System;
 using System.Collections.Generic;

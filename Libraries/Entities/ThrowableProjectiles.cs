@@ -19,11 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using ExitGames.Client.Photon;
 using GorillaLocomotion;
 using GorillaTag.CosmeticSystem;
-using Photon.Pun;
-using Photon.Realtime;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
@@ -37,9 +34,6 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
-using static iiMenu.Core.Security;
-using static iiMenu.Frontend.Settings;
-using static iiMenu.Modules.Categories.Overpowered;
 
 namespace iiMenu.Libraries.Entities
 {

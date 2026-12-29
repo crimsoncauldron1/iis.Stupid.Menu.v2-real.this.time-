@@ -23,11 +23,8 @@ using GorillaTagScripts.Subscription;
 using Photon.Pun;
 using iiMenu.Core;
 using iiMenu.Extensions;
-using iiMenu.Libraries.Entities;
-using iiMenu.Modules.Classes;
 using UnityEngine;
 using static iiMenu.Extensions.GameObj;
-using static iiMenu.Modules.Classes.GunLibrary;
 using Security = iiMenu.Core.Security;
 
 namespace iiMenu.Modules.Categories.Regional

@@ -21,32 +21,22 @@
 
 using iiMenu.Core;
 using iiMenu.Extensions;
-using iiMenu.Frontend;
 using static iiMenu.Frontend.Prompts;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
-using iiMenu.Libraries.QuickVoskWS;
 using static iiMenu.Libraries.QuickVoskWS.QuickVosk;
 using iiMenu.Modules;
 using Photon.Voice.Unity;
 using System;
-using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
-using System.Net.WebSockets;
 using System.Text;
 using Valve.Newtonsoft.Json;
 using Valve.Newtonsoft.Json.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Networking;
 using static iiMenu.Extensions.Colors;
 using static iiMenu.Extensions.Players;
 

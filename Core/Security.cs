@@ -24,9 +24,7 @@ using Photon.Pun;
 using Photon.Realtime;
 using System;
 using System.Collections;
-using System.IO;
 using System.Linq;
-using System.Net;
 using UnityEngine.Networking;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
 

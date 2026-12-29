@@ -19,18 +19,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using GorillaExtensions;
 using GorillaGameModes;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Interface;
 using iiMenu.Modules.Classes;
-using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using static iiMenu.Extensions.Players;
-using Object = UnityEngine.Object;
-using TextMeshPro = TMPro.TextMeshPro;
 
 namespace iiMenu.Modules.Categories.Gamemode
 {
