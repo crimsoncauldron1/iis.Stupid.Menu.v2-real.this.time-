@@ -32,6 +32,14 @@ namespace iiMenu.Patches.Rigs
                 !__instance.isLocal;
         }
 
+        // OnDisable is skipped for your own rig, so running this again would add every game event handler twice
+        [HarmonyPatch(typeof(VRRig), nameof(VRRig.OnEnable))]
+        public class OnEnable
+        {
+            public static bool Prefix(VRRig __instance) =>
+                !__instance.isLocal || !__instance.PostTickRunning;
+        }
+
         [HarmonyPatch(typeof(VRRig), nameof(VRRig.Awake))]
         public class Awake
         {
