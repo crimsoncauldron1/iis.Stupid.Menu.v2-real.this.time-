@@ -19,12 +19,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 using iiMenu.Core;
-using iiMenu.Libraries.Entities;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.Networking.Bots;
-using iiMenu.Modules.Categories;
 using iiMenu.Modules;
 using iiMenu.Modules.Classes;
 using System;
@@ -310,7 +308,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "38";
+        private const string EngineVersion = "39";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
