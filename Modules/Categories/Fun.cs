@@ -3064,8 +3064,14 @@ namespace iiMenu.Modules.Categories
                 Lyrics.Release();
         }
 
-        public static void RandomNameCycle() =>
-            NameCycle(new[] { RandomString(8) });
+        public static void RandomNameCycle()
+        {
+            if (Time.time > nameCycleDelay)
+            {
+                ChangeName(RandomString(8));
+                nameCycleDelay = Time.time + nameCycleDebounce;
+            }
+        }
         public static void EnableCustomNameCycle()
         {
             string path = $"{PluginInfo.BaseDirectory}/iiMenu_CustomNameCycle.txt";
