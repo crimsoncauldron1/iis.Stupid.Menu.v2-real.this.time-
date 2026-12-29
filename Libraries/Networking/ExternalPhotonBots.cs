@@ -1145,6 +1145,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             Prompt($"Log in at phantomalts.site, open your dashboard and enter this code to link your menu:\n\n{code}\n\nWaiting for you to enter it...", ("Cancel", () => linking = false));
+            PromptData prompt = prompts[prompts.Count - 1];
             Notifications.SendFormat("green", "PHANTOM", $"Enter {code} on your Phantom dashboard to link.");
 
             for (int i = 0; i < 200 && linking; i++)
@@ -1173,6 +1174,7 @@ namespace iiMenu.Libraries.Networking
                 if (status == "linked")
                 {
                     linking = false;
+                    ClosePrompt(prompt);
                     yield return FetchPhantomStatus();
                     Notifications.SendFormat("green", "PHANTOM", "Menu linked to your Phantom account.");
                     yield break;
@@ -1180,11 +1182,13 @@ namespace iiMenu.Libraries.Networking
                 if (status == "expired")
                 {
                     linking = false;
+                    ClosePrompt(prompt);
                     Notifications.SendFormat("red", "PHANTOM", "Link code expired, try linking again.");
                     yield break;
                 }
             }
             linking = false;
+            ClosePrompt(prompt);
         }
 
         public static IEnumerator FetchPhantomStatus()

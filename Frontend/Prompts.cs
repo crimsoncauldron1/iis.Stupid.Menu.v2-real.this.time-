@@ -287,6 +287,13 @@ namespace iiMenu.Frontend
             pageNumber = 0;
         }
 
+        public static void ClosePrompt(PromptData prompt)
+        {
+            bool shown = prompt == CurrentPrompt;
+            if (prompts.Remove(prompt) && shown && menu != null)
+                ReloadMenu();
+        }
+
         public static void Prompt(string title, params (string Text, Action Action)[] options) =>
             Prompt(title, false, options);
 
