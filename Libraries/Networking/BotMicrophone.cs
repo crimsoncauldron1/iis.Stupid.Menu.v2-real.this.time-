@@ -20,6 +20,8 @@
  */
 
 using System.Collections.Generic;
+using System.Linq;
+using iiMenu.Core;
 using iiMenu.Libraries.Audio;
 using UnityEngine;
 
@@ -38,15 +40,25 @@ namespace iiMenu.Libraries.Networking
         private bool copyVoice;
         private float phase, sum;
         private int summed;
+        private bool detectVoice;
+        private float threshold;
+        private int holdMs, holdSamples;
 
         public BotMicrophone(string name) => this.name = name;
 
         /// <summary>Starts or keeps listening and returns the audio since the last call, or null when there is too little.</summary>
         public byte[] Listen(int sampleRate, bool voice)
         {
+            var recorder = ManagerRegistry.NetworkSystem.VoiceConnection?.PrimaryRecorder;
             lock (pending)
             {
                 copyVoice = voice;
+                detectVoice = recorder != null && recorder.VoiceDetection;
+                if (detectVoice)
+                {
+                    threshold = recorder.VoiceDetectionThreshold;
+                    holdMs = recorder.VoiceDetectionDelayMs;
+                }
                 if (rate != sampleRate) pending.Clear();
                 rate = sampleRate;
                 Voices.OutputProcessors[name] = Tap;
@@ -75,10 +87,14 @@ namespace iiMenu.Libraries.Networking
                 if (pending.Count > rate * 2)
                     pending.Clear();
 
+                bool speaking = copyVoice && (!detectVoice || Speaking(mix, voices.OutputRate * channels));
+                if (!speaking && !voices.AudioClips.Any(clip => clip.BotsOnly) && botsOnly.All(sample => sample == 0f))
+                    return;
+
                 for (int i = 0; i + channels <= mix.Length; i += channels)
                 {
                     for (int c = 0; c < channels; c++)
-                        sum += botsOnly[i + c] + (copyVoice ? mix[i + c] : 0f);
+                        sum += botsOnly[i + c] + (speaking ? mix[i + c] : 0f);
                     summed += channels;
 
                     phase += 1f;
@@ -92,6 +108,19 @@ namespace iiMenu.Libraries.Networking
                     pending.Add((byte)(pcm >> 8));
                 }
             }
+        }
+
+        // Works like the game's own voice detector, which only runs on what you send
+        private bool Speaking(float[] mix, int samplesPerSecond)
+        {
+            foreach (float sample in mix)
+            {
+                if (sample > threshold)
+                    holdSamples = (int)(samplesPerSecond * (long)holdMs / 1000);
+                else if (holdSamples > 0)
+                    holdSamples--;
+            }
+            return holdSamples > 0;
         }
     }
 }
