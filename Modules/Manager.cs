@@ -1621,6 +1621,7 @@ namespace iiMenu.Modules
                 new Module { name = "Visualize Network Triggers", method = Visual.VisualizeNetworkTriggers, toolTip = "Visualizes the network joining and leaving triggers."},
                 new Module { name = "Visualize Wind Barriers", aliases = new[] { "Visualize Air" }, method = Visual.VisualizeWindBarriers, toolTip = "Visualizes the wind barriers."},
                 new Module { name = "Visualize Map Triggers", method = Visual.VisualizeMapTriggers, toolTip = "Visualizes the map loading and unloading triggers."},
+                new Module { name = "Map Hole Finder", aliases = new[] { "Hole Finder", "Out Of Map Finder" }, method = Visual.MapHoleFinder, disableMethod = Visual.DisableMapHoleFinder, toolTip = "Looks in every direction for holes in the map that your head fits through, and draws a line from your right hand to each one. Look around for a few seconds to find them all.", settings = "Change Tracer Thickness"},
 
                 new Module { name = "Gorillaware Nametags", method = () => Visual.PlayerCards(true), disableMethod = () => Visual.PlayerCards(false), toolTip = "Shows each player's name, distance, and a flame when tagged." },
                 new Module { name = "Gorillaware Box ESP", method = () => Visual.GorillawareBoxESP(true), disableMethod = () => Visual.GorillawareBoxESP(false), toolTip = "Draws a menu-gradient box with corner brackets around each player." },

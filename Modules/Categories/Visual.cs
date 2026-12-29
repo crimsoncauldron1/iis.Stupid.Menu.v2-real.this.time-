@@ -3206,6 +3206,32 @@ namespace iiMenu.Modules.Categories
                 catch (Exception swallowed) { Logs.Debug(swallowed); }
             }
         }
+        public static void MapHoleFinder()
+        {
+            SphereCollider head = References.HeadCollider;
+            MapHoles.Update(head.transform.position, head.radius * head.transform.lossyScale.x, References.Player.locomotionEnabledLayers);
+
+            if (DoPerformanceCheck())
+                return;
+
+            float lineWidth = tracerWidth * (scaleWithPlayer ? References.Player.scale : 1f);
+            foreach (MapHoles.Hole hole in MapHoles.Found)
+            {
+                Color color = ThemedColor(Color.green, hole.position.y);
+                LineRenderer line = GetLineRender();
+                line.startColor = line.endColor = color;
+                line.startWidth = line.endWidth = lineWidth;
+                line.SetPosition(0, References.RightHand.position);
+                line.SetPosition(1, hole.position);
+            }
+        }
+
+        public static void DisableMapHoleFinder()
+        {
+            MapHoles.Stop();
+            isLineRenderQueued = true;
+        }
+
         public static float GetTagDistance(VRRig rig)
         {
             if (!ntDistanceList.TryGetValue(rig, out List<int> frames))
