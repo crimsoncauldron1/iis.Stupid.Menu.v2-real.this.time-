@@ -802,46 +802,15 @@ exit";
             }
         }
 
-        private static string CameraMenuSignature() => string.Join("|",
-            outlineMenu, outlineMenuColorEnabled, roundMenu, roundingAmount, menuThickness, menuOutlineAmount,
-            outlineText, textOutlineAmount, activeFont?.GetInstanceID(), activeFontStyle, iiMenu.Frontend.Keyboard.inputTextColor,
-            backgroundColor.GetColor(0), buttonColors[0].GetColor(0), buttonColors[1].GetColor(0),
-            backgroundColor.transparent, buttonColors[0].transparent, buttonColors[1].transparent,
+        private static string CameraMenuSignature() => string.Join("|", MenuLookSignature(),
             Casting.Active ? $"{Casting.config.view} {Casting.config.fov} {Casting.config.smoothing} {Casting.config.nearClip} {Casting.DeviceLocked} {Casting.NameOf(Casting.Target)}" : null);
 
         private static Vector2 CameraPoint(float x, float y) => new Vector2(x - 435.5f, 252f - y);
 
-        private static void CameraPiece(Vector2 center, Vector2 size, float z, float depth, ExtGradient color)
-        {
-            GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.Destroy(piece.GetComponent<Collider>());
-            piece.transform.SetParent(cameraDevice.transform, false);
-            piece.transform.localPosition = new Vector3(center.x * CameraPixel, center.y * CameraPixel, z);
-
-            Vector2 world = size * CameraPixel;
-            if (roundMenu)
-            {
-                float radius = Mathf.Min(0.0075f * roundingAmount, Mathf.Min(world.x, world.y) * 0.45f);
-                piece.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.right);
-                piece.GetComponent<MeshFilter>().sharedMesh = GetRoundedMenuMesh(depth / 2f, world.x / 2f, world.y / 2f, radius, radius);
-            }
-            else
-                piece.transform.localScale = new Vector3(world.x, world.y, depth);
-
-            _ = piece.GetComponent<Renderer>().material;
-            piece.AddComponent<ObjectColors>().colors = color;
-        }
-
         private static void CameraBox(float left, float top, float right, float bottom, float z, float depth, bool on, ExtGradient color = null, float outlineRoom = float.MaxValue)
         {
-            Vector2 center = CameraPoint((left + right) / 2f, (top + bottom) / 2f);
-            Vector2 size = new Vector2(right - left, bottom - top);
-            float outline = outlineMenu ? 7f * menuOutlineAmount : 0f;
-            float grow = Mathf.Min(outline, outlineRoom);
-            CameraPiece(center, size - Vector2.one * (outline - grow), z, depth, color ?? buttonColors[on ? 1 : 0]);
-
-            if (outlineMenu)
-                CameraPiece(center, size + Vector2.one * grow, z, depth * 0.8f, OutlineMenuColor ?? buttonColors[on ? 1 : 0]);
+            Vector2 center = CameraPoint((left + right) / 2f, (top + bottom) / 2f) * CameraPixel;
+            ThemedBox(cameraDevice.transform, new Vector3(center.x, center.y, z), new Vector2(right - left, bottom - top) * CameraPixel, depth, on, color, outlineRoom * CameraPixel);
         }
 
         private static Transform CameraCanvas(float z, float angle)

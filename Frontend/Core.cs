@@ -1502,6 +1502,50 @@ result = result.Where(b => b.legal || b.label);
             colorChanger.colors = templateOutlineButtons ?? OutlineMenuColor ?? buttonColors[shouldBeEnabled ? 1 : 0];
         }
 
+        /// <summary>A slab in the menu's style for things that stand in the world. It faces the way its parent's back does.</summary>
+        internal static void ThemedPiece(Transform parent, Vector3 position, Vector2 size, float depth, ExtGradient color)
+        {
+            GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(piece.GetComponent<Collider>());
+            piece.transform.SetParent(parent, false);
+            piece.transform.localPosition = position;
+
+            if (roundMenu)
+            {
+                float radius = Mathf.Min(0.0075f * roundingAmount, Mathf.Min(size.x, size.y) * 0.45f);
+                piece.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.right);
+                piece.GetComponent<MeshFilter>().sharedMesh = GetRoundedMenuMesh(depth / 2f, size.x / 2f, size.y / 2f, radius, radius);
+            }
+            else
+                piece.transform.localScale = new Vector3(size.x, size.y, depth);
+
+            _ = piece.GetComponent<Renderer>().material;
+            OwnedAssets.TrackPrimitive(piece);
+            piece.AddComponent<ObjectColors>().colors = color;
+        }
+
+        /// <summary>A themed slab with the menu's outline around it. Give it a color to make it a background instead of a button.</summary>
+        internal static void ThemedBox(Transform parent, Vector3 position, Vector2 size, float depth, bool on, ExtGradient color = null, float outlineRoom = float.MaxValue)
+        {
+            float outline = outlineMenu ? 0.003f * menuOutlineAmount : 0f;
+            float grow = Mathf.Min(outline, outlineRoom);
+            ThemedPiece(parent, position, size - Vector2.one * (outline - grow), depth, color ?? buttonColors[on ? 1 : 0]);
+
+            if (outlineMenu)
+                ThemedPiece(parent, position, size + Vector2.one * grow, depth * 0.8f, (color != null ? templateOutlineBackground : templateOutlineButtons) ?? OutlineMenuColor ?? buttonColors[on || color != null ? 0 : 1]);
+        }
+
+        internal static string MenuLookSignature() => string.Join("|",
+            outlineMenu, outlineMenuColorEnabled, roundMenu, roundingAmount, menuThickness, menuOutlineAmount,
+            outlineText, textOutlineAmount, iiMenu.Frontend.Resources.Fonts.activeFont?.GetInstanceID(), iiMenu.Frontend.Resources.Fonts.activeFontStyle, iiMenu.Frontend.Keyboard.inputTextColor,
+            GradientSignature(backgroundColor), GradientSignature(buttonColors[0]), GradientSignature(buttonColors[1]), GradientSignature(textColors[1]),
+            GradientSignature(OutlineMenuColor), GradientSignature(templateOutlineBackground), GradientSignature(templateOutlineButtons));
+
+        // A moving gradient keeps the same signature, because ObjectColors already follows it
+        private static string GradientSignature(ExtGradient gradient) => gradient == null ? "" : string.Join(",",
+            gradient.transparent, gradient.rainbow, gradient.pastelRainbow, gradient.epileptic, gradient.copyRigColor, gradient.customColor?.Invoke(),
+            string.Join(",", gradient.colors.Select(key => key.color)));
+
         public static void OutlineCanvasObject(MaskableGraphic canvasObject)
         {
             Outline outline = canvasObject.gameObject.AddComponent<Outline>();
