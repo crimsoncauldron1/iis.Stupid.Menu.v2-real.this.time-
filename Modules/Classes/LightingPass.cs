@@ -92,6 +92,8 @@ namespace iiMenu.Modules.Classes
         public bool excludeOverlay;
         public Camera planarCamera;
         public Camera probeCamera;
+        // Small map cameras that look fine without the effects
+        public static readonly HashSet<Camera> plainCameras = new HashSet<Camera>();
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
         public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
@@ -145,6 +147,8 @@ namespace iiMenu.Modules.Classes
             if (material == null || camera.cameraType != CameraType.Game || data.cameraData.renderType != CameraRenderType.Base)
                 return;
 
+            if (plainCameras.Contains(camera))
+                return;
             if ((planarCamera != null && camera == planarCamera) || (probeCamera != null && camera == probeCamera))
             {
                 if (sky)

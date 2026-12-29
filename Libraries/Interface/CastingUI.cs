@@ -26,6 +26,7 @@ using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Networking;
 using iiMenu.Modules;
 using iiMenu.Modules.Categories;
+using iiMenu.Modules.Classes;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -852,6 +853,7 @@ namespace iiMenu.Libraries.Interface
             mapCamera = new GameObject("Casting_MiniMap").AddComponent<Camera>();
             mapCamera.transform.SetParent(transform, false);
             mapCamera.enabled = false;
+            LightingPass.plainCameras.Add(mapCamera);
             mapCamera.orthographic = true;
             mapCamera.orthographicSize = MapReach;
             mapCamera.nearClipPlane = 0.1f;
@@ -1101,6 +1103,7 @@ namespace iiMenu.Libraries.Interface
 
         private void OnDestroy()
         {
+            LightingPass.plainCameras.Remove(mapCamera);
             SavePositions();
             if (mapTexture != null)
             {
