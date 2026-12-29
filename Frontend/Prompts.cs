@@ -614,8 +614,9 @@ namespace iiMenu.Frontend
             if (inTextInput)
                 Modules.Categories.Settings.DestroyKeyboard();
 
-            CurrentPrompt.Options[index].Action?.Invoke();
+            Action action = CurrentPrompt.Options[index].Action;
             Modules.Categories.Settings.StopCurrentPrompt();
+            action?.Invoke();
         }
 
         private static string versionArchive;
