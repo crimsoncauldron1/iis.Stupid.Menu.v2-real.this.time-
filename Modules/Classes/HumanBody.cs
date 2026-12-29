@@ -65,7 +65,8 @@ namespace iiMenu.Modules.Classes
         private const float HipHeight = 0.883f;
         private const float HipsBack = 0.03f;
         private const float AnkleDrop = 0f;
-        private const float ArmReach = 0.788f / 0.49f;
+        private const float ArmLength = 0.788f;
+        private const float ArmReach = ArmLength / 0.49f;
         private const float HipWidth = 0.09f;
         private const float LegReach = 0.85f;
 
@@ -78,7 +79,7 @@ namespace iiMenu.Modules.Classes
 
         private static readonly Quaternion Upright = Quaternion.Euler(0f, 0f, 90f);
         private static readonly Quaternion UpsideDown = Quaternion.Euler(0f, 0f, 180f);
-        private static readonly Quaternion TuckedHead = Quaternion.Euler(23f, -94f, 169f);
+        public static readonly Quaternion TuckedHead = Quaternion.Euler(23f, -94f, 169f);
 
         private static readonly Quaternion LeftFootRest = Quaternion.Inverse(Quaternion.LookRotation(new Vector3(0f, 0.88f, 0.48f), Vector3.left));
         private static readonly Quaternion RightFootRest = Quaternion.Inverse(Quaternion.LookRotation(new Vector3(0f, -0.88f, -0.48f), Vector3.left));
@@ -125,6 +126,20 @@ namespace iiMenu.Modules.Classes
         /// <summary>Which way an arm bends on a rig with the given rotation. The joints are in the world and can be from a body of another size.</summary>
         public static Vector3 Elbow(bool left, Quaternion rotation, Vector3 shoulder, Vector3 elbow, Vector3 hand) =>
             Elbow(new Rig { rotation = rotation }, left ? LeftShoulderSpace : RightShoulderSpace, shoulder, elbow, hand, rotation * Vector3.back);
+
+        /// <summary>An arm that puts its hand somewhere in the world, with the way the fingers and the palm point.</summary>
+        public static Arm Reach(Rig rig, bool left, Vector3 hand, Vector3 fingers, Vector3 palm, Vector3 bend)
+        {
+            Vector3 start = rig.position + rig.rotation * (left ? LeftShoulder : RightShoulder);
+            Vector3 end = start + Vector3.ClampMagnitude(hand - start, ArmLength);
+            Quaternion toRig = Quaternion.Inverse(rig.rotation);
+            return new Arm
+            {
+                position = toRig * (end - rig.position),
+                rotation = toRig * Quaternion.LookRotation(Vector3.Cross(left ? -palm : palm, fingers), fingers),
+                elbow = (Quaternion.Inverse(rig.rotation * (left ? LeftShoulderSpace : RightShoulderSpace)) * Vector3.ProjectOnPlane(bend, end - start)).normalized
+            };
+        }
 
         /// <summary>Where a leg starts.</summary>
         public static Vector3 Socket(Rig top, bool left) => top.position + top.rotation * new Vector3(left ? -HipWidth : HipWidth, -TorsoLength, 0f);

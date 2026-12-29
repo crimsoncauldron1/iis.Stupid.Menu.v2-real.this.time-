@@ -49,6 +49,8 @@ namespace iiMenu.Modules.Classes
         [Serializable]
         public class LegsPacket
         {
+            /// <summary>Which bot this is for, counted from the first one in the room.</summary>
+            public int part;
             public HumanBody.Rig pose;
             public int head, rotation, body;
             public int leftElbow, rightElbow;
@@ -67,36 +69,37 @@ namespace iiMenu.Modules.Classes
         public static bool Standing => Enabled && animation != null;
 
         private const string BundleName = "human";
-        private const float EyeHeight = 0.14f;
+        /// <summary>True while you are held up in the air, with legs or without.</summary>
+        public static bool HeldUp => Standing || MechRig.Enabled;
+
+        public const float EyeHeight = 0.14f;
         public const float FullHeight = EyeHeight + HumanBody.HeadHeight;
         private const float JumpSpeed = 4.85f;
         private const float CrouchDepth = 0.5f;
+        private const float MechCrouchDepth = 0.25f;
         private const float CrouchSpeed = 1.2f;
         private const float CrouchLean = 25f;
-        private const float DoubleRigRate = 72f;
+        public const float DoubleRigRate = 72f;
         // The legs move when the bot sends, so both halves go out together at the rate that is set for the bots
-        private static float BotRate => PhotonBots.Enabled && PhotonBots.ConnectedCount > 0 ? PhotonBots.SerializationRate : ExternalPhotonBots.SerializationRate;
+        public static float BotRate => PhotonBots.Enabled && PhotonBots.ConnectedCount > 0 ? PhotonBots.SerializationRate : ExternalPhotonBots.SerializationRate;
         private const float BotDelay = 0.03f;
 
         private static bool UsesBot => Mode == 1;
-        private static bool InVR => XRSettings.isDeviceActive;
-        private static bool Emoting => Movement.FortniteEmotes.IsPlaying;
+        public static bool InVR => XRSettings.isDeviceActive;
+        public static bool Emoting => Movement.FortniteEmotes.IsPlaying;
 
         private static bool OtherMovement(string name) => Manager.GetIndex(name).enabled;
         private static bool WalksItself => !OtherMovement("Source Movement") && !OtherMovement("Walk Simulator") && !OtherMovement("WASD Fly");
 
         /// <summary>The game must not let the hands push you around while the legs do the walking.</summary>
-        public static bool HoldsHands => Standing && !OtherMovement("Walk Simulator");
+        public static bool HoldsHands => HeldUp && !OtherMovement("Walk Simulator");
 
         private static GameObject body;
         private static Animator animator;
         private static HumanAnimator animation;
         private static BodyCalibration.Rest rest;
         private static HumanRigDriver driver;
-        private static LagGhost.Ghost legs;
-        private static VRRig legsSource;
-        private static VRRig botRig;
-        private static HumanBody.Rig lastLegs;
+        private static readonly Part legs = new Part();
         private static float facing;
         private static float legTurn;
         private static float crouched;
@@ -118,23 +121,42 @@ namespace iiMenu.Modules.Classes
 
         public static void Enable()
         {
+            if (OtherMovement("Mech"))
+                Manager.Toggle("Mech");
+
+            Enabled = true;
+            warned = false;
+            HoldUp();
+
+            AssetBundleLoader.Ensure($"{PluginInfo.ServerResourcePath}/AssetBundles/{BundleName}", AssetBundleLoader.PathFor(BundleName), null, Build);
+        }
+
+        public static void HoldUp()
+        {
             // Its hands cannot reach the ground from up here.
             if (OtherMovement("Walk Simulator"))
                 Manager.Toggle("Walk Simulator");
 
-            Enabled = true;
-            warned = false;
             facing = References.HeadCollider.transform.eulerAngles.y;
             driver = References.Player.gameObject.AddComponent<HumanRigDriver>();
             if (!InVR)
                 Movement.StartLook();
-
-            AssetBundleLoader.Ensure($"{PluginInfo.ServerResourcePath}/AssetBundles/{BundleName}", AssetBundleLoader.PathFor(BundleName), null, Build);
         }
 
         public static void Disable()
         {
             Enabled = false;
+            animation?.Destroy();
+            animation = null;
+            Object.Destroy(body);
+            legs.Remove();
+            if (References.LocalRig != null)
+                TakeOffLegs(References.LocalRig);
+            LetGo();
+        }
+
+        public static void LetGo()
+        {
             Grounded = false;
             crouched = 0f;
 
@@ -142,12 +164,6 @@ namespace iiMenu.Modules.Classes
             if (ViewSerialization.OverrideSerialization == HoldBackOwnRig)
                 ViewSerialization.OverrideSerialization = null;
 
-            animation?.Destroy();
-            animation = null;
-            Object.Destroy(body);
-            RemoveLegs();
-            if (References.LocalRig != null)
-                TakeOffLegs(References.LocalRig);
             GorillaIK.playerIK?.ResetIKData();
             Rig.EnableRig();
 
@@ -180,9 +196,7 @@ namespace iiMenu.Modules.Classes
         {
             if (animation == null || References.LocalRig == null) return;
 
-            ViewSerialization.OverrideSerialization ??= HoldBackOwnRig;
-            if (!InVR && !Movement.FortniteEmotes.Detached && !OtherMovement("Source Movement") && !OtherMovement("Walk Simulator") && !OtherMovement("WASD Fly"))
-                Movement.WASDLook();
+            Look();
 
             VRRig rig = References.LocalRig;
             TakeOffLegs(rig);
@@ -230,14 +244,13 @@ namespace iiMenu.Modules.Classes
                 bottom = HumanBody.Legs(human, top);
             }
 
-            lastLegs = bottom;
             Send(rig, bottom);
 
             bool flicker = ShowFlicker && !UsesBot;
             if (flicker)
-                RemoveLegs();
+                legs.Remove();
             else
-                ShowLegs(rig, bottom);
+                legs.Show(rig, bottom, UsesBot);
 
             if (flicker && sendLegs)
             {
@@ -246,6 +259,13 @@ namespace iiMenu.Modules.Classes
                 shownAsLegs = true;
                 Pose(rig, bottom);
             }
+        }
+
+        public static void Look()
+        {
+            ViewSerialization.OverrideSerialization ??= HoldBackOwnRig;
+            if (!InVR && !Movement.FortniteEmotes.Detached && WalksItself)
+                Movement.WASDLook();
         }
 
         // The T-pose you line up with to calibrate your trackers.
@@ -274,7 +294,7 @@ namespace iiMenu.Modules.Classes
         }
 
         // The body trails behind the camera while standing and follows it while moving.
-        private static float TurnBody()
+        public static float TurnBody()
         {
             float look = References.HeadCollider.transform.eulerAngles.y;
             Vector3 velocity = Vector3.ProjectOnPlane(References.Rigidbody.linearVelocity, Vector3.up);
@@ -353,11 +373,7 @@ namespace iiMenu.Modules.Classes
                     warned = true;
                 }
 
-                LegsPacket packet = Pack(rig, bottom);
-                if (PhotonBots.Enabled && PhotonBots.ConnectedCount > 0)
-                    PhotonBots.SendLegs(packet);
-                else if (ExternalPhotonBots.Enabled)
-                    ExternalPhotonBots.SendLegs(packet);
+                SendToBot(Pack(rig, bottom, 0));
 
                 if (!Core.Networking.InRoom) return;
                 Serialization.SendSerialize(rig.GetPhotonView());
@@ -367,27 +383,44 @@ namespace iiMenu.Modules.Classes
             sendLegs = !sendLegs;
             if (!Core.Networking.InRoom) return;
 
-            // The far away send in between makes everyone else snap instead of slide.
+            // Only the legs send elbows. Everyone else blends them slowly, so sending both would smear the knees.
+            SendFrom(rig, sendLegs ? bottom : (HumanBody.Rig?)null, sendLegs);
+        }
+
+        public static void SendToBot(LegsPacket packet)
+        {
+            if (PhotonBots.Enabled && PhotonBots.ConnectedCount > 0)
+                PhotonBots.SendLegs(packet);
+            else if (ExternalPhotonBots.Enabled)
+                ExternalPhotonBots.SendLegs(packet);
+        }
+
+        /// <summary>Sends your own rig once from another place, or from where it is when there is none.</summary>
+        public static void SendFrom(VRRig rig, HumanBody.Rig? pose, bool elbows)
+        {
             Vector3 position = rig.transform.position;
             Quaternion rotation = rig.transform.rotation;
             HumanBody.Rig own = Read(rig);
             GorillaIK ik = rig.myIk != null ? rig.myIk : rig.myIk = rig.GetComponent<GorillaIK>();
             bool usedElbows = ik.usingUpdatedIK;
 
-            // Only the legs send elbows. Everyone else blends them slowly, so sending both would smear the knees.
+            // The far away send in between makes everyone else snap instead of slide.
             ik.usingUpdatedIK = false;
             rig.justTeleportedSendsRemaining = 3;
             rig.transform.position = position - Vector3.up * 99999f;
             Serialization.SendSerialize(rig.GetPhotonView());
             rig.transform.SetPositionAndRotation(position, rotation);
 
-            if (sendLegs)
-                Pose(rig, bottom);
+            if (pose != null)
+            {
+                Pose(rig, pose.Value);
+                ik.usingUpdatedIK = elbows;
+            }
 
             rig.justTeleportedSendsRemaining = 3;
             Serialization.SendSerialize(rig.GetPhotonView());
 
-            if (sendLegs)
+            if (pose != null)
                 Pose(rig, own);
             ik.usingUpdatedIK = usedElbows;
         }
@@ -417,13 +450,14 @@ namespace iiMenu.Modules.Classes
             };
         }
 
-        private static LegsPacket Pack(VRRig rig, HumanBody.Rig pose)
+        public static LegsPacket Pack(VRRig rig, HumanBody.Rig pose, int part)
         {
             // The bot sends a moment after we do.
             pose.position += References.Rigidbody.linearVelocity * BotDelay;
             Color color = rig.playerColor;
             return new LegsPacket
             {
+                part = part,
                 pose = pose,
                 head = BitPackUtils.PackQuaternionForNetwork(pose.head),
                 rotation = BitPackUtils.PackQuaternionForNetwork(pose.rotation),
@@ -437,60 +471,71 @@ namespace iiMenu.Modules.Classes
             };
         }
 
-        // Everyone else gets the legs over the network. On your own screen that would lag behind, so a copy is drawn.
-        private static void ShowLegs(VRRig rig, HumanBody.Rig pose)
+        /// <summary>One more gorilla that belongs to you, the way you see it.</summary>
+        internal sealed class Part
         {
-            VRRig bot = UsesBot ? FindBotRig() : null;
-            if (bot != botRig)
+            private LagGhost.Ghost copy;
+            private VRRig source;
+            private VRRig botRig;
+            private HumanBody.Rig pose;
+
+            // Everyone else gets it over the network. On your own screen that would lag behind, so a copy is drawn.
+            public void Show(VRRig rig, HumanBody.Rig newPose, bool usesBot, params Part[] others)
+            {
+                pose = newPose;
+                VRRig bot = usesBot ? FindBotRig(others) : null;
+                if (bot != botRig)
+                {
+                    HideRig(botRig, false);
+                    HideRig(bot, true);
+                    botRig = bot;
+                }
+
+                VRRig from = bot != null ? bot : rig;
+                if (from.mainSkin == null) return;
+
+                if (copy == null || copy.Holder == null || source != from || copy.Skin.sharedMesh != from.mainSkin.sharedMesh)
+                {
+                    if (copy != null)
+                        Object.Destroy(copy.Holder);
+                    copy = LagGhost.Create(from, true);
+                    source = from;
+                }
+
+                copy.Skin.sharedMaterials = from.mainSkin.sharedMaterials;
+                copy.Skin.gameObject.layer = rig.mainSkin.gameObject.layer;
+                LagGhost.Place(copy, from, pose);
+            }
+
+            public void Remove()
             {
                 HideRig(botRig, false);
-                HideRig(bot, true);
-                botRig = bot;
+                botRig = source = null;
+                if (copy != null)
+                    Object.Destroy(copy.Holder);
+                copy = null;
             }
 
-            VRRig source = bot != null ? bot : rig;
-            if (source.mainSkin == null) return;
-
-            if (legs == null || legs.Holder == null || legsSource != source || legs.Skin.sharedMesh != source.mainSkin.sharedMesh)
+            private VRRig FindBotRig(Part[] others)
             {
-                if (legs != null)
-                    Object.Destroy(legs.Holder);
-                legs = LagGhost.Create(source, true);
-                legsSource = source;
+                if (Fits(botRig)) return botRig;
+                return Players.ActiveRigs.Where(rig => Fits(rig) && others.All(other => other == this || other.botRig != rig))
+                    .OrderBy(rig => Quaternion.Angle(rig.syncRotation, pose.rotation) / 60f + (rig.syncPos - pose.position).magnitude).FirstOrDefault();
             }
 
-            legs.Skin.sharedMaterials = source.mainSkin.sharedMaterials;
-            legs.Skin.gameObject.layer = rig.mainSkin.gameObject.layer;
-            LagGhost.Place(legs, source, pose);
-        }
+            // Nobody else has their head tucked into their chest this close to us.
+            private bool Fits(VRRig rig) =>
+                rig != null && !rig.isLocal && Players.IsActiveRig(rig)
+                && Quaternion.Angle(rig.head.syncRotation, pose.head) < 30f
+                && (rig.syncPos - pose.position).sqrMagnitude < 9f;
 
-        private static VRRig FindBotRig()
-        {
-            if (Fits(botRig)) return botRig;
-            return Players.ActiveRigs.FirstOrDefault(Fits);
-        }
-
-        // Nobody else hangs upside down right where our legs are.
-        private static bool Fits(VRRig rig) =>
-            rig != null && !rig.isLocal && Players.IsActiveRig(rig)
-            && Quaternion.Angle(rig.syncRotation, lastLegs.rotation) < 60f
-            && (rig.syncPos - lastLegs.position).sqrMagnitude < 9f;
-
-        private static void HideRig(VRRig rig, bool hidden)
-        {
-            if (rig == null) return;
-            rig.mainSkin.forceRenderingOff = hidden;
-            if (rig.faceSkin != null)
-                rig.faceSkin.forceRenderingOff = hidden;
-        }
-
-        private static void RemoveLegs()
-        {
-            HideRig(botRig, false);
-            botRig = legsSource = null;
-            if (legs != null)
-                Object.Destroy(legs.Holder);
-            legs = null;
+            private static void HideRig(VRRig rig, bool hidden)
+            {
+                if (rig == null) return;
+                rig.mainSkin.forceRenderingOff = hidden;
+                if (rig.faceSkin != null)
+                    rig.faceSkin.forceRenderingOff = hidden;
+            }
         }
 
         /// <summary>Holds you up at the height of a person and walks you around.</summary>
@@ -516,7 +561,7 @@ namespace iiMenu.Modules.Classes
 
             private void FixedUpdate()
             {
-                if (animation == null || Movement.SourceNoclip || Movement.FortniteEmotes.Detached || OtherMovement("WASD Fly"))
+                if (!HeldUp || Movement.SourceNoclip || Movement.FortniteEmotes.Detached || OtherMovement("WASD Fly"))
                 {
                     crouched = 0f;
                     Grounded = false;
@@ -568,7 +613,7 @@ namespace iiMenu.Modules.Classes
                 bool wanted = WalksItself && !Emoting && !menu && !References.Player.disableMovement && (UnityInput.GetKey(Key.LeftCtrl) || rightJoystickClick);
                 float before = crouched;
                 if (wanted || !Physics.SphereCast(References.HeadCollider.transform.position, LegRadius, Vector3.up, out RaycastHit _, 0.15f, layers, QueryTriggerInteraction.Ignore))
-                    crouched = Mathf.MoveTowards(crouched, wanted ? CrouchDepth : 0f, CrouchRate * Time.fixedDeltaTime);
+                    crouched = Mathf.MoveTowards(crouched, wanted ? MechRig.Enabled ? MechCrouchDepth : CrouchDepth : 0f, CrouchRate * Time.fixedDeltaTime);
                 return (before - crouched) / Time.fixedDeltaTime;
             }
 

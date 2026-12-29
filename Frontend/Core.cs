@@ -677,7 +677,7 @@ namespace iiMenu.Frontend
                         legacyGhostViewRight.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
                     }
 
-                    if ((!References.LocalRig.enabled || ghostException) && !disableGhostview && !HumanRig.Standing)
+                    if ((!References.LocalRig.enabled || ghostException) && !disableGhostview && !HumanRig.HeldUp)
                     {
                         Color color = Manager.GetIndex("Swap Ghostview Colors").enabled ? buttonColors[1].GetCurrentColor() : backgroundColor.GetCurrentColor();
 

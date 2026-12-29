@@ -790,7 +790,9 @@ namespace iiMenu.Libraries.Networking
                     {
                         case "state": state = JsonUtility.FromJson<State>(data); break;
                         case "legs":
-                            legs = Files.FromJson<HumanRig.LegsPacket>(data);
+                            HumanRig.LegsPacket next = Files.FromJson<HumanRig.LegsPacket>(data);
+                            if (next.part != slot.i) break;
+                            legs = next;
                             legsArrived = Time.unscaledTime;
                             legsPending = true;
                             break;
@@ -1022,11 +1024,11 @@ namespace iiMenu.Libraries.Networking
                 }
             }
 
-            // Our rig is the legs of the main client's human rig for as long as they keep coming in.
+            // Our rig is the legs of the main client's human rig, or a part of its mech, for as long as they keep coming in.
             private static bool PlayLegs()
             {
                 VRRig rig = References.LocalRig;
-                if (legs == null || slot.i != 0 || Time.unscaledTime > legsArrived + 0.5f)
+                if (legs == null || legs.part != slot.i || Time.unscaledTime > legsArrived + 0.5f)
                 {
                     if (playingLegs)
                     {
