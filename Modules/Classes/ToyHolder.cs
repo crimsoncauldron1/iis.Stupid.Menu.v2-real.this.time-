@@ -54,7 +54,7 @@ namespace iiMenu.Modules.Classes
         private readonly float[] struck = new float[8];
         private readonly IToyTarget[] struckTargets = new IToyTarget[8];
         private int nextStruck;
-        private float clangAt, swingAt;
+        private float clangAt, swingAt, beamSentAt;
 
         private ToyHolder(bool isLeft) => this.isLeft = isLeft;
 
@@ -73,7 +73,6 @@ namespace iiMenu.Modules.Classes
         {
             running = true;
             ToyWorld.Use(User);
-            ToyShots.Enable();
         }
 
         /// <summary>Turns the sandbox on if needed, then puts something in it.</summary>
@@ -129,6 +128,30 @@ namespace iiMenu.Modules.Classes
             loop = null;
         }
 
+        /// <summary>The look of a weapon, with the sound it keeps making if it has one.</summary>
+        public static void MakeModel(ToyWeapon weapon, out GameObject model, out GameObject spinner, out AudioSource loop)
+        {
+            ToyMesh mesh = new ToyMesh();
+            weapon.build(mesh);
+            model = mesh.Make("iiMenu_Weapon", ToyWorld.Root);
+            spinner = null;
+            loop = null;
+
+            if (weapon.spin != null)
+            {
+                ToyMesh turning = new ToyMesh();
+                weapon.spin(turning);
+                spinner = turning.Make("Spin", model.transform);
+                spinner.transform.localPosition = weapon.spinAt;
+            }
+
+            if (weapon.fire != ToyFire.Beam && weapon.sound != "hum")
+                return;
+            loop = ToyWorld.Speaker("Loop", model.transform);
+            loop.clip = ToyKit.Sound(weapon.sound);
+            loop.loop = true;
+        }
+
         private void Build(int index)
         {
             Remove();
@@ -138,17 +161,7 @@ namespace iiMenu.Modules.Classes
             reloadUntil = 0f;
             thrownAt = -1f;
 
-            ToyMesh mesh = new ToyMesh();
-            weapon.build(mesh);
-            model = mesh.Make("iiMenu_Weapon", ToyWorld.Root);
-
-            if (weapon.spin != null)
-            {
-                ToyMesh turning = new ToyMesh();
-                weapon.spin(turning);
-                spinner = turning.Make("Spin", model.transform);
-                spinner.transform.localPosition = weapon.spinAt;
-            }
+            MakeModel(weapon, out model, out spinner, out loop);
 
             if (weapon.magazine > 0)
             {
@@ -176,13 +189,6 @@ namespace iiMenu.Modules.Classes
                 trail.endWidth = 0f;
                 trail.startColor = weapon.color;
                 trail.endColor = new Color(weapon.color.r, weapon.color.g, weapon.color.b, 0f);
-            }
-
-            if (weapon.fire == ToyFire.Beam || weapon.sound == "hum")
-            {
-                loop = ToyWorld.Speaker("Loop", model.transform);
-                loop.clip = ToyKit.Sound(weapon.sound);
-                loop.loop = true;
             }
 
             if (weapon.scopeAt != Vector3.zero)
@@ -316,6 +322,8 @@ namespace iiMenu.Modules.Classes
                 ToyPlayer.StyleText(counter, reloading ? "..." : ammo.ToString());
 
             RenderScope();
+            if (model.transform.localScale.x > 0.001f)
+                ToyNet.Hold(isLeft ? 0 : 1, (byte)index, model.transform, loop != null ? loop.isPlaying : trigger && !reloading);
         }
 
         private void RenderScope()
@@ -390,7 +398,7 @@ namespace iiMenu.Modules.Classes
                     Flash(muzzle, forward, scale);
                     ToyWorld.Play(weapon.sound, muzzle, 0.8f, weapon.pitch > 0f ? weapon.pitch * Random.Range(0.95f, 1.05f) : 0f);
                     for (int i = 0; i < weapon.pellets; i++)
-                        Bullet(start, muzzle, Quaternion.LookRotation(forward) * Quaternion.Euler(Random.insideUnitCircle * weapon.spread) * Vector3.forward, scale, i < 4);
+                        Bullet(start, muzzle, Quaternion.LookRotation(forward) * Quaternion.Euler(Random.insideUnitCircle * weapon.spread) * Vector3.forward, scale, i < 4, i == 0);
                     break;
                 case ToyFire.Shot:
                     Flash(muzzle, forward, scale);
@@ -423,13 +431,16 @@ namespace iiMenu.Modules.Classes
 
         private static readonly RaycastHit[] pierced = new RaycastHit[16];
 
-        private void Bullet(Vector3 start, Vector3 muzzle, Vector3 way, float scale, bool shown)
+        private void Bullet(Vector3 start, Vector3 muzzle, Vector3 way, float scale, bool shown, bool first)
         {
             const float range = 200f;
             bool any = Physics.Raycast(start, way, out RaycastHit hit, range, ToyPlayer.MapMask | ToyPlayer.PropMask, QueryTriggerInteraction.Ignore);
             Vector3 end = any ? hit.point : start + way * range;
             if (shown)
+            {
                 ToyWorld.Trace(muzzle, end, new Color(weapon.color.r, weapon.color.g, weapon.color.b, 0.8f), 0.008f, 0.07f);
+                ToyNet.Fired((byte)built, first, any && ToyWorld.TargetOf(hit.collider) == null, muzzle, end);
+            }
             if (any)
                 Impact(hit, way, weapon.damage, 3f, 0.07f * scale);
         }
@@ -459,6 +470,11 @@ namespace iiMenu.Modules.Classes
             ToyWorld.Trace(muzzle, end, weapon.color, 0.022f, 0.09f);
             ToyWorld.Trace(muzzle, end, Color.white, 0.008f, 0.09f);
             ToyWorld.Puff(muzzle, Vector3.zero, weapon.color, 0.1f * scale, 0.05f);
+            if (Time.time > beamSentAt + 0.09f)
+            {
+                beamSentAt = Time.time;
+                ToyNet.Fired((byte)built, true, any, muzzle, end);
+            }
             if (!any)
                 return;
             ToyWorld.Light(hit.point, hit.normal, weapon.color, 0.7f, 0.1f);
@@ -483,6 +499,7 @@ namespace iiMenu.Modules.Classes
             Vector3 end = start + forward * reach;
             ToyWorld.Trace(muzzle, end, weapon.color, 0.06f, 0.4f);
             ToyWorld.Trace(muzzle, end, Color.white, 0.02f, 0.25f);
+            ToyNet.Fired((byte)built, true, reach < 300f, muzzle, end);
             Vector3 side = Vector3.Cross(forward, Vector3.up).normalized;
             for (int i = 0; i < 30; i++)
                 ToyWorld.Puff(muzzle + forward * (Mathf.Min(reach, 24f) * i / 30f) + Quaternion.AngleAxis(i * 40f, forward) * side * 0.08f, Vector3.zero, weapon.color, 0.07f, 0.5f);
@@ -524,6 +541,7 @@ namespace iiMenu.Modules.Classes
                     break;
                 Vector3 to = best.Center;
                 ToyWorld.Bolt(from, to, weapon.color, 0.018f, 0.1f);
+                ToyNet.Fired((byte)built, jumps == 0, false, from, to);
                 ToyWorld.Sparks(to, Vector3.zero, weapon.color, 3, 2f);
                 before = last;
                 last = best;
@@ -535,7 +553,9 @@ namespace iiMenu.Modules.Classes
                 return;
             Vector3 stray = Quaternion.LookRotation(forward) * Quaternion.Euler(Random.insideUnitCircle * 14f) * Vector3.forward;
             bool any = Physics.Raycast(muzzle, stray, out RaycastHit hit, range * 0.6f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
-            ToyWorld.Bolt(muzzle, any ? hit.point : muzzle + stray * (range * 0.4f), weapon.color, 0.014f, 0.08f);
+            Vector3 strayEnd = any ? hit.point : muzzle + stray * (range * 0.4f);
+            ToyWorld.Bolt(muzzle, strayEnd, weapon.color, 0.014f, 0.08f);
+            ToyNet.Fired((byte)built, true, false, muzzle, strayEnd);
             if (any)
                 ToyWorld.Light(hit.point, hit.normal, weapon.color, 0.8f, 0.12f);
         }
@@ -609,7 +629,9 @@ namespace iiMenu.Modules.Classes
                         float power = Mathf.Clamp(speed / 6f, 0.35f, 1.6f);
                         target.Hit(new ToyHit { point = point, push = way * (power * (weapon.fire == ToyFire.Shield ? 9f : 5f)), damage = weapon.damage * power, melee = true });
                         ToyWorld.Sparks(point, way * 0.5f, new Color(1f, 0.95f, 0.8f), 6, 3f);
-                        ToyWorld.Play(weapon.name == "Frying Pan" || weapon.fire == ToyFire.Shield ? "clang" : "thud", point, 0.8f);
+                        bool clang = weapon.name == "Frying Pan" || weapon.fire == ToyFire.Shield;
+                        ToyWorld.Play(clang ? "clang" : "thud", point, 0.8f);
+                        ToyNet.Struck(clang, point);
                         ToyPlayer.Vibrate(isLeft, 1.2f, 0.07f);
                     }
                 }
@@ -620,6 +642,7 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Play(weapon.name == "Bat" ? "thud" : "clang", wall.point, 0.45f, weapon.name == "Frying Pan" ? 0.8f : 1.4f);
                     ToyWorld.Sparks(wall.point, wall.normal, new Color(1f, 0.8f, 0.4f), 10, 3f, 0.014f, 0.35f);
                     ToyWorld.Mark(wall.point, wall.normal, 0.1f * scale);
+                    ToyNet.Struck(weapon.name != "Bat", wall.point);
                     ToyPlayer.Vibrate(isLeft, 0.8f, 0.04f);
                 }
             }

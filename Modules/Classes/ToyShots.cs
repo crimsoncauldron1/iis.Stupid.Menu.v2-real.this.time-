@@ -24,6 +24,8 @@ using UnityEngine;
 
 namespace iiMenu.Modules.Classes
 {
+    public enum ToyEnd : byte { Quiet, Small, Hole, Nuke }
+
     /// <summary>Rockets, grenades, plasma, charges and black holes in flight.</summary>
     public static class ToyShots
     {
@@ -37,7 +39,9 @@ namespace iiMenu.Modules.Classes
             public GameObject visual;
             public Vector3 position, velocity, anchorPoint, spin;
             public Transform anchor;
-            public bool stuck, hadAnchor;
+            public bool stuck, hadAnchor, waiting;
+            public int owner;
+            public ushort id;
             public float age, holeAge, beepAt, trailAt, pullAt;
         }
 
@@ -50,34 +54,70 @@ namespace iiMenu.Modules.Classes
             {
                 int count = 0;
                 foreach (Shot shot in shots)
-                    if (shot.spec.remote)
+                    if (shot.spec.remote && shot.owner == 0)
                         count++;
                 return count;
             }
         }
 
-        public static void Enable()
-        {
-            ToyWorld.Tick -= Update;
-            ToyWorld.Tick += Update;
-        }
+        public static void Disable() => RemoveFrom(0);
 
-        public static void Disable()
+        /// <summary>Removes the shots of one player. Your own are 0.</summary>
+        public static void RemoveFrom(int owner)
         {
+            for (int i = shots.Count - 1; i >= 0; i--)
+                if (shots[i].owner == owner)
+                    Remove(i);
+            if (shots.Count > 0)
+                return;
             ToyWorld.Tick -= Update;
-            foreach (Shot shot in shots)
-                if (shot.visual != null)
-                    Object.Destroy(shot.visual);
-            shots.Clear();
             if (holeSound != null)
                 Object.Destroy(holeSound.gameObject);
             holeSound = null;
         }
 
+        public static int CountOf(int owner)
+        {
+            int count = 0;
+            foreach (Shot shot in shots)
+                if (shot.owner == owner)
+                    count++;
+            return count;
+        }
+
+        /// <summary>A friend's shot came to its end. Only the look of it happens here, since the friend works out what it hit.</summary>
+        public static void EndGuest(int owner, ushort id, Vector3 position, ToyEnd how)
+        {
+            int index = shots.FindIndex(shot => shot.owner == owner && shot.id == id);
+            if (index < 0)
+                return;
+            Shot found = shots[index];
+            found.position = position;
+            if (how == ToyEnd.Hole)
+            {
+                found.holeAge = 0.001f;
+                return;
+            }
+            Remove(index);
+            if (how == ToyEnd.Nuke)
+                Mushroom(position);
+            else if (how == ToyEnd.Small)
+                Splash(found);
+        }
+
         public static void Launch(ToyWeapon weapon, Vector3 position, Quaternion rotation, Vector3 velocity, float scale)
         {
-            if (shots.Count >= Most)
-                Remove(0);
+            ushort id = ToyNet.NextId();
+            Launch(weapon, position, rotation, velocity, scale, 0, id);
+            ToyNet.Launched(id, weapon, position, rotation, velocity, scale);
+        }
+
+        public static void Launch(ToyWeapon weapon, Vector3 position, Quaternion rotation, Vector3 velocity, float scale, int owner, ushort id)
+        {
+            ToyWorld.Tick -= Update;
+            ToyWorld.Tick += Update;
+            if (CountOf(owner) >= Most)
+                Remove(shots.FindIndex(shot => shot.owner == owner));
 
             ToyShotSpec spec = weapon.shot;
             GameObject visual;
@@ -110,14 +150,14 @@ namespace iiMenu.Modules.Classes
             }
 
             visual.transform.SetPositionAndRotation(position, rotation);
-            shots.Add(new Shot { weapon = weapon, spec = spec, visual = visual, position = position, velocity = velocity, spin = weapon.fire == ToyFire.Throw ? Random.insideUnitSphere * 400f : Vector3.zero });
+            shots.Add(new Shot { weapon = weapon, spec = spec, visual = visual, position = position, velocity = velocity, spin = weapon.fire == ToyFire.Throw ? Random.insideUnitSphere * 400f : Vector3.zero, owner = owner, id = id });
         }
 
         public static void Detonate()
         {
             float wait = 0f;
             for (int i = shots.Count - 1; i >= 0; i--)
-                if (shots[i].spec.remote)
+                if (shots[i].spec.remote && shots[i].owner == 0)
                 {
                     Shot shot = shots[i];
                     shot.spec = new ToyShotSpec { sticky = true, blast = shot.spec.blast, size = shot.spec.size, fuse = shot.age + wait };
@@ -127,6 +167,8 @@ namespace iiMenu.Modules.Classes
 
         private static void Remove(int index)
         {
+            if (shots[index].owner == 0)
+                ToyNet.ShotEnded(shots[index].id, shots[index].position, ToyEnd.Quiet);
             if (shots[index].visual != null)
                 Object.Destroy(shots[index].visual);
             shots.RemoveAt(index);
@@ -143,18 +185,27 @@ namespace iiMenu.Modules.Classes
                 if (shot.holeAge > 0f)
                 {
                     hole = true;
-                    if (!PullHole(shot, delta))
+                    if (PullHole(shot, delta))
+                        continue;
+                    if (shot.owner == 0)
                         End(i, shot);
+                    else
+                        Remove(i);
                     continue;
                 }
 
                 shot.age += delta;
+                // A friend's shot waits here for the friend to say where it ended
+                if (shot.owner != 0 && shot.age > shot.spec.fuse + 1.5f)
+                {
+                    Remove(i);
+                    continue;
+                }
+                if (shot.waiting || shot.owner != 0 && shot.age >= shot.spec.fuse)
+                    continue;
                 if (shot.age >= shot.spec.fuse)
                 {
-                    if (shot.spec.hole)
-                        shot.holeAge = 0.001f;
-                    else
-                        End(i, shot);
+                    Finish(i, shot);
                     continue;
                 }
 
@@ -162,10 +213,13 @@ namespace iiMenu.Modules.Classes
                 {
                     if (Fly(shot, delta, out bool impact) && impact)
                     {
-                        if (shot.spec.hole)
-                            shot.holeAge = 0.001f;
+                        if (shot.owner == 0)
+                            Finish(i, shot);
                         else
-                            End(i, shot);
+                        {
+                            shot.waiting = true;
+                            shot.age = Mathf.Max(shot.age, shot.spec.fuse - 0.5f);
+                        }
                         continue;
                     }
                 }
@@ -290,7 +344,7 @@ namespace iiMenu.Modules.Classes
             {
                 shot.pullAt = Time.time + 0.1f;
                 ToyWorld.Shake(shot.position, 0.15f, 8f);
-                for (int i = ToyWorld.Targets.Count - 1; i >= 0; i--)
+                for (int i = shot.owner == 0 ? ToyWorld.Targets.Count - 1 : -1; i >= 0; i--)
                 {
                     if (i >= ToyWorld.Targets.Count)
                         continue;
@@ -305,8 +359,28 @@ namespace iiMenu.Modules.Classes
             return shot.holeAge < HoleSeconds;
         }
 
+        private static void Finish(int index, Shot shot)
+        {
+            if (!shot.spec.hole)
+            {
+                End(index, shot);
+                return;
+            }
+            shot.holeAge = 0.001f;
+            ToyNet.ShotEnded(shot.id, shot.position, ToyEnd.Hole);
+        }
+
+        private static void Splash(Shot shot)
+        {
+            ToyWorld.Play("thud", shot.position, 0.5f, 1.6f);
+            ToyWorld.Puff(shot.position, Vector3.zero, shot.weapon.color, 0.6f, 0.15f);
+            ToyWorld.Sparks(shot.position, Vector3.zero, shot.weapon.color, 10, 3f);
+        }
+
         private static void End(int index, Shot shot)
         {
+            bool small = !shot.spec.nuke && !shot.spec.hole && shot.spec.blast < 1f;
+            ToyNet.ShotEnded(shot.id, shot.position, shot.spec.nuke ? ToyEnd.Nuke : small ? ToyEnd.Small : ToyEnd.Quiet);
             shots.RemoveAt(index);
             if (shot.visual != null)
                 Object.Destroy(shot.visual);
@@ -329,9 +403,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            ToyWorld.Play("thud", shot.position, 0.5f, 1.6f);
-            ToyWorld.Puff(shot.position, Vector3.zero, shot.weapon.color, 0.6f, 0.15f);
-            ToyWorld.Sparks(shot.position, Vector3.zero, shot.weapon.color, 10, 3f);
+            Splash(shot);
             for (int i = ToyWorld.Targets.Count - 1; i >= 0; i--)
                 if (i < ToyWorld.Targets.Count && Vector3.Distance(ToyWorld.Targets[i].Center, shot.position) < shot.spec.blast + 0.3f)
                     ToyWorld.Targets[i].Hit(new ToyHit { point = shot.position, push = shot.velocity.normalized * 2f, damage = shot.weapon.damage });
@@ -340,6 +412,11 @@ namespace iiMenu.Modules.Classes
         private static void Nuke(Vector3 position, float radius, float damage)
         {
             ToyWorld.Explode(position, radius, damage, true);
+            Mushroom(position);
+        }
+
+        private static void Mushroom(Vector3 position)
+        {
             Color fire = new Color(1f, 0.55f, 0.18f, 0.95f), smoke = new Color(0.32f, 0.27f, 0.24f, 0.85f);
             for (int burst = 0; burst < 24; burst++)
             {

@@ -151,6 +151,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             UpdateGuns();
+            ToyNet.Update();
 
             List<VRRig> toRemoveRigs = new List<VRRig>();
 
@@ -904,6 +905,11 @@ namespace iiMenu.Libraries.Networking
                         case "gunDespawn":
                             {
                                 RemoveGun(senderRig);
+                                break;
+                            }
+                        case "toys":
+                            {
+                                ToyNet.Receive(data.Sender, senderRig, args[1] as byte[]);
                                 break;
                             }
                         case "sendProjectile":

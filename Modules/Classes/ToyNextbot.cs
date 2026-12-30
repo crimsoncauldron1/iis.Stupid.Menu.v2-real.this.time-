@@ -130,13 +130,45 @@ namespace iiMenu.Modules.Classes
                 return loaded == null ? $"Could not load {name}." : "There is no room for it here.";
             }
 
+            ToyNextbot bot = Create(loaded);
+            bot.Place(spot);
+            ToyHunters.Add(bot);
+            return null;
+        }
+
+        private static ToyNextbot Create(Face loaded)
+        {
             GameObject holder = new GameObject("iiMenu_Nextbot") { layer = ToyPlayer.PropLayer };
             holder.transform.SetParent(ToyWorld.Root, false);
             ToyNextbot bot = holder.AddComponent<ToyNextbot>();
             bot.Build(loaded);
-            bot.Place(spot);
-            ToyHunters.Add(bot);
-            return null;
+            return bot;
+        }
+
+        public const byte GuestKind = 10;
+        public override byte NetKind => GuestKind;
+        public override int NetName => Hash(face.name);
+
+        private static int Hash(string name)
+        {
+            uint hash = 2166136261;
+            foreach (char letter in name.ToLowerInvariant())
+                hash = (hash ^ letter) * 16777619;
+            return (int)hash;
+        }
+
+        // Friends only send which picture it is, so one you do not have in your own folder shows as a built in face
+        public static ToyNextbot SpawnGuest(int name)
+        {
+            string found = Names().FirstOrDefault(file => Hash(file) == name) ?? builtIn[(name & 0x7fffffff) % builtIn.Length];
+            Face loaded;
+            try { loaded = Load(found); }
+            catch (Exception exception)
+            {
+                Logs.LogError($"Could not load nextbot {found}: {exception.Message}");
+                loaded = Load(builtIn[0]);
+            }
+            return Create(loaded);
         }
 
         private static Face Load(string name)

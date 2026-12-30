@@ -33,6 +33,7 @@ namespace iiMenu.Modules.Classes
         private const int Most = 40;
         private static readonly List<ToyProp> all = new List<ToyProp>();
         public static int Score { get; private set; }
+        public static IReadOnlyList<ToyProp> Own => all;
 
         private Kind kind;
         private Rigidbody body;
@@ -41,12 +42,23 @@ namespace iiMenu.Modules.Classes
         private Quaternion homeRotation;
         private bool broken;
 
+        // A copy of a friend's prop. The friend's game moves it, and this one only follows
+        public int Owner;
+        public ushort Id;
+        public float SeenAt, SentAt;
+        public bool Guest => Owner != 0;
+        public Kind What => kind;
+        public bool Hidden { get; private set; }
+        public bool SentHidden { get; private set; }
+        private Vector3 sentPosition;
+        private Quaternion sentRotation;
+
         public Vector3 Center => transform.TransformPoint(kind == Kind.Dummy ? Vector3.up * 0.55f : Vector3.zero);
 
-        public static ToyProp Spawn(Kind kind, Vector3 position, Quaternion rotation)
+        public static ToyProp Spawn(Kind kind, Vector3 position, Quaternion rotation, int owner = 0)
         {
             all.RemoveAll(prop => prop == null);
-            if (all.Count >= Most)
+            if (owner == 0 && all.Count >= Most)
                 all[0].Remove();
 
             ToyMesh mesh = new ToyMesh();
@@ -140,7 +152,19 @@ namespace iiMenu.Modules.Classes
 
             prop.home = position;
             prop.homeRotation = rotation;
-            all.Add(prop);
+            prop.Owner = owner;
+            if (owner == 0)
+            {
+                prop.Id = ToyNet.NextId();
+                all.Add(prop);
+            }
+            else
+            {
+                prop.body.isKinematic = true;
+                prop.body.interpolation = RigidbodyInterpolation.None;
+                prop.sentPosition = position;
+                prop.sentRotation = rotation;
+            }
             ToyWorld.Targets.Add(prop);
             return prop;
         }
@@ -195,8 +219,75 @@ namespace iiMenu.Modules.Classes
             return 2;
         }
 
+        /// <summary>True when it moved since the last time it was sent.</summary>
+        public bool Moved => (transform.position - sentPosition).sqrMagnitude > 0.0004f || Quaternion.Angle(transform.rotation, sentRotation) > 1.5f;
+
+        public void MarkSent()
+        {
+            SentAt = Time.unscaledTime;
+            SentHidden = Hidden;
+            sentPosition = transform.position;
+            sentRotation = transform.rotation;
+        }
+
+        public void Receive(Vector3 position, Quaternion rotation, bool hidden)
+        {
+            SeenAt = Time.unscaledTime;
+            sentPosition = position;
+            sentRotation = rotation;
+            if (hidden == Hidden)
+                return;
+            if (hidden)
+                Break(Vector3.zero);
+            Hide(hidden);
+            transform.SetPositionAndRotation(position, rotation);
+        }
+
+        private void Follow()
+        {
+            float blend = (transform.position - sentPosition).sqrMagnitude > 9f ? 1f : 1f - Mathf.Exp(-14f * Time.deltaTime);
+            transform.SetPositionAndRotation(Vector3.Lerp(transform.position, sentPosition, blend), Quaternion.Slerp(transform.rotation, sentRotation, blend));
+        }
+
+        private void Hide(bool hide)
+        {
+            Hidden = hide;
+            GetComponent<Renderer>().enabled = !hide;
+            foreach (Collider part in GetComponents<Collider>())
+                part.enabled = !hide;
+        }
+
+        private void Break(Vector3 push)
+        {
+            if (kind == Kind.Barrel)
+                return;
+            if (kind == Kind.Dummy)
+            {
+                ToyWorld.Play("break", transform.position);
+                ToyWorld.Sparks(Center, Vector3.up * 0.4f, new Color(0.9f, 0.78f, 0.55f), 24, 4f, 0.06f, 0.9f);
+                ToyWorld.Puff(Center, Vector3.zero, new Color(0.9f, 0.82f, 0.65f, 0.7f), 0.9f, 0.6f);
+                return;
+            }
+            bool glass = kind == Kind.Bottle;
+            ToyWorld.Play("break", transform.position, 0.8f, glass ? 2.2f : 0f);
+            ToyWorld.Sparks(transform.position, push * 0.06f, glass ? new Color(0.4f, 0.8f, 0.5f) : new Color(0.7f, 0.48f, 0.27f), glass ? 14 : 26, 3.5f, glass ? 0.03f : 0.08f, 1.1f);
+        }
+
+        public void RemoveGuest(bool broke)
+        {
+            if (broke)
+                Break(Vector3.zero);
+            Remove();
+        }
+
         public void Hit(ToyHit hit)
         {
+            if (Guest)
+            {
+                if (!Hidden)
+                    ToyNet.Hit(Owner, true, Id, hit);
+                return;
+            }
             if (broken || Time.time < deadUntil)
                 return;
 
@@ -242,22 +333,16 @@ namespace iiMenu.Modules.Classes
                     Remove();
                     break;
                 case Kind.Dummy:
-                    ToyWorld.Play("break", transform.position);
-                    ToyWorld.Sparks(Center, Vector3.up * 0.4f, new Color(0.9f, 0.78f, 0.55f), 24, 4f, 0.06f, 0.9f);
-                    ToyWorld.Puff(Center, Vector3.zero, new Color(0.9f, 0.82f, 0.65f, 0.7f), 0.9f, 0.6f);
+                    Break(hit.push);
                     health = 100f;
                     deadUntil = Time.time + 2f;
                     standUpAt = deadUntil;
-                    GetComponent<Renderer>().enabled = false;
-                    foreach (Collider part in GetComponents<Collider>())
-                        part.enabled = false;
+                    Hide(true);
                     body.isKinematic = true;
                     break;
                 default:
                     broken = true;
-                    bool glass = kind == Kind.Bottle;
-                    ToyWorld.Play("break", transform.position, 0.8f, glass ? 2.2f : 0f);
-                    ToyWorld.Sparks(transform.position, hit.push * 0.06f, glass ? new Color(0.4f, 0.8f, 0.5f) : new Color(0.7f, 0.48f, 0.27f), glass ? 14 : 26, 3.5f, glass ? 0.03f : 0.08f, 1.1f);
+                    Break(hit.push);
                     Remove();
                     break;
             }
@@ -267,6 +352,12 @@ namespace iiMenu.Modules.Classes
         {
             if (!ToyPlayer.Ready)
                 return;
+
+            if (Guest)
+            {
+                Follow();
+                return;
+            }
 
             if (transform.position.y < ToyPlayer.Head.y - 80f || (transform.position - ToyPlayer.Head).sqrMagnitude > 62500f)
             {
@@ -282,24 +373,24 @@ namespace iiMenu.Modules.Classes
             transform.SetPositionAndRotation(home, homeRotation);
             body.position = home;
             body.rotation = homeRotation;
-            GetComponent<Renderer>().enabled = true;
-            foreach (Collider part in GetComponents<Collider>())
-                part.enabled = true;
+            Hide(false);
             body.isKinematic = false;
             body.linearVelocity = body.angularVelocity = Vector3.zero;
         }
 
         private void Remove()
         {
-            all.Remove(this);
-            ToyWorld.Targets.Remove(this);
+            Forget();
             Destroy(gameObject);
         }
 
-        private void OnDestroy()
+        private void Forget()
         {
-            all.Remove(this);
+            if (all.Remove(this))
+                ToyNet.PropGone(Id, broken);
             ToyWorld.Targets.Remove(this);
         }
+
+        private void OnDestroy() => Forget();
     }
 }

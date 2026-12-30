@@ -25,33 +25,32 @@ using UnityEngine;
 namespace iiMenu.Modules.Classes
 {
     /// <summary>Where the player has been. The player fit through all of it, so it is a path that always works.</summary>
-    public static class ToyTrail
+    public sealed class ToyTrail
     {
         private const int Size = 240;
         private const float Spacing = 0.8f;
-        private static readonly Vector3[] points = new Vector3[Size];
-        private static readonly bool[] onGround = new bool[Size];
-        private static float nextCheck;
+        private readonly Vector3[] points = new Vector3[Size];
+        private readonly bool[] onGround = new bool[Size];
+        private float nextCheck;
 
         /// <summary>Counts up forever. Point i is still remembered while i is at least Oldest.</summary>
-        public static int Count { get; private set; }
-        public static int Oldest => Mathf.Max(0, Count - Size);
-        public static Vector3 Get(int index) => points[index % Size];
-        public static bool Ground(int index) => onGround[index % Size];
+        public int Count { get; private set; }
+        public int Oldest => Mathf.Max(0, Count - Size);
+        public Vector3 Get(int index) => points[index % Size];
+        public bool Ground(int index) => onGround[index % Size];
 
-        public static void Clear()
+        public void Clear()
         {
             Count = 0;
             nextCheck = 0f;
         }
 
-        public static void Record()
+        public void Record(Vector3 head)
         {
             if (Time.time < nextCheck)
                 return;
             nextCheck = Time.time + 0.08f;
 
-            Vector3 head = ToyPlayer.Head;
             bool ground = Physics.Raycast(head, Vector3.down, out RaycastHit floor, 1.8f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
             Vector3 point = ground ? floor.point : head + Vector3.down * 0.4f;
             if (Count > 0)
@@ -71,6 +70,43 @@ namespace iiMenu.Modules.Classes
         }
     }
 
+    /// <summary>Someone the monsters can go after: you, or a friend in the room who also has the toys.</summary>
+    public sealed class ToyPrey
+    {
+        private const float Reach = 70f;
+        public static readonly ToyPrey Local = new ToyPrey(null);
+        public static readonly List<ToyPrey> All = new List<ToyPrey> { Local };
+
+        public readonly ToyTrail Trail = new ToyTrail();
+        private readonly VRRig rig;
+        private Vector3 last, velocity;
+        private float safeUntil;
+
+        public ToyPrey(VRRig rig) => this.rig = rig;
+
+        private bool Mine => this == Local;
+        public bool Reachable => Mine || rig != null && rig.gameObject.activeInHierarchy && (Head - ToyPlayer.Head).sqrMagnitude < Reach * Reach;
+        public Vector3 Head => Mine ? ToyPlayer.Head : rig != null ? rig.headMesh.transform.position : last;
+        public Vector3 Forward => Mine ? ToyPlayer.Forward : Look;
+        public Vector3 Eye => Mine ? ToyPlayer.Camera.position : Head;
+        public Vector3 Look => Mine ? ToyPlayer.Camera.forward : rig != null ? rig.headMesh.transform.forward : Vector3.forward;
+        public Vector3 Velocity => Mine ? ToyPlayer.Velocity : velocity;
+        public bool Safe => Time.time < safeUntil;
+
+        public void KeepSafe(float seconds) => safeUntil = Time.time + seconds;
+
+        public void Record(float delta)
+        {
+            Vector3 head = Head;
+            if (!Mine)
+            {
+                velocity = Vector3.Lerp(velocity, Vector3.ClampMagnitude((head - last) / Mathf.Max(delta, 0.001f), 30f), 0.15f);
+                last = head;
+            }
+            Trail.Record(head);
+        }
+    }
+
     /// <summary>Something that hunts the player. It walks, climbs ledges, jumps gaps and falls back to the player's trail, all with a few rays.</summary>
     public abstract class ToyHunter : MonoBehaviour, IToyTarget
     {
@@ -87,6 +123,8 @@ namespace iiMenu.Modules.Classes
         protected Vector3 velocity;
         protected float stunnedUntil, speedScale = 1f;
         protected bool frozen;
+        protected ToyPrey prey = ToyPrey.Local;
+        private float nextPrey;
 
         public float Facing { get; private set; }
         public float Flank;
@@ -143,18 +181,19 @@ namespace iiMenu.Modules.Classes
         #region Finding places
 
         /// <summary>A spot on the ground some way off that the player is not looking at.</summary>
-        public static bool FindSpot(float least, float most, float height, float radius, out Vector3 spot, bool hidden = true)
+        public static bool FindSpot(float least, float most, float height, float radius, out Vector3 spot, bool hidden = true, ToyPrey prey = null)
         {
-            Vector3 head = ToyPlayer.Head;
+            prey = prey ?? ToyPrey.Local;
+            Vector3 head = prey.Head;
             for (int attempt = 0; attempt < 14; attempt++)
             {
                 spot = Vector3.zero;
-                if (ToyTrail.Count > ToyTrail.Oldest + 6 && attempt < 7)
+                if (prey.Trail.Count > prey.Trail.Oldest + 6 && attempt < 7)
                 {
-                    int index = Random.Range(ToyTrail.Oldest, ToyTrail.Count);
-                    if (!ToyTrail.Ground(index))
+                    int index = Random.Range(prey.Trail.Oldest, prey.Trail.Count);
+                    if (!prey.Trail.Ground(index))
                         continue;
-                    spot = ToyTrail.Get(index);
+                    spot = prey.Trail.Get(index);
                     float away = Vector3.Distance(spot, head);
                     if (away < least || away > most * 1.6f)
                         continue;
@@ -177,7 +216,7 @@ namespace iiMenu.Modules.Classes
                 raysLeft--;
                 if (Physics.CheckCapsule(spot + Vector3.up * (radius + 0.15f), spot + Vector3.up * Mathf.Max(radius + 0.2f, height - radius), radius * 0.9f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore))
                     continue;
-                if (hidden && attempt < 11 && Vector3.Dot(ToyPlayer.Forward, (spot - head).normalized) > 0.35f && !Blocked(spot + Vector3.up * height * 0.8f, head))
+                if (hidden && attempt < 11 && Vector3.Dot(prey.Forward, (spot - head).normalized) > 0.35f && !Blocked(spot + Vector3.up * height * 0.8f, head))
                     continue;
                 return true;
             }
@@ -187,19 +226,52 @@ namespace iiMenu.Modules.Classes
 
         protected void Relocate(float least = 9f, float most = 20f)
         {
-            if (!FindSpot(least, most, height, radius, out Vector3 spot))
+            if (!FindSpot(least, most, height, radius, out Vector3 spot, true, prey))
                 return;
             Relocations++;
             Place(spot);
         }
 
-        /// <summary>True when the player has a clear view of it.</summary>
+        /// <summary>True when anyone it could hunt has a clear view of it.</summary>
         protected bool Watched(float angle = 52f)
         {
-            Vector3 eye = ToyPlayer.Camera.position, way = Center - eye;
-            if (Vector3.Angle(ToyPlayer.Camera.forward, way) > angle)
-                return false;
-            return !Blocked(eye, Center) || !Blocked(eye, Eye);
+            foreach (ToyPrey viewer in ToyPrey.All)
+            {
+                Vector3 eye = viewer.Eye, way = Center - eye;
+                if (viewer.Reachable && Vector3.Angle(viewer.Look, way) <= angle && (!Blocked(eye, Center) || !Blocked(eye, Eye)))
+                    return true;
+            }
+            return false;
+        }
+
+        // Stays on whoever it is after until someone else is clearly closer
+        protected void PickPrey()
+        {
+            if (Time.time < nextPrey)
+                return;
+            nextPrey = Time.time + 1f;
+
+            ToyPrey best = ToyPrey.Local;
+            float bestScore = float.MaxValue;
+            foreach (ToyPrey one in ToyPrey.All)
+            {
+                if (!one.Reachable)
+                    continue;
+                float score = Vector3.Distance(one.Head, Position) * (one == prey ? 0.7f : 1f) + (one.Safe ? 40f : 0f);
+                if (score >= bestScore)
+                    continue;
+                best = one;
+                bestScore = score;
+            }
+            if (best == prey)
+                return;
+            prey = best;
+            trailIndex = -1;
+            searched = detours = 0;
+            scentEnd = prey.Trail.Count;
+            lastSeen = prey.Head;
+            closest = 999f;
+            closestAt = Time.time;
         }
 
         #endregion
@@ -211,8 +283,9 @@ namespace iiMenu.Modules.Classes
             if (Time.time < nextThink || raysLeft <= 0)
                 return;
             nextThink = Time.time + 0.18f;
+            PickPrey();
 
-            Vector3 head = ToyPlayer.Head, toPlayer = head - Eye;
+            Vector3 head = prey.Head, toPlayer = head - Eye;
             float distance = toPlayer.magnitude;
             SeesPlayer = distance < keepRange && !Blocked(Eye, head);
 
@@ -222,15 +295,15 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (ToyHunters.Safe)
+            if (prey.Safe)
                 mode = Mode.Rest;
             else if (SeesPlayer)
             {
                 mode = Mode.Chase;
                 lastSeen = head;
-                lastSeenVelocity = ToyPlayer.Velocity;
+                lastSeenVelocity = prey.Velocity;
                 lastSeenAt = Time.time;
-                scentEnd = ToyTrail.Count;
+                scentEnd = prey.Trail.Count;
                 searched = 0;
             }
             else if (mode == Mode.Rest)
@@ -241,7 +314,7 @@ namespace iiMenu.Modules.Classes
             if (followsScent && !SeesPlayer && mode != Mode.Rest)
             {
                 mode = Mode.Search;
-                scentEnd = ToyTrail.Count;
+                scentEnd = prey.Trail.Count;
             }
 
             if (Airborne)
@@ -285,13 +358,13 @@ namespace iiMenu.Modules.Classes
                     return true;
                 }
                 if (!Pounce(head))
-                    FollowTrail(ToyTrail.Count);
+                    FollowTrail(prey.Trail.Count);
                 return true;
             }
 
             if (mode == Mode.Search)
             {
-                if (FollowTrail(Mathf.Min(scentEnd + 2, ToyTrail.Count)))
+                if (FollowTrail(Mathf.Min(scentEnd + 2, prey.Trail.Count)))
                     return true;
                 if (followsScent)
                 {
@@ -329,7 +402,7 @@ namespace iiMenu.Modules.Classes
 
         private bool FollowTrail(int end)
         {
-            int oldest = ToyTrail.Oldest;
+            int oldest = prey.Trail.Oldest;
             if (end - oldest < 2)
                 return false;
 
@@ -339,8 +412,8 @@ namespace iiMenu.Modules.Classes
                 float best = 14f;
                 for (int i = end - 1; i >= oldest; i--)
                 {
-                    float away = Vector3.Distance(ToyTrail.Get(i), Position);
-                    if (away >= best || away > 2f && (raysLeft < 4 || Blocked(Eye, ToyTrail.Get(i) + Vector3.up * 0.5f)))
+                    float away = Vector3.Distance(prey.Trail.Get(i), Position);
+                    if (away >= best || away > 2f && (raysLeft < 4 || Blocked(Eye, prey.Trail.Get(i) + Vector3.up * 0.5f)))
                         continue;
                     best = away * 0.7f;
                     trailIndex = i;
@@ -351,10 +424,10 @@ namespace iiMenu.Modules.Classes
                     return false;
             }
 
-            while (trailIndex < end - 1 && Vector3.Distance(ToyTrail.Get(trailIndex), Position) < 0.9f)
+            while (trailIndex < end - 1 && Vector3.Distance(prey.Trail.Get(trailIndex), Position) < 0.9f)
                 trailIndex++;
 
-            Vector3 node = ToyTrail.Get(trailIndex);
+            Vector3 node = prey.Trail.Get(trailIndex);
             if (trailIndex >= end - 1 && Vector3.Distance(node, Position) < 0.9f)
             {
                 trailIndex = -1;
@@ -364,22 +437,22 @@ namespace iiMenu.Modules.Classes
             for (int skip = 4; skip > 0; skip--)
             {
                 int ahead = trailIndex + skip;
-                if (ahead >= end || !ToyTrail.Ground(ahead) || Mathf.Abs(ToyTrail.Get(ahead).y - Position.y) > StepHeight)
+                if (ahead >= end || !prey.Trail.Ground(ahead) || Mathf.Abs(prey.Trail.Get(ahead).y - Position.y) > StepHeight)
                     continue;
-                if (Blocked(Position + Vector3.up * 0.7f, ToyTrail.Get(ahead) + Vector3.up * 0.7f))
+                if (Blocked(Position + Vector3.up * 0.7f, prey.Trail.Get(ahead) + Vector3.up * 0.7f))
                     continue;
                 trailIndex = ahead;
-                node = ToyTrail.Get(ahead);
+                node = prey.Trail.Get(ahead);
                 break;
             }
 
             goal = node;
             Vector3 way = node - Position;
-            bool steep = Mathf.Abs(way.y) > StepHeight || !ToyTrail.Ground(trailIndex);
+            bool steep = Mathf.Abs(way.y) > StepHeight || !prey.Trail.Ground(trailIndex);
             if (steep && way.magnitude < 9f && !Airborne)
             {
                 Leap(node, 0.3f, Mathf.Max(way.magnitude / Mathf.Max(speed, 3f), 0.18f));
-                clings = !ToyTrail.Ground(trailIndex);
+                clings = !prey.Trail.Ground(trailIndex);
                 trailIndex++;
             }
             return true;
@@ -498,7 +571,7 @@ namespace iiMenu.Modules.Classes
         // Walking back and forth in front of a wall is not being stuck, but it does not get any closer either
         private void CheckApproach()
         {
-            float away = Vector3.Distance(Position, ToyPlayer.Head);
+            float away = Vector3.Distance(Position, prey.Head);
             bool hunting = mode == Mode.Chase || mode == Mode.Search && followsScent;
             if (!hunting || frozen || Time.time < stunnedUntil || away < closest - 1f || away < 3f || trailIndex >= 0 || away > closest + 8f)
             {
@@ -511,7 +584,7 @@ namespace iiMenu.Modules.Classes
             if (Time.time < closestAt + 2.5f + detours * 1.7f)
                 return;
 
-            Vector3 head = ToyPlayer.Head;
+            Vector3 head = prey.Head;
             float up = head.y + 0.5f - Position.y;
             if (up > ClimbHeight && up < 25f && Vector3.ProjectOnPlane(head - Position, Vector3.up).magnitude < 9f)
             {
@@ -548,7 +621,7 @@ namespace iiMenu.Modules.Classes
             checkAt = Time.time + 1.4f;
             float moved = Vector3.Distance(Position, checkPosition);
             checkPosition = Position;
-            bool close = Vector3.Distance(Position, ToyPlayer.Head) < 2.5f && SeesPlayer;
+            bool close = Vector3.Distance(Position, prey.Head) < 2.5f && SeesPlayer;
             if (!wantsToMove || frozen || close || Time.time < stunnedUntil || moved > Mathf.Min(1.1f, speed * speedScale * 0.3f))
             {
                 stuck = 0;
@@ -564,8 +637,8 @@ namespace iiMenu.Modules.Classes
             stuck = 0;
             if (!Watched())
                 Relocate(7f, 16f);
-            else if (ToyTrail.Count > ToyTrail.Oldest)
-                Leap(ToyTrail.Get(ToyTrail.Count - 1), 1.5f, 1f);
+            else if (prey.Trail.Count > prey.Trail.Oldest)
+                Leap(prey.Trail.Get(prey.Trail.Count - 1), 1.5f, 1f);
         }
 
         #endregion
@@ -658,12 +731,74 @@ namespace iiMenu.Modules.Classes
             Facing = Mathf.MoveTowardsAngle(Facing, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 420f * delta);
         }
 
-        protected void FacePlayer(float delta) => Face(Vector3.ProjectOnPlane(ToyPlayer.Head - Position, Vector3.up), delta);
+        protected void FacePlayer(float delta) => Face(Vector3.ProjectOnPlane(prey.Head - Position, Vector3.up), delta);
 
         public void Nudge(Vector3 way)
         {
             if (!Airborne && !frozen)
                 velocity += way;
+        }
+
+        #endregion
+
+        #region Friends
+
+        // A copy of a friend's hunter. The friend's game runs it, and this one only follows
+        public int Owner;
+        public ushort Id;
+        public float SeenAt { get; private set; }
+        public bool Guest => Owner != 0;
+        public bool Dead { get; private set; }
+        private Vector3 sentPosition, sentVelocity;
+        private float sentFacing;
+
+        public abstract byte NetKind { get; }
+        public virtual int NetName => 0;
+        public virtual byte NetSize => 0;
+        public virtual byte NetPose { get => 0; set { } }
+        public Vector3 NetVelocity => Airborne ? Vector3.zero : velocity;
+
+        public void Receive(Vector3 position, Vector3 way, float facing, byte pose)
+        {
+            if (SeenAt == 0f)
+            {
+                Place(position);
+                Facing = facing;
+            }
+            SeenAt = Time.unscaledTime;
+            sentPosition = position;
+            sentVelocity = way;
+            sentFacing = facing;
+            NetPose = pose;
+        }
+
+        public void Follow(float delta)
+        {
+            PickPrey();
+            Vector3 at = sentPosition + sentVelocity * Mathf.Min(Time.unscaledTime - SeenAt, 0.25f);
+            float away = Vector3.Distance(Position, at), blend = 1f - Mathf.Exp(-12f * delta);
+            Position = away > 5f || away > 1.5f && sentVelocity.sqrMagnitude < 0.01f ? at : Vector3.Lerp(Position, at, blend);
+            Facing = Mathf.LerpAngle(Facing, sentFacing, blend);
+            velocity = sentVelocity;
+            Grounded = true;
+            transform.position = Position;
+        }
+
+        protected bool PassOn(ToyHit hit)
+        {
+            if (!Guest)
+                return false;
+            if (hit.damage >= 1f)
+                ToyWorld.Say(Position + Vector3.up * (height + 0.15f), Mathf.RoundToInt(hit.damage).ToString(), Color.white);
+            ToyNet.Hit(Owner, false, Id, hit);
+            return true;
+        }
+
+        public void Vanish()
+        {
+            ToyWorld.Play("break", Center, 0.8f, 0.7f);
+            for (int i = 0; i < 8; i++)
+                ToyWorld.Puff(Center + Random.insideUnitSphere * radius, Random.insideUnitSphere * 2f, new Color(0.75f, 0.75f, 0.8f, 0.8f), height * 0.5f, 0.7f);
         }
 
         #endregion
@@ -686,6 +821,8 @@ namespace iiMenu.Modules.Classes
 
         public virtual void Hit(ToyHit hit)
         {
+            if (PassOn(hit))
+                return;
             health -= hit.damage;
             Vector3 push = Vector3.ProjectOnPlane(hit.push, Vector3.up);
             velocity = Vector3.ClampMagnitude(velocity + push * 1.2f, 14f);
@@ -699,9 +836,8 @@ namespace iiMenu.Modules.Classes
 
         protected virtual void Die()
         {
-            ToyWorld.Play("break", Center, 0.8f, 0.7f);
-            for (int i = 0; i < 8; i++)
-                ToyWorld.Puff(Center + Random.insideUnitSphere * radius, Random.insideUnitSphere * 2f, new Color(0.75f, 0.75f, 0.8f, 0.8f), height * 0.5f, 0.7f);
+            Dead = true;
+            Vanish();
             ToyHunters.Remove(this);
         }
 

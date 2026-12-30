@@ -507,8 +507,10 @@ namespace iiMenu.Modules.Classes
             return Physics.OverlapSphereNonAlloc(position, radius, near, ToyPlayer.PropMask, QueryTriggerInteraction.Collide);
         }
 
-        public static void Explode(Vector3 position, float radius, float damage, bool big = false)
+        public static void Explode(Vector3 position, float radius, float damage, bool big = false, bool guest = false)
         {
+            if (!guest)
+                ToyNet.Exploded(position, radius, big);
             float volume = big ? 1f : Mathf.Clamp01(0.5f + radius * 0.1f);
             Play(big ? "nuke" : "explosion", position, volume);
             Shake(position, big ? 2.5f : Mathf.Clamp(radius * 0.2f, 0.3f, 1.2f), radius * 5f);
@@ -527,7 +529,8 @@ namespace iiMenu.Modules.Classes
             if (ground)
                 Mark(floor.point, floor.normal, radius * 0.9f);
 
-            for (int i = Targets.Count - 1; i >= 0; i--)
+            // Whoever set it off also works out what it hits
+            for (int i = guest ? -1 : Targets.Count - 1; i >= 0; i--)
             {
                 if (i >= Targets.Count)
                     continue;

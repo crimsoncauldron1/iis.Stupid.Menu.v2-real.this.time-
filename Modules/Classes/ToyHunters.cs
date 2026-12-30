@@ -32,11 +32,10 @@ namespace iiMenu.Modules.Classes
     {
         public const string User = "Hunters";
         private const int RaysPerFrame = 70;
-        private const float SafeSeconds = 7f;
+        public const float SafeSeconds = 7f;
 
-        private static readonly List<ToyHunter> all = new List<ToyHunter>();
+        private static readonly List<ToyHunter> all = new List<ToyHunter>(), guests = new List<ToyHunter>();
         private static int turn;
-        private static float safeUntil;
         private static GameObject screen;
         private static Material screenPicture, screenTint;
         private static float screenAge;
@@ -46,22 +45,33 @@ namespace iiMenu.Modules.Classes
         public static float SpeedScale = 1f;
         public static bool CatchRagdoll;
 
-        public static bool Safe => Time.time < safeUntil;
+        public static bool Safe => ToyPrey.Local.Safe;
         public static int Count => all.Count;
         public static IReadOnlyList<ToyHunter> All => all;
         public static bool Full => all.Count >= MostHunters;
 
-        public static bool Add(ToyHunter hunter)
+        public static void Add(ToyHunter hunter)
         {
             if (all.Count == 0)
             {
-                ToyWorld.Tick += Update;
-                ToyTrail.Clear();
-                safeUntil = Time.time + 1.5f;
+                foreach (ToyPrey prey in ToyPrey.All)
+                {
+                    prey.Trail.Clear();
+                    prey.KeepSafe(1.5f);
+                }
             }
-            all.Add(hunter);
+            hunter.Id = ToyNet.NextId();
+            Begin(hunter, all);
+        }
+
+        public static void AddGuest(ToyHunter hunter) => Begin(hunter, guests);
+
+        private static void Begin(ToyHunter hunter, List<ToyHunter> list)
+        {
+            if (all.Count + guests.Count == 0)
+                ToyWorld.Tick += Update;
+            list.Add(hunter);
             ToyWorld.Targets.Add(hunter);
-            return true;
         }
 
         public static void Remove(ToyHunter hunter)
@@ -73,14 +83,16 @@ namespace iiMenu.Modules.Classes
 
         public static void Forget(ToyHunter hunter)
         {
-            if (!all.Remove(hunter))
+            if (all.Remove(hunter))
+                ToyNet.HunterGone(hunter.Id, hunter.Dead);
+            else if (!guests.Remove(hunter))
                 return;
             ToyWorld.Targets.Remove(hunter);
-            if (all.Count > 0)
+            if (all.Count + guests.Count > 0)
                 return;
             ToyWorld.Tick -= Update;
             if (screenShows)
-                ToyWorld.Later(1.6f, () => { if (all.Count == 0) Finish(); });
+                ToyWorld.Later(1.6f, () => { if (all.Count + guests.Count == 0) Finish(); });
             else
                 Finish();
         }
@@ -102,7 +114,9 @@ namespace iiMenu.Modules.Classes
         private static void Update(float delta)
         {
             delta = Mathf.Min(delta, 0.05f);
-            ToyTrail.Record();
+            if (all.Count > 0)
+                foreach (ToyPrey prey in ToyPrey.All)
+                    prey.Record(delta);
             ToyHunter.Budget(RaysPerFrame);
 
             for (int i = 0; i < all.Count; i++)
@@ -130,11 +144,21 @@ namespace iiMenu.Modules.Classes
                     all[b].Nudge(-push);
                 }
 
+            for (int i = 0; i < guests.Count; i++)
+            {
+                guests[i].Follow(delta);
+                guests[i].Animate(delta);
+            }
+
             UpdateScreen(delta);
 
-            if (Safe)
-                return;
-            foreach (ToyHunter hunter in all)
+            if (!Safe && !CatchFrom(all) && ToyNet.HuntMe)
+                CatchFrom(guests);
+        }
+
+        private static bool CatchFrom(List<ToyHunter> hunters)
+        {
+            foreach (ToyHunter hunter in hunters)
             {
                 if (!hunter.Catches())
                     continue;
@@ -142,16 +166,18 @@ namespace iiMenu.Modules.Classes
                 {
                     hunter.Hit(new ToyHit { point = hunter.Center, push = (hunter.Position - ToyPlayer.Head).normalized * 10f, damage = 1f, melee = true });
                     ToyWorld.Play("clang", hunter.Center);
-                    return;
+                    return true;
                 }
                 Caught(hunter);
-                return;
+                return true;
             }
+            return false;
         }
 
         private static void Caught(ToyHunter hunter)
         {
-            safeUntil = Time.time + SafeSeconds;
+            ToyPrey.Local.KeepSafe(SafeSeconds);
+            ToyNet.Caught();
             ToyWorld.Play(hunter.CatchSound, ToyPlayer.Head, 1f, 1f);
             ToyWorld.Shake(ToyPlayer.Head, 1.2f, 5f);
             ToyPlayer.Vibrate(true, 2f, 0.4f);
@@ -330,6 +356,9 @@ namespace iiMenu.Modules.Classes
 
         public static void Enable() => ToyWorld.Use(User);
 
+        public static GameObject Model() => new ToyMesh().Tube(new Vector3(0f, 0f, -0.09f), new Vector3(0f, 0f, 0.07f), 0.017f, 0.017f, ToyKit.Rgb(44, 46, 52), 10).Tube(new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, 0.12f), 0.018f, 0.032f, ToyKit.Rgb(230, 170, 40), 12)
+                .Tube(new Vector3(0f, 0f, 0.12f), new Vector3(0f, 0f, 0.122f), 0.027f, 0.027f, ToyKit.Rgb(255, 250, 225), 12, true).Box(new Vector3(0f, 0.018f, 0.03f), new Vector3(0.01f, 0.006f, 0.02f), ToyKit.Rgb(214, 52, 46)).Make("iiMenu_Flashlight", ToyWorld.Root);
+
         public static void Update()
         {
             if (!ToyPlayer.Ready || !ToyWorld.Exists)
@@ -337,8 +366,7 @@ namespace iiMenu.Modules.Classes
 
             if (model == null)
             {
-                model = new ToyMesh().Tube(new Vector3(0f, 0f, -0.09f), new Vector3(0f, 0f, 0.07f), 0.017f, 0.017f, ToyKit.Rgb(44, 46, 52), 10).Tube(new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, 0.12f), 0.018f, 0.032f, ToyKit.Rgb(230, 170, 40), 12)
-                    .Tube(new Vector3(0f, 0f, 0.12f), new Vector3(0f, 0f, 0.122f), 0.027f, 0.027f, ToyKit.Rgb(255, 250, 225), 12, true).Box(new Vector3(0f, 0.018f, 0.03f), new Vector3(0.01f, 0.006f, 0.02f), ToyKit.Rgb(214, 52, 46)).Make("iiMenu_Flashlight", ToyWorld.Root);
+                model = Model();
                 lamp = new ToyLamp(model.transform, new Vector3(0f, 0f, 0.12f)) { On = wasOn };
             }
 
@@ -354,6 +382,7 @@ namespace iiMenu.Modules.Classes
             }
             triggerHeld = trigger;
             lamp.Update();
+            ToyNet.Hold(2, ToyNet.Lamp, model.transform, lamp.On);
         }
 
         public static void Disable()

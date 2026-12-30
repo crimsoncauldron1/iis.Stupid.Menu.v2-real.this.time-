@@ -24,7 +24,7 @@ using static iiMenu.Modules.Classes.ToyKit;
 
 namespace iiMenu.Modules.Classes
 {
-    /// <summary>A small tank you climb into. Only you see it, but your own gorilla really rides along with it.</summary>
+    /// <summary>A small tank you climb into. Only you and your friends see it, but your own gorilla really rides along with it.</summary>
     public static class ToyTank
     {
         private const float TopSpeed = 7f, TurnSpeed = 75f, HalfWidth = 0.75f, HalfLength = 1.1f, StepHeight = 0.7f;
@@ -38,7 +38,7 @@ namespace iiMenu.Modules.Classes
 
         public static bool Driving { get; private set; }
 
-        private static readonly ToyWeapon shell = new ToyWeapon { name = "Tank Shell", fire = ToyFire.Shot, damage = 160, color = new Color(1f, 0.7f, 0.3f), shot = new ToyShotSpec { speed = 45f, gravity = 0.5f, size = 0.09f, blast = 5.5f, trail = true, fuse = 6f } };
+        public static readonly ToyWeapon Shell = new ToyWeapon { name = "Tank Shell", fire = ToyFire.Shot, damage = 160, color = new Color(1f, 0.7f, 0.3f), shot = new ToyShotSpec { speed = 45f, gravity = 0.5f, size = 0.09f, blast = 5.5f, trail = true, fuse = 6f } };
 
         public static void Spawn()
         {
@@ -46,6 +46,26 @@ namespace iiMenu.Modules.Classes
                 return;
 
             Remove();
+            MakeModel(out hull, out turret, out barrel);
+
+            engine = ToyWorld.Speaker("Engine", hull.transform);
+            engine.clip = Sound("engine");
+            engine.loop = true;
+
+            Vector3 forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up);
+            yaw = forward.sqrMagnitude > 0.001f ? Quaternion.LookRotation(forward).eulerAngles.y : 0f;
+            Vector3 spot = ToyPlayer.Head + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 2.6f;
+            if (Physics.Raycast(spot + Vector3.up, Vector3.down, out RaycastHit floor, 20f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore))
+                spot = floor.point;
+            position = spot;
+            yaw += 90f;
+            speed = fallSpeed = turretYaw = barrelPitch = recoil = 0f;
+            up = Vector3.up;
+            ToyWorld.Play("clang", spot, 0.7f, 0.5f);
+        }
+
+        public static void MakeModel(out GameObject hull, out GameObject turret, out GameObject barrel)
+        {
             Color32 green = Rgb(96, 118, 62), dark = Rgb(66, 82, 44), black = Rgb(40, 42, 46), gray = Rgb(96, 100, 108);
             ToyMesh body = new ToyMesh().Box(new Vector3(0f, 0.55f, 0f), new Vector3(1.05f, 0.42f, 2f), green, 1f, 0.75f).Box(new Vector3(0f, 0.78f, -0.08f), new Vector3(1.4f, 0.12f, 1.75f), dark)
                 .Box(new Vector3(0f, 0.62f, 1f), new Vector3(0.9f, 0.14f, 0.16f), dark).Box(new Vector3(-0.4f, 0.72f, 0.98f), Vector3.one * 0.1f, Rgb(255, 236, 170), glow: true).Box(new Vector3(0.4f, 0.72f, 0.98f), Vector3.one * 0.1f, Rgb(255, 236, 170), glow: true)
@@ -62,21 +82,14 @@ namespace iiMenu.Modules.Classes
             turret.transform.localPosition = Pivot;
             barrel = new ToyMesh().Tube(Vector3.zero, new Vector3(0f, 0f, 1.15f), 0.075f, 0.06f, dark, 10).Tube(new Vector3(0f, 0f, 1.1f), new Vector3(0f, 0f, 1.32f), 0.09f, 0.09f, black, 10).Tube(new Vector3(0.17f, 0f, 0f), new Vector3(0.17f, 0f, 0.4f), 0.025f, 0.02f, black).Make("Barrel", turret.transform);
             barrel.transform.localPosition = new Vector3(0f, 0.12f, 0.45f);
+        }
 
-            engine = ToyWorld.Speaker("Engine", hull.transform);
-            engine.clip = Sound("engine");
-            engine.loop = true;
-
-            Vector3 forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up);
-            yaw = forward.sqrMagnitude > 0.001f ? Quaternion.LookRotation(forward).eulerAngles.y : 0f;
-            Vector3 spot = ToyPlayer.Head + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 2.6f;
-            if (Physics.Raycast(spot + Vector3.up, Vector3.down, out RaycastHit floor, 20f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore))
-                spot = floor.point;
-            position = spot;
-            yaw += 90f;
-            speed = fallSpeed = turretYaw = barrelPitch = recoil = 0f;
-            up = Vector3.up;
-            ToyWorld.Play("clang", spot, 0.7f, 0.5f);
+        public static bool State(out Transform body, out float turretTurn, out float barrelTurn)
+        {
+            body = hull != null ? hull.transform : null;
+            turretTurn = turretYaw;
+            barrelTurn = barrelPitch;
+            return hull != null;
         }
 
         public static void Remove()
@@ -152,7 +165,7 @@ namespace iiMenu.Modules.Classes
                 ToyWorld.Puff(muzzle, way * 2f, new Color(1f, 0.8f, 0.4f), 0.9f, 0.1f);
                 for (int i = 0; i < 5; i++)
                     ToyWorld.Puff(muzzle, way * 3f + Random.insideUnitSphere, new Color(0.7f, 0.68f, 0.65f, 0.6f), 0.6f, 0.9f);
-                ToyShots.Launch(shell, barrel.transform.TransformPoint(new Vector3(0f, 0f, 1f)), barrel.transform.rotation, way * shell.shot.speed, 1.6f);
+                ToyShots.Launch(Shell, barrel.transform.TransformPoint(new Vector3(0f, 0f, 1f)), barrel.transform.rotation, way * Shell.shot.speed, 1.6f);
                 ToyPlayer.Vibrate(false, 2f, 0.15f);
             }
 
@@ -165,6 +178,7 @@ namespace iiMenu.Modules.Classes
                 ToyWorld.Puff(muzzle, Vector3.zero, new Color(1f, 0.85f, 0.5f), 0.2f, 0.05f);
                 ToyWorld.Play("smg", muzzle, 0.6f, 0.8f);
                 ToyPlayer.Vibrate(true, 0.5f, 0.04f);
+                ToyNet.Fired(ToyNet.TankGun, true, any && ToyWorld.TargetOf(hit.collider) == null, muzzle, any ? hit.point : muzzle + shotWay * 150f);
                 if (!any)
                     return;
                 IToyTarget target = ToyWorld.TargetOf(hit.collider);

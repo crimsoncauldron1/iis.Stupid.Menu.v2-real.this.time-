@@ -62,13 +62,9 @@ namespace iiMenu.Modules.Classes
             for (int i = 0; i < wanted && !ToyHunters.Full; i++)
             {
                 Budget(80);
-                float tall = kind == ToyMonsterKind.Watcher ? 2.7f : kind == ToyMonsterKind.Brute ? 2.5f : 1.5f, wide = kind == ToyMonsterKind.Brute ? 0.7f : 0.32f;
-                if (!FindSpot(9f, 18f, tall, wide, out Vector3 spot))
+                if (!FindSpot(9f, 18f, TallOf(kind), WideOf(kind), out Vector3 spot))
                     continue;
-                GameObject holder = new GameObject("iiMenu_Monster") { layer = ToyPlayer.PropLayer };
-                holder.transform.SetParent(ToyWorld.Root, false);
-                ToyMonster monster = holder.AddComponent<ToyMonster>();
-                monster.Build(kind, tall, wide, i);
+                ToyMonster monster = Create(kind, i);
                 monster.Place(spot);
                 ToyHunters.Add(monster);
                 made++;
@@ -80,6 +76,57 @@ namespace iiMenu.Modules.Classes
             if (ToyHunters.Count == 0)
                 ToyWorld.Drop(ToyHunters.User);
             return full ? $"You already have {ToyHunters.MostHunters} hunters." : "There is no room for it here.";
+        }
+
+        private static float TallOf(ToyMonsterKind kind) => kind == ToyMonsterKind.Watcher ? 2.7f : kind == ToyMonsterKind.Brute ? 2.5f : 1.5f;
+        private static float WideOf(ToyMonsterKind kind) => kind == ToyMonsterKind.Brute ? 0.7f : 0.32f;
+
+        private static ToyMonster Create(ToyMonsterKind kind, int number)
+        {
+            GameObject holder = new GameObject("iiMenu_Monster") { layer = ToyPlayer.PropLayer };
+            holder.transform.SetParent(ToyWorld.Root, false);
+            ToyMonster monster = holder.AddComponent<ToyMonster>();
+            monster.Build(kind, TallOf(kind), WideOf(kind), number);
+            return monster;
+        }
+
+        public static ToyMonster SpawnGuest(ToyMonsterKind kind, byte sent)
+        {
+            ToyMonster monster = Create(kind, 0);
+            if (kind == ToyMonsterKind.Zombies)
+            {
+                monster.size = Mathf.Clamp(sent / 100f, 0.9f, 1.12f);
+                monster.transform.localScale = Vector3.one * monster.size;
+            }
+            return monster;
+        }
+
+        public override byte NetKind => (byte)kind;
+        public override byte NetSize => (byte)Mathf.RoundToInt(size * 100f);
+
+        public override byte NetPose
+        {
+            get => (byte)((int)act | (frozen ? 8 : 0) | (lit ? 16 : 0) | (seenOnce ? 32 : 0) | (mode == Mode.Chase ? 64 : 0) | (Time.time < blinded ? 128 : 0));
+            set
+            {
+                Act next = (Act)Mathf.Min(value & 7, (int)Act.Dazed);
+                if (next != act && kind == ToyMonsterKind.Brute && next == Act.WindUp)
+                    ToyWorld.Play("roar", Center, 1f, 0.8f);
+                else if (next == Act.Drop && act == Act.Cling)
+                    ToyWorld.Play("screech", Center, 0.9f, 1.2f);
+                else if (next == Act.Dazed && act == Act.Charge)
+                {
+                    ToyWorld.Play("explosion", Center, 0.7f, 1.3f);
+                    ToyWorld.Shake(Center, 0.9f, 18f);
+                }
+                act = next;
+                frozen = (value & 8) != 0;
+                lit = (value & 16) != 0;
+                seenOnce = (value & 32) != 0;
+                watched = kind == ToyMonsterKind.Watcher && seenOnce;
+                mode = (value & 64) != 0 ? Mode.Chase : Mode.Wander;
+                blinded = (value & 128) != 0 ? Time.time + 0.4f : 0f;
+            }
         }
 
         #region Bodies
@@ -215,6 +262,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
             lookAt = Time.time + 0.1f;
+            PickPrey();
             lit = ToyLamp.Lights(Center);
             litFor = lit ? litFor + 0.1f : 0f;
             watched = (kind == ToyMonsterKind.Watcher || kind == ToyMonsterKind.Statue) && Watched();
@@ -227,7 +275,7 @@ namespace iiMenu.Modules.Classes
                     break;
                 case ToyMonsterKind.Statue:
                     bool still = watched || lit;
-                    if (still && !frozen && SeesPlayer && (ToyPlayer.Head - Position).magnitude < 6f)
+                    if (still && !frozen && SeesPlayer && (prey.Head - Position).magnitude < 6f)
                         ToyWorld.Play("stone", Center, 0.8f);
                     frozen = still;
                     speedScale = ToyHunters.SpeedScale;
@@ -250,10 +298,10 @@ namespace iiMenu.Modules.Classes
         // Never seen moving. While you look away it steps closer, and a flashlight held on it sends it off.
         private void Stalk()
         {
-            Vector3 way = ToyPlayer.Head - Position;
+            Vector3 way = prey.Head - Position;
             float distance = way.magnitude;
             seenOnce |= watched;
-            if (litFor > 1.3f || ToyHunters.Safe && distance < 8f)
+            if (litFor > 1.3f || prey.Safe && distance < 8f)
             {
                 litFor = 0f;
                 ToyWorld.Play("static", Center, 0.5f, 1.4f);
@@ -264,7 +312,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (watched || unseenFor < 1.1f / Mathf.Max(0.4f, ToyHunters.SpeedScale) || ToyHunters.Safe)
+            if (watched || unseenFor < 1.1f / Mathf.Max(0.4f, ToyHunters.SpeedScale) || prey.Safe)
                 return;
             unseenFor = 0f;
 
@@ -276,7 +324,7 @@ namespace iiMenu.Modules.Classes
 
             if (distance < 2.4f)
             {
-                Place(new Vector3(ToyPlayer.Head.x, Position.y, ToyPlayer.Head.z) - Vector3.ProjectOnPlane(way, Vector3.up).normalized * 0.8f);
+                Place(new Vector3(prey.Head.x, Position.y, prey.Head.z) - Vector3.ProjectOnPlane(way, Vector3.up).normalized * 0.8f);
                 return;
             }
 
@@ -284,16 +332,16 @@ namespace iiMenu.Modules.Classes
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 Vector3 side = Quaternion.Euler(0f, Random.Range(-50f, 50f) * Mathf.Min(1f, attempt + 0.5f), 0f) * Vector3.ProjectOnPlane(-way, Vector3.up).normalized;
-                Vector3 spot = ToyPlayer.Head + side * next;
-                if (Blocked(ToyPlayer.Head, spot) || !Ray(spot, Vector3.down, out RaycastHit floor, 8f) || floor.normal.y < 0.6f)
+                Vector3 spot = prey.Head + side * next;
+                if (Blocked(prey.Head, spot) || !Ray(spot, Vector3.down, out RaycastHit floor, 8f) || floor.normal.y < 0.6f)
                     continue;
-                if (Vector3.Angle(ToyPlayer.Camera.forward, side) < 55f)
+                if (Vector3.Angle(prey.Look, side) < 55f)
                     continue;
                 Place(floor.point);
                 return;
             }
 
-            if (distance > 6f || Blocked(Eye, ToyPlayer.Head))
+            if (distance > 6f || Blocked(Eye, prey.Head))
                 Relocate(next, next + 6f);
         }
 
@@ -303,15 +351,15 @@ namespace iiMenu.Modules.Classes
             switch (act)
             {
                 case Act.Cling:
-                    Vector3 flat = Vector3.ProjectOnPlane(ToyPlayer.Head - Position, Vector3.up);
-                    bool roof = Ray(new Vector3(Position.x, Mathf.Max(ToyPlayer.Head.y, Position.y - 6f), Position.z), Vector3.up, out _, 14f);
+                    Vector3 flat = Vector3.ProjectOnPlane(prey.Head - Position, Vector3.up);
+                    bool roof = Ray(new Vector3(Position.x, Mathf.Max(prey.Head.y, Position.y - 6f), Position.z), Vector3.up, out _, 14f);
                     if (litFor > 0.5f)
                     {
                         act = Act.Drop;
                         stunnedUntil = Time.time + 3f;
                         ToyWorld.Play("screech", Center);
                     }
-                    else if (!roof || flat.magnitude < 1.1f && !ToyHunters.Safe && !Blocked(Center, ToyPlayer.Head))
+                    else if (!roof || flat.magnitude < 1.1f && !prey.Safe && !Blocked(Center, prey.Head))
                     {
                         act = Act.Drop;
                         if (roof)
@@ -330,7 +378,7 @@ namespace iiMenu.Modules.Classes
 
         private void Rage()
         {
-            float distance = (ToyPlayer.Head - Position).magnitude;
+            float distance = (prey.Head - Position).magnitude;
             speedScale = ToyHunters.SpeedScale * (Time.time < resistUntil ? 1.5f : 1f);
             if (litFor > 0.25f && Time.time > resistUntil)
             {
@@ -344,7 +392,7 @@ namespace iiMenu.Modules.Classes
             switch (act)
             {
                 case Act.None:
-                    if (SeesPlayer && !ToyHunters.Safe && Time.time > actUntil && Time.time > stunnedUntil && distance > 4.5f && distance < 18f && Mathf.Abs(ToyPlayer.Head.y - Position.y) < 3f)
+                    if (SeesPlayer && !prey.Safe && Time.time > actUntil && Time.time > stunnedUntil && distance > 4.5f && distance < 18f && Mathf.Abs(prey.Head.y - Position.y) < 3f)
                     {
                         act = Act.WindUp;
                         actUntil = Time.time + 1.1f;
@@ -358,7 +406,7 @@ namespace iiMenu.Modules.Classes
                         break;
                     act = Act.Charge;
                     actUntil = Time.time + 2.6f;
-                    chargeWay = Vector3.ProjectOnPlane(ToyPlayer.Head - Position, Vector3.up).normalized;
+                    chargeWay = Vector3.ProjectOnPlane(prey.Head - Position, Vector3.up).normalized;
                     break;
                 case Act.Dazed:
                     if (Time.time > actUntil)
@@ -376,7 +424,7 @@ namespace iiMenu.Modules.Classes
         {
             if (kind == ToyMonsterKind.Watcher)
             {
-                if (!watched || (ToyPlayer.Head - Position).magnitude > 5f)
+                if (!watched || (prey.Head - Position).magnitude > 5f)
                     FacePlayer(delta);
                 transform.position = Position;
                 return;
@@ -413,9 +461,9 @@ namespace iiMenu.Modules.Classes
 
         private void Crawl(float delta)
         {
-            Vector3 flat = Vector3.ProjectOnPlane(ToyPlayer.Head - Position, Vector3.up);
-            Vector3 way = ToyHunters.Safe ? -flat.normalized : flat.normalized;
-            float step = flat.magnitude > 0.4f || ToyHunters.Safe ? 3.8f * speedScale * delta : 0f;
+            Vector3 flat = Vector3.ProjectOnPlane(prey.Head - Position, Vector3.up);
+            Vector3 way = prey.Safe ? -flat.normalized : flat.normalized;
+            float step = flat.magnitude > 0.4f || prey.Safe ? 3.8f * speedScale * delta : 0f;
             Vector3 next = Position + way * step;
             Vector3 from = next + Vector3.down * 0.6f;
             if (Ball(Position + Vector3.up * 0.2f, 0.25f, way, out RaycastHit wall, step + 0.3f))
@@ -438,12 +486,12 @@ namespace iiMenu.Modules.Classes
 
         private void Charge(float delta)
         {
-            Vector3 want = Vector3.ProjectOnPlane(ToyPlayer.Head - Position, Vector3.up).normalized;
+            Vector3 want = Vector3.ProjectOnPlane(prey.Head - Position, Vector3.up).normalized;
             chargeWay = Vector3.RotateTowards(chargeWay, want, 0.6f * delta, 0f);
             float step = 11f * ToyHunters.SpeedScale * delta;
             bool wall = Ball(Position + Vector3.up * (radius + 0.6f), radius * 0.8f, chargeWay, out RaycastHit hit, step + 0.15f);
             bool ground = Ray(Position + chargeWay * step + Vector3.up * 0.8f, Vector3.down, out RaycastHit floor, 2.4f);
-            if (wall || !ground || Time.time > actUntil || ToyHunters.Safe)
+            if (wall || !ground || Time.time > actUntil || prey.Safe)
             {
                 velocity = Vector3.zero;
                 act = Act.Dazed;
@@ -479,7 +527,7 @@ namespace iiMenu.Modules.Classes
             float swing = Mathf.Sin(stride), amount = Mathf.Clamp01(pace / 3f), breathe = Mathf.Sin(Time.time * 1.7f + size * 9f);
             body.transform.localPosition = bodyRest + Vector3.up * (Mathf.Abs(Mathf.Cos(stride)) * 0.05f * amount + breathe * 0.008f);
 
-            Vector3 look = Quaternion.Inverse(transform.rotation) * (ToyPlayer.Head - head.transform.position);
+            Vector3 look = Quaternion.Inverse(transform.rotation) * (prey.Head - head.transform.position);
             float yaw = Mathf.Clamp(Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -65f, 65f), pitch = Mathf.Clamp(-Mathf.Atan2(look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg, -45f, 45f);
 
             switch (kind)
@@ -573,6 +621,8 @@ namespace iiMenu.Modules.Classes
 
         public override void Hit(ToyHit hit)
         {
+            if (PassOn(hit))
+                return;
             bool heavy = kind == ToyMonsterKind.Brute || kind == ToyMonsterKind.Statue;
             if (act == Act.Cling && hit.damage > 0f)
                 act = Act.Drop;
