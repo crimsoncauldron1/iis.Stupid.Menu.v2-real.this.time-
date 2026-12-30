@@ -104,6 +104,9 @@ namespace iiMenu.Modules.Classes
         private float rippleHeight;
         private float rippleTime;
         private float rippleAwake;
+        private LightingWater flows;
+        private int wavesFrame;
+        private float nextSplash;
 
         private float nextBaked;
         private bool baking;
@@ -413,6 +416,7 @@ namespace iiMenu.Modules.Classes
             {
                 scenesChanged = false;
                 nextWaterScan = 0f;
+                flows?.Refresh();
                 nextSkyScan = Mathf.Min(nextSkyScan, Time.time + 1f);
                 nextEmissiveScan = Mathf.Min(nextEmissiveScan, Time.time + 1f);
             }
@@ -422,6 +426,7 @@ namespace iiMenu.Modules.Classes
                 UpdateSun(head);
                 UpdateMaps(head);
                 UpdateWater(head);
+                UpdateFlow();
                 UpdateRain(head);
                 UpdateRipples(head);
                 UpdateBaked();
@@ -522,6 +527,7 @@ namespace iiMenu.Modules.Classes
             }
 
             material.SetVector("_SunDirection", sunDirection);
+            RealisticTextures.Sun = -sunDirection;
 
             if (rain > 0f || snow > 0f || LightingDriver.LensRain)
             {
@@ -660,6 +666,17 @@ namespace iiMenu.Modules.Classes
             }
         }
 
+        private void UpdateFlow()
+        {
+            int count = LightingDriver.On(LightingDriver.Planar) <= 0f ? 0 : Mathf.Min(MaxWater, water.Count);
+            if (flows == null)
+            {
+                if (count == 0) return;
+                flows = new LightingWater(material);
+            }
+            flows.Update(water, count, BlockingLayers());
+        }
+
         // Most maps keep the water people see in one combined mesh, far away from the triggers
         private void FindWaterSheets()
         {
@@ -693,6 +710,28 @@ namespace iiMenu.Modules.Classes
             if (camera == mirror) return;
 
             pass.ownWater = own;
+            pass.waterSeen = false;
+            if (water.Count > 0)
+            {
+                GeometryUtility.CalculateFrustumPlanes(camera.cullingMatrix, frustum);
+                foreach (Bounds sea in water)
+                {
+                    Bounds wide = sea;
+                    wide.Expand(2f);
+                    if (!GeometryUtility.TestPlanesAABB(frustum, wide)) continue;
+                    pass.waterSeen = true;
+                    break;
+                }
+            }
+            if (pass.waterSeen && flows != null && wavesFrame != Time.frameCount)
+            {
+                wavesFrame = Time.frameCount;
+                flows.Waves();
+            }
+            material.SetInt("_WaterCount", pass.waterSeen ? Mathf.Min(MaxWater, water.Count) : 0);
+            Vector3Int spray = own && water[0].SqrDistance(camera.transform.position) < 14f * 14f ? LightingDriver.Spray : Vector3Int.zero;
+            pass.sprayDrops = LightingWater.MaxSplashes * spray.x + spray.y + spray.z;
+            material.SetVector("_SprayCount", new Vector4(spray.x, spray.y, spray.z, 0f));
             for (int i = 0; i < MaxWater; i++)
                 waterMax[i].w = 0f;
             if (own)
@@ -772,6 +811,13 @@ namespace iiMenu.Modules.Classes
                 float speed = known ? Vector3.Distance(position, last) / Mathf.Max(0.004f, Time.unscaledDeltaTime) : 0f;
                 if (near <= 0f || speed < 0.05f || count == MaxDrops) return;
                 drops[count++] = new Vector4(position.x / texel - corner.x, position.z / texel - corner.y, radius / texel, Mathf.Min(0.006f, speed * 0.0018f) * near);
+                // Going through the surface always splashes, moving along it does so now and then
+                bool through = (position.y > height) != (last.y > height);
+                if (speed > 0.6f && flows != null && (through || (speed > 1.2f && Time.unscaledTime > nextSplash)))
+                {
+                    nextSplash = Time.unscaledTime + 0.08f;
+                    flows.Splash(position.x, position.z, Mathf.Min(1f, speed * 0.18f) * (through ? 1f : near * 0.6f));
+                }
             }
 
             if (touched.Count > 256)
@@ -832,6 +878,8 @@ namespace iiMenu.Modules.Classes
                     int z = Mathf.FloorToInt((((at.y + corner.y) * texel - rainMap.Origin.z) / rainMap.Width + 0.5f) * rainMap.Size);
                     if (x < 0 || z < 0 || x >= rainMap.Size || z >= rainMap.Size || rainMap[x, z] > height + 0.3f) continue;
                     drops[count++] = new Vector4(at.x, at.y, 1.4f, 0.02f);
+                    if (i == 0 && flows != null)
+                        flows.Splash((at.x + corner.x) * texel, (at.y + corner.y) * texel, 0.12f);
                 }
 
                 material.SetVectorArray("_RippleDrops", drops);
@@ -1315,7 +1363,7 @@ namespace iiMenu.Modules.Classes
                 renderer.GetSharedMaterials(shared);
                 for (int i = 0; i < shared.Count; i++)
                 {
-                    if (shared[i] != null && shared[i].renderQueue < 3000 && shared[i].IsKeywordEnabled("_EMISSION"))
+                    if (shared[i] != null && shared[i].renderQueue < 3000 && RealisticTextures.Glows(shared[i]))
                         found.Add(new LightingPass.EmissiveDraw { Renderer = renderer, Submesh = i });
                 }
 
@@ -1715,6 +1763,7 @@ namespace iiMenu.Modules.Classes
 
         private void OnDestroy()
         {
+            RealisticTextures.Sun = null;
             Application.onBeforeRender -= OnBeforeRender;
             RenderPipelineManager.beginCameraRendering -= OnCamera;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnScene;
@@ -1723,6 +1772,7 @@ namespace iiMenu.Modules.Classes
             SetGameTint(true);
             RestoreBaked();
             rippleCommands?.Release();
+            flows?.Dispose();
             foreach (RenderTexture texture in ripples)
             {
                 if (texture == null) continue;

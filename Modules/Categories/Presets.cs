@@ -61,6 +61,7 @@ namespace iiMenu.Modules.Categories
             ["Change Shader Water Reflections"] = 17,
             ["Mirror Floors"] = false,
             ["Change Shader Water Caustics"] = 12,
+            ["Disable Water Particles"] = false,
             ["Change Shader Fog"] = 0,
             ["Change Shader Light Shafts"] = 0,
             ["Change Shader Bloom"] = 4,

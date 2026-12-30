@@ -62,11 +62,15 @@ namespace iiMenu.Modules.Classes
             public const int Flare = 43;
             public const int NearPlayers = 45;
             public const int Plain = 47;
+            public const int WaterSpray = 52;
         }
 
         public const int PassBakedEdges = 24;
         public const int PassBakedSmooth = 25;
         public const int PassRipple = 26;
+        public const int PassWaterNoise = 50;
+        public const int PassWaterFlow = 51;
+        public const int PassWaterWaves = 54;
 
         private const int BloomLevels = 5;
 
@@ -85,11 +89,15 @@ namespace iiMenu.Modules.Classes
         public bool sparkle;
         public bool smallSparkle;
         public bool ownWater;
+        public bool waterSeen; // some water is in view of the camera being drawn
+        public int sprayDrops; // 0 without water particles
         public bool playerMask;
         public bool sky;
         public bool pictureSky;
         public int divisor = 2;
         public bool excludeOverlay;
+        public float skyRate; // how often a second the clouds are drawn again in VR, 0 is every frame
+        public LightingSkyMap skyMap;
         public Camera planarCamera;
         public Camera probeCamera;
         // Small map cameras that look fine without the effects
@@ -226,6 +234,8 @@ namespace iiMenu.Modules.Classes
         {
             foreach (object draw in hidden.Keys.ToArray())
                 SetHidden(draw, false);
+            skyMap?.Dispose();
+            skyMap = null;
         }
 
         private sealed class OverlayPass : ScriptableRenderPass
@@ -299,6 +309,7 @@ namespace iiMenu.Modules.Classes
             public static readonly int RainAmount = Shader.PropertyToID("_Rain");
             public static readonly int SnowAmount = Shader.PropertyToID("_Snow");
             public static readonly int ReliefAmount = Shader.PropertyToID("_NormalMap");
+            public static readonly int RoughnessAmount = Shader.PropertyToID("_RoughnessMap");
             public static readonly int FlareAmount = Shader.PropertyToID("_Flare");
             public static readonly int PlayerShadow = Shader.PropertyToID("_LightingPlayerShadow");
             public static readonly int PlayerLight = Shader.PropertyToID("_LightingPlayerLight");
@@ -316,9 +327,12 @@ namespace iiMenu.Modules.Classes
             public static readonly int UseSparkleTile = Shader.PropertyToID("_UseSparkleTile");
             public static readonly int Tile = Shader.PropertyToID("_Tile");
             public static readonly int CloudTex = Shader.PropertyToID("_CloudTex");
+            public static readonly int SkyMap = Shader.PropertyToID("_SkyMap");
             public static readonly int UseCloudTex = Shader.PropertyToID("_UseCloudTex");
             public static readonly int BlurStep = Shader.PropertyToID("_BlurStep");
             public static readonly int UseWater = Shader.PropertyToID("_UseWater");
+            public static readonly int UseReal = Shader.PropertyToID("_UseReal");
+            public static readonly int Reflection = Shader.PropertyToID("_Reflection");
             public static readonly int UseGloss = Shader.PropertyToID("_UseGloss");
             public static readonly int MaskValue = Shader.PropertyToID("_MaskValue");
             public static readonly int MaskExact = Shader.PropertyToID("_MaskExact");
@@ -338,6 +352,7 @@ namespace iiMenu.Modules.Classes
                 public Vector2Int CloudSize;
                 public bool Stereo;
                 public bool UseClouds;
+                public bool UseMap;
             }
 
             public SkyPass(LightingPass owner)
@@ -361,8 +376,16 @@ namespace iiMenu.Modules.Classes
                 if (resources.cameraDepthTexture.IsValid())
                     builder.UseTexture(resources.cameraDepthTexture);
 
+                data.UseMap = data.Stereo && owner.skyRate > 0f && !owner.pictureSky;
+                if (data.UseMap)
+                {
+                    owner.skyMap ??= new LightingSkyMap();
+                    owner.skyMap.Pick(camera.GetProjectionMatrix() * camera.GetViewMatrix(), camera.GetProjectionMatrix(1) * camera.GetViewMatrix(1),
+                        Time.unscaledTime, Time.unscaledDeltaTime, owner.skyRate);
+                }
+
                 // The clouds are soft enough for fewer pixels. Stars, sun and moon always get all of them.
-                data.UseClouds = camera.camera != owner.probeCamera && !owner.pictureSky;
+                data.UseClouds = camera.camera != owner.probeCamera && !owner.pictureSky && !data.UseMap;
                 if (data.UseClouds)
                 {
                     RenderTextureDescriptor descriptor = camera.cameraTargetDescriptor;
@@ -385,7 +408,12 @@ namespace iiMenu.Modules.Classes
 
             private void Render(CommandBuffer cmd, Data data)
             {
-                cmd.SetGlobalFloat(Ids.UseCloudTex, data.UseClouds ? 1f : 0f);
+                cmd.SetGlobalFloat(Ids.UseCloudTex, data.UseMap ? 2f : data.UseClouds ? 1f : 0f);
+                if (data.UseMap)
+                {
+                    owner.skyMap.Draw(cmd, owner.material);
+                    cmd.SetGlobalTexture(Ids.SkyMap, owner.skyMap.Texture);
+                }
                 if (data.UseClouds)
                 {
                     cmd.SetGlobalVector(Ids.SourceTexel, new Vector4(1f / data.CloudSize.x, 1f / data.CloudSize.y, data.CloudSize.x, data.CloudSize.y));
@@ -453,9 +481,14 @@ namespace iiMenu.Modules.Classes
                 public bool UseEmissive;
                 public bool UsePlayers;
                 public bool UseGloss;
+                public bool UseReal;
+                public RendererListHandle Real;
                 public bool UseWater;
+                public int SprayDrops;
                 public bool UseSparkle;
             }
+
+            private static readonly ShaderTagId realNormals = new ShaderTagId("RealNormals");
 
             public EffectsPass(LightingPass owner)
             {
@@ -497,7 +530,8 @@ namespace iiMenu.Modules.Classes
                 data.UseEmissive = owner.bloom && owner.emissiveMask && owner.emissive.Count > 0;
                 data.UsePlayers = owner.playerMask;
                 data.UseGloss = owner.gloss.Count > 0;
-                data.UseWater = owner.ownWater && owner.water.Count > 0;
+                data.UseWater = owner.ownWater && owner.waterSeen && owner.water.Count > 0;
+                data.SprayDrops = data.UseWater ? owner.sprayDrops : 0;
                 data.UseSparkle = owner.sparkle;
                 data.Plain = true;
                 foreach (int extra in Ids.Extras)
@@ -506,6 +540,8 @@ namespace iiMenu.Modules.Classes
                 data.UseDefocus = owner.material.GetFloat(Ids.BlurAmount) > 0f;
                 data.UseWeather = owner.material.GetFloat(Ids.RainAmount) > 0f || owner.material.GetFloat(Ids.SnowAmount) > 0f;
                 data.UseRelief = owner.material.GetFloat(Ids.ReliefAmount) > 0f;
+                // The bumps and shine of Realistic Textures, for the effects that depend on them
+                data.UseReal = RealisticTextures.Ready && (data.UseRelief || new[] { Ids.Reflection, Ids.RainAmount, Ids.RoughnessAmount }.Any(id => owner.material.GetFloat(id) > 0f));
                 data.UseFlare = owner.material.GetFloat(Ids.FlareAmount) > 0f;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
                 data.Middle = new Vector2Int(Mathf.Max(1, data.Size.x / 2), Mathf.Max(1, data.Size.y / 2));
@@ -551,7 +587,15 @@ namespace iiMenu.Modules.Classes
                     builder.UseTexture(data.Weather, AccessFlags.ReadWrite);
                 }
 
-                if (data.UseRelief)
+                if (data.UseReal)
+                {
+                    data.Real = graph.CreateRendererList(new RendererListParams(frame.Get<UniversalRenderingData>().cullResults,
+                        RenderingUtils.CreateDrawingSettings(realNormals, frame.Get<UniversalRenderingData>(), camera, frame.Get<UniversalLightData>(), camera.defaultOpaqueSortFlags),
+                        new FilteringSettings(RenderQueueRange.all)));
+                    builder.UseRendererList(data.Real);
+                }
+
+                if (data.UseRelief || data.UseReal)
                 {
                     data.Relief = Texture(graph, descriptor, data.Middle, half4, "_LightingReliefSmall");
                     builder.UseTexture(data.Relief, AccessFlags.ReadWrite);
@@ -801,9 +845,15 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalTexture(Ids.WeatherTex, data.Weather);
                 }
 
-                if (data.UseRelief)
+                cmd.SetGlobalFloat(Ids.UseReal, data.UseReal ? 1f : 0f);
+                if (data.UseRelief || data.UseReal)
                 {
-                    Draw(cmd, material, Pass.Relief, data.Stereo, data.Source, data.Relief, block);
+                    if (data.UseRelief)
+                        Draw(cmd, material, Pass.Relief, data.Stereo, data.Source, data.Relief, block);
+                    else
+                        CoreUtils.SetRenderTarget(cmd, data.Relief, ClearFlag.Color, Color.clear);
+                    if (data.UseReal)
+                        cmd.DrawRendererList(data.Real);
                     cmd.SetGlobalTexture(Ids.ReliefTex, data.Relief);
                 }
 
@@ -857,6 +907,9 @@ namespace iiMenu.Modules.Classes
                 }
 
                 Draw(cmd, material, data.Plain ? Pass.Plain : Pass.Composite, data.Stereo, data.Source, data.Target, block);
+
+                if (data.SprayDrops > 0)
+                    cmd.DrawProcedural(Matrix4x4.identity, material, Pass.WaterSpray + (data.Stereo ? 1 : 0), MeshTopology.Triangles, data.SprayDrops * 6, 1);
             }
         }
     }

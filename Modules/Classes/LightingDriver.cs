@@ -42,7 +42,7 @@ namespace iiMenu.Modules.Classes
     {
         public const string ModuleName = "Shaders";
 
-        private const float ShaderVersion = 14f;
+        private const float ShaderVersion = 16f;
 
         public const int ViewDesktop = LightingPass.ViewDesktop;
         public const int ViewVR = LightingPass.ViewVR;
@@ -89,6 +89,9 @@ namespace iiMenu.Modules.Classes
         public static float Planar = 0.8f;
         public static bool PlanarFloor;
         public static float Caustics = 0.6f;
+        public static bool WaterParticles = true;
+        /// <summary>Drops of each splash, drops along the shore, and puffs of mist.</summary>
+        public static Vector3Int Spray => !WaterParticles || Fast ? Vector3Int.zero : Quality == QualityMedium ? new Vector3Int(8, 400, 0) : new Vector3Int(14, 900, 24);
         public static float Fog = 0.05f;
         public static float Rays = 0.35f;
         public static float Bloom = 0.5f;
@@ -104,6 +107,7 @@ namespace iiMenu.Modules.Classes
         public static bool CustomSnow = true;
         public static string Sky = LightingEnvironment.SkyOff;
         public static LightingSkyType SkyType;
+        public static int SkyRate;
         public static float SkyRotation;
         public static float SkyExposure = 1f;
         public static float Moonlight = 1f;
@@ -429,6 +433,14 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
 
             pass.viewMode = ViewMode;
+            pass.skyRate = SkyRate;
+            if (SkyRate > 0)
+                pass.skyMap?.Reset();
+            else
+            {
+                pass.skyMap?.Dispose();
+                pass.skyMap = null;
+            }
             pass.divisor = Quality <= QualityHigh ? 2 : Quality == QualityMedium ? 3 : 4;
             pass.excludeOverlay = ExcludeOverlay;
             pass.volume = On(Fog) > 0f || On(Rays) > 0f;
