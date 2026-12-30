@@ -26,7 +26,9 @@ using iiMenu.Libraries.Interface;
 using iiMenu.Modules;
 using Photon.Pun;
 using Photon.Realtime;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace iiMenu.Patches.Netcode
@@ -139,6 +141,9 @@ namespace iiMenu.Patches.Netcode
         {
             public static void Prefix(DisconnectCause cause)
             {
+                if (cause != DisconnectCause.None && cause != DisconnectCause.DisconnectByClientLogic)
+                    Traffic.Dump($"{cause}, {reason ?? "no message"}");
+
                 string known = reason;
                 bool spam = tooMuch;
                 reason = null;
@@ -149,6 +154,59 @@ namespace iiMenu.Patches.Netcode
                 Show(known ?? Text(cause));
                 if (spam)
                     AskAboutSpam();
+            }
+        }
+
+        /// <summary>What was sent in the last seconds, so a kick can be explained. Only codes and counts, nothing about who or where.</summary>
+        [HarmonyPatch(typeof(PhotonPeer), nameof(PhotonPeer.SendOperation), typeof(byte), typeof(ParameterDictionary), typeof(SendOptions))]
+        public static class Traffic
+        {
+            private const int Seconds = 10;
+            private static bool master;
+            private static int players;
+            private static readonly Queue<(float time, string what)> sent = new Queue<(float, string)>();
+
+            public static void Prefix(PhotonPeer __instance, byte operationCode, ParameterDictionary operationParameters)
+            {
+                if (__instance != PhotonNetwork.NetworkingClient?.LoadBalancingPeer)
+                    return;
+
+                // The room is already gone when the disconnect is reported
+                if (PhotonNetwork.CurrentRoom != null)
+                {
+                    master = PhotonNetwork.IsMasterClient;
+                    players = PhotonNetwork.CurrentRoom.PlayerCount;
+                }
+
+                string what = operationCode.ToString();
+                if (operationCode == OperationCode.RaiseEvent && operationParameters != null && operationParameters.TryGetValue(ParameterCode.Code, out byte eventCode))
+                    what = $"253/{eventCode}";
+
+                float now = Time.realtimeSinceStartup;
+                lock (sent)
+                {
+                    sent.Enqueue((now, what));
+                    while (now - sent.Peek().time > Seconds)
+                        sent.Dequeue();
+                }
+            }
+
+            public static void Dump(string why)
+            {
+                (float time, string what)[] all;
+                lock (sent)
+                {
+                    all = sent.ToArray();
+                    sent.Clear();
+                }
+
+                float now = Time.realtimeSinceStartup;
+                string perSecond = string.Join("\n", all.GroupBy(op => (int)(now - op.time)).OrderBy(second => second.Key).Select(second =>
+                    $"-{second.Key}s: {second.Count()} ({string.Join(", ", second.GroupBy(op => op.what).OrderByDescending(kind => kind.Count()).Select(kind => $"{kind.Key} x{kind.Count()}"))})"));
+                string enabled = string.Join(", ", Manager.modules.Where(category => category.Key != "Plugin Settings" && category.Key != "Temporary Category")
+                    .SelectMany(category => category.Value).Where(module => module != null && module.enabled && !module.label).Select(module => module.name).Distinct());
+
+                Core.Logs.LogWarning($"Disconnected: {why}\nMaster: {master}, players: {players}, sync rate: {PhotonNetwork.SerializationRate}, frame: {Time.unscaledDeltaTime:0.00}s\n{perSecond}\nLast: {string.Join(" ", all.Reverse().Take(30).Select(op => op.what))}\nOn: {enabled}");
             }
         }
     }
