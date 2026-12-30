@@ -174,6 +174,7 @@ namespace iiMenu.Libraries.Networking
 
             inRoomStatus = true;
             lastRoom = PhotonNetwork.CurrentRoom.Name;
+            Modules.Categories.Room.RecordRoom(lastRoom);
 
             Notifications.RoomJoined(lastRoom);
             OnMasterClientSwitch(ManagerRegistry.NetworkSystem.MasterClient);

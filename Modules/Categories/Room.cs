@@ -22,6 +22,7 @@
 using GorillaNetworking;
 using Photon.Pun;
 using iiMenu.Core;
+using System.IO;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using System;
@@ -39,6 +40,57 @@ namespace iiMenu.Modules.Categories
     public static class Room
     {
         #region Methods
+        private const int RoomHistoryLimit = 30;
+        private static readonly string roomHistoryPath = $"{PluginInfo.BaseDirectory}/iiMenu_RoomHistory.txt";
+        private static List<string> roomHistory;
+
+        private static List<string> LoadRoomHistory() =>
+            roomHistory ??= File.Exists(roomHistoryPath) ? new List<string>(File.ReadAllLines(roomHistoryPath)) : new List<string>();
+
+        public static void RecordRoom(string roomName)
+        {
+            try
+            {
+                List<string> rooms = LoadRoomHistory();
+                rooms.RemoveAll(entry => entry.EndsWith("|" + roomName));
+                rooms.Insert(0, $"{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}|{roomName}");
+                if (rooms.Count > RoomHistoryLimit)
+                    rooms.RemoveRange(RoomHistoryLimit, rooms.Count - RoomHistoryLimit);
+
+                File.WriteAllLines(roomHistoryPath, rooms);
+            }
+            catch (Exception e) { Logs.LogError($"Could not save the room history: {e.Message}"); }
+        }
+
+        public static void ShowRoomHistory()
+        {
+            List<Module> buttons = new List<Module>
+            {
+                new Module { name = "Exit Room History", method =() => Manager.CurrentCategoryName = "Room Mods", isTogglable = false, toolTip = "Returns you back to the room mods." },
+                new Module { name = "Clear Room History", method = ClearRoomHistory, isTogglable = false, toolTip = "Forgets every room you were in." }
+            };
+
+            foreach (string entry in LoadRoomHistory())
+            {
+                int split = entry.IndexOf('|');
+                if (split < 0 || !long.TryParse(entry[..split], out long time)) continue;
+
+                string roomName = entry[(split + 1)..];
+                string joined = DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("MMM d, h:mm tt");
+                buttons.Add(new Module { name = "RoomHistory" + buttons.Count, displayName = $"{DisplayRoomName(roomName)} <color=grey>{joined}</color>", method =() => JoinRoom(roomName), isTogglable = false, toolTip = $"Joins the room you were in on {joined}." });
+            }
+
+            Manager.modules["Temporary Category"] = buttons.ToArray();
+            Manager.CurrentCategoryName = "Temporary Category";
+        }
+
+        private static void ClearRoomHistory()
+        {
+            LoadRoomHistory().Clear();
+            File.Delete(roomHistoryPath);
+            ShowRoomHistory();
+        }
+
         public static void KickNetTriggers()
         {
             if (!iiMenu.Core.Networking.InRoom) return;
