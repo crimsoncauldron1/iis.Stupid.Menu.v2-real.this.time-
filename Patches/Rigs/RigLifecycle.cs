@@ -44,7 +44,7 @@ namespace iiMenu.Patches.Rigs
         public class Awake
         {
             public static bool Prefix(VRRig __instance) =>
-                __instance.gameObject.name != "Local Gorilla Player(Clone)";
+                __instance.gameObject.name != "Local Gorilla Player(Clone)" && __instance.gameObject.name != Modules.Classes.DummyRig.Name;
         }
 
         [HarmonyPatch(typeof(VRRig), nameof(VRRig.PostTick))]

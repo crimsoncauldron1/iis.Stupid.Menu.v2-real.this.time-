@@ -169,10 +169,10 @@ namespace iiMenu.Modules.Classes
             return prop;
         }
 
-        /// <summary>Puts a prop on the ground where you point, or two meters in front of you.</summary>
-        public static void SpawnAhead(Kind kind, float side = 0f, float distance = 2f)
+        /// <summary>A place on the ground in front of you that is not inside a wall.</summary>
+        public static Vector3 Ahead(float side, float distance, out Vector3 forward)
         {
-            Vector3 forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up).normalized;
+            forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up).normalized;
             if (forward == Vector3.zero)
                 forward = Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
@@ -184,6 +184,13 @@ namespace iiMenu.Modules.Classes
             Vector3 spot = head + way;
             if (Physics.Raycast(spot, Vector3.down, out RaycastHit floor, 12f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore))
                 spot = floor.point;
+            return spot;
+        }
+
+        /// <summary>Puts a prop on the ground where you point, or two meters in front of you.</summary>
+        public static void SpawnAhead(Kind kind, float side = 0f, float distance = 2f)
+        {
+            Vector3 spot = Ahead(side, distance, out Vector3 forward);
             float lift = kind == Kind.Crate ? 0.28f : kind == Kind.Barrel ? 0.38f : kind == Kind.Target ? 1.14f : kind == Kind.Bottle ? 0.15f : 0.02f;
             Spawn(kind, spot + Vector3.up * lift, Quaternion.LookRotation(forward));
             ToyWorld.Play("thud", spot, 0.4f);

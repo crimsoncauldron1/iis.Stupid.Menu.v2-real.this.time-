@@ -24,6 +24,7 @@ using GorillaTagScripts;
 using Photon.Pun;
 using iiMenu.Core;
 using iiMenu.Libraries.Interface;
+using iiMenu.Modules.Classes;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -101,6 +102,12 @@ namespace iiMenu.Libraries.Networking
 
         public static void AddInfected(NetPlayer plr)
         {
+            if (DummyRig.Of(plr) is TestDummy dummy)
+            {
+                dummy.Tag();
+                return;
+            }
+
             if (!iiMenu.Core.Networking.InRoom || ManagerRegistry.GorillaGameManager == null || plr == null)
                 return;
 
@@ -141,6 +148,12 @@ namespace iiMenu.Libraries.Networking
 
         public static void RemoveInfected(NetPlayer plr)
         {
+            if (DummyRig.Of(plr) is TestDummy dummy)
+            {
+                dummy.Clear();
+                return;
+            }
+
             if (!iiMenu.Core.Networking.InRoom || ManagerRegistry.GorillaGameManager == null || plr == null)
                 return;
 
@@ -191,6 +204,12 @@ namespace iiMenu.Libraries.Networking
 
         public static void AddRock(NetPlayer plr)
         {
+            if (DummyRig.Of(plr) is TestDummy dummy)
+            {
+                dummy.Tag();
+                return;
+            }
+
             if (!iiMenu.Core.Networking.InRoom || ManagerRegistry.GorillaGameManager == null || plr == null)
                 return;
 
@@ -223,6 +242,12 @@ namespace iiMenu.Libraries.Networking
 
         public static void RemoveRock(NetPlayer plr)
         {
+            if (DummyRig.Of(plr) is TestDummy dummy)
+            {
+                dummy.Clear();
+                return;
+            }
+
             if (!iiMenu.Core.Networking.InRoom || ManagerRegistry.GorillaGameManager == null || plr == null)
                 return;
 
@@ -257,12 +282,17 @@ namespace iiMenu.Libraries.Networking
         private static int paintbrawlHitIndex;
         private static readonly Dictionary<int, float> paintbrawlHitDelays = new Dictionary<int, float>();
 
-        public static void SetPaintbrawlHealth(int actorNumber, int health) =>
-            ManagerRegistry.GorillaPaintbrawlManager.playerLives[actorNumber] = health;
+        public static void SetPaintbrawlHealth(int actorNumber, int health)
+        {
+            if (DummyRig.Of(actorNumber) is TestDummy dummy)
+                dummy.SetLives(health);
+            else
+                ManagerRegistry.GorillaPaintbrawlManager.playerLives[actorNumber] = health;
+        }
 
         public static void SetPaintbrawlHealth(NetPlayer target, int health)
         {
-            if (iiMenu.Core.Networking.IsMasterClient)
+            if (iiMenu.Core.Networking.IsMasterClient || DummyRig.Of(target) != null)
             {
                 SetPaintbrawlHealth(target.ActorNumber, health);
                 return;
@@ -274,6 +304,12 @@ namespace iiMenu.Libraries.Networking
 
         public static void ReportPaintbrawlHit(NetPlayer target)
         {
+            if (DummyRig.Of(target) is TestDummy dummy)
+            {
+                dummy.Tag();
+                return;
+            }
+
             if (paintbrawlHitDelays.TryGetValue(target.ActorNumber, out float lastTime))
             {
                 if (Time.time > lastTime)
@@ -318,6 +354,8 @@ namespace iiMenu.Libraries.Networking
 
         public static void SetGuardian(NetPlayer target)
         {
+            if (DummyRig.Of(target) != null)
+                return;
             if (!iiMenu.Core.Networking.IsMasterClient) { Notifications.SendFormat("red", "ERROR", "You are not master client."); return; }
             if (IsGuardian(target))
                 return;

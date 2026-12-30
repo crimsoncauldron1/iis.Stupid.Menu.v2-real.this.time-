@@ -26,6 +26,7 @@ using PlayFab;
 using PlayFab.ClientModels;
 using iiMenu.Core;
 using iiMenu.Modules;
+using iiMenu.Modules.Classes;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -105,7 +106,7 @@ namespace iiMenu.Extensions
         #endregion
 
         public static VRRig GetVRRigFromPlayer(NetPlayer p) =>
-            GorillaGameManager.StaticFindRigForPlayer(p);
+            DummyRig.Of(p)?.Rig ?? GorillaGameManager.StaticFindRigForPlayer(p);
 
         public static NetPlayer GetPlayerFromVRRig(VRRig p)
         {
@@ -261,6 +262,7 @@ namespace iiMenu.Extensions
         public static bool IsTagged(this VRRig rig)
         {
             if (rig == null) return false;
+            if (TestDummy.Of(rig) is TestDummy dummy) return dummy.Tagged;
             List<NetPlayer> infectedPlayers = InfectedList();
             NetPlayer targetPlayer = rig.GetPlayer();
 
@@ -410,7 +412,7 @@ namespace iiMenu.Extensions
         {
             if (rig == null) return false;
             _ = ActiveRigs;
-            return _rigSet.Contains(rig);
+            return _rigSet.Contains(rig) || TestDummy.Of(rig) != null;
         }
 
         public static float Distance(this VRRig rig, Vector3 position) =>
@@ -651,6 +653,27 @@ namespace iiMenu.Extensions
                 }
 
                 return _rigs;
+            }
+        }
+
+        private static readonly List<VRRig> _seen = new List<VRRig>();
+        private static int _seenFrame = -1;
+
+        /// <summary>Every active rig and every test dummy, for things that only this client sees.</summary>
+        public static List<VRRig> SeenRigs
+        {
+            get
+            {
+                if (TestDummy.Standing.Count == 0)
+                    return ActiveRigs;
+                if (_seenFrame == Time.frameCount)
+                    return _seen;
+                _seenFrame = Time.frameCount;
+                _seen.Clear();
+                _seen.AddRange(ActiveRigs);
+                for (int i = 0; i < TestDummy.Standing.Count; i++)
+                    _seen.Add(TestDummy.Standing[i].Rig);
+                return _seen;
             }
         }
 

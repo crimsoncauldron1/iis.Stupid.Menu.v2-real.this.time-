@@ -93,7 +93,12 @@ namespace iiMenu.Modules.Classes
             if (GetGunInput(false))
             {
                 TrackGunMod();
-                action(RenderGun(settings?.layerMask));
+                (RaycastHit Ray, GameObject NewPointer) gun = RenderGun(settings?.layerMask);
+                VRRig aimed = TestDummy.Standing.Count == 0 ? null : gunLocked && lockTarget != null ? lockTarget : gun.Ray.collider?.GetComponentInParent<VRRig>();
+                if (DummyRig.Is(aimed))
+                    DummyRig.Practice(aimed, action, gun);
+                else
+                    action(gun);
             }
             else
                 settings?.onIdle?.Invoke();
@@ -559,7 +564,7 @@ namespace iiMenu.Modules.Classes
             VRRig closest = null;
             Vector3 closestPoint = Vector3.zero;
             float closestAngle = 45f;
-            foreach (VRRig rig in Players.ActiveRigs)
+            foreach (VRRig rig in Players.SeenRigs)
             {
                 if (rig == null || rig.IsLocal() || rig.headMesh == null)
                     continue;
