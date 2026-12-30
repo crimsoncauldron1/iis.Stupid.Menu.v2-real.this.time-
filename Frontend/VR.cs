@@ -216,6 +216,91 @@ namespace iiMenu.Frontend
             }
         }
 
+        private static LineRenderer menuRing;
+        private static Vector3? ringMenuPosition;
+        private static bool ringButtonHeld;
+        private static bool ringInHand;
+        private static bool ringRight;
+        private static float ringThrown;
+
+        public static bool UpdateRingMenu(bool held)
+        {
+            bool pressed = held && !ringButtonHeld;
+            ringButtonHeld = held;
+
+            if (pressed)
+            {
+                bool wasOpen = ringMenuPosition != null;
+                CloseRingMenu();
+                if (!wasOpen)
+                {
+                    CreateMenuRing();
+                    ringRight = UsesRightHand();
+                    ringInHand = true;
+                }
+            }
+
+            if (menuRing != null)
+            {
+                Transform ring = menuRing.transform;
+                if (ringInHand && held)
+                {
+                    Transform hand = ringRight ? References.RightHand : References.LeftHand;
+                    ring.SetPositionAndRotation(hand.position, hand.rotation);
+                }
+                else if (ringInHand)
+                {
+                    ringInHand = false;
+                    ringThrown = Time.time;
+                    var tracker = ringRight ? References.Player.RightHand.velocityTracker : References.Player.LeftHand.velocityTracker;
+                    menuRing.gameObject.AddComponent<Rigidbody>().linearVelocity = tracker.GetAverageVelocity(true, 0);
+                }
+                else
+                {
+                    Vector3 velocity = menuRing.GetComponent<Rigidbody>().linearVelocity;
+                    bool landed = Physics.Raycast(ring.position, velocity, out RaycastHit hit, Mathf.Max(velocity.magnitude * Time.deltaTime * 2f, 0.1f), References.Player.locomotionEnabledLayers);
+                    if (landed || Time.time - ringThrown > 3f)
+                    {
+                        ringMenuPosition = landed ? hit.point + hit.normal * 0.35f + Vector3.up * 0.35f : ring.position;
+                        UnityEngine.Object.Destroy(menuRing.gameObject);
+                    }
+                }
+            }
+
+            if (ringMenuPosition != null && Vector3.Distance(ringMenuPosition.Value, References.HeadCollider.transform.position) > 8f)
+                CloseRingMenu();
+
+            return ringMenuPosition != null;
+        }
+
+        private static void CreateMenuRing()
+        {
+            const int points = 24;
+            menuRing = new GameObject("iiMenu_MenuRing").AddComponent<LineRenderer>();
+            menuRing.material.shader = GameObj.FindShader("GUI/Text Shader");
+            Modules.Classes.OwnedAssets.Track(menuRing.gameObject, menuRing.material);
+            menuRing.useWorldSpace = false;
+            menuRing.loop = true;
+            menuRing.startWidth = menuRing.endWidth = 0.015f;
+            menuRing.startColor = menuRing.endColor = backgroundColor.GetColor(0);
+            menuRing.positionCount = points;
+            for (int i = 0; i < points; i++)
+            {
+                float angle = i * Mathf.PI * 2f / points;
+                menuRing.SetPosition(i, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 0.08f);
+            }
+        }
+
+        public static void CloseRingMenu()
+        {
+            ringMenuPosition = null;
+            ringInHand = false;
+            if (menuRing != null)
+                UnityEngine.Object.Destroy(menuRing.gameObject);
+
+            menuRing = null;
+        }
+
         public static void UpdateBarkMenu()
         {
             if (barkMenu)
@@ -354,6 +439,14 @@ namespace iiMenu.Frontend
 
         public static void PositionMenu()
         {
+            if (ringMenu && ringMenuPosition != null)
+            {
+                menu.transform.position = ringMenuPosition.Value;
+                menu.transform.LookAt(References.HeadCollider.transform);
+                menu.transform.rotation = Quaternion.Euler(menu.transform.eulerAngles + new Vector3(-90f, 0f, -90f));
+                return;
+            }
+
             if (joystickMenu)
             {
                 menu.transform.position = References.HeadCollider.transform.TransformPoint(joystickMenuPositions[joystickMenuPosition]);

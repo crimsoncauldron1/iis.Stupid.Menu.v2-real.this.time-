@@ -277,6 +277,8 @@ namespace iiMenu.Frontend
         public static bool barkMenu;
         public static bool barkMenuOpen;
 
+        public static bool ringMenu;
+
         public static Vector3 physicalOpenPosition = Vector3.zero;
         public static bool joystickOpen;
         public static bool smoothMenuPosition;

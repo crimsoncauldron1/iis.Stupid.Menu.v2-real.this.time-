@@ -112,6 +112,7 @@ namespace iiMenu.Frontend
                 {
                 bool isKeyboardCondition = UI.IsKeyboardCondition();
                 bool buttonCondition = VR.GetMenuButtonCondition();
+                bool ringMenuOpen = ringMenu && VR.UpdateRingMenu(buttonCondition);
 
                 if (toggleButton)
                 {
@@ -137,6 +138,9 @@ namespace iiMenu.Frontend
 
                 if (barkMenu)
                     buttonCondition = isKeyboardCondition || barkMenuOpen;
+
+                if (ringMenu)
+                    buttonCondition = isKeyboardCondition || ringMenuOpen;
 
                 isMenuButtonHeld = buttonCondition;
                 switch (buttonCondition)
