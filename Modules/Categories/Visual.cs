@@ -1252,6 +1252,21 @@ namespace iiMenu.Modules.Categories
             LightingDriver.ApplySettings();
         }
 
+        private static RealisticTextures realisticTextures;
+        public static void EnableRealisticTextures()
+        {
+            realisticTextures = new GameObject("RealisticTextures_Driver").AddComponent<RealisticTextures>();
+            Object.DontDestroyOnLoad(realisticTextures.gameObject);
+        }
+
+        public static void DisableRealisticTextures()
+        {
+            if (realisticTextures != null)
+                Object.Destroy(realisticTextures.gameObject);
+
+            realisticTextures = null;
+        }
+
         private static WetWorldDriver wetWorldDriver;
         public static void EnableWetWorld() =>
             wetWorldDriver = new GameObject("WetWorld_Driver").AddComponent<WetWorldDriver>();
