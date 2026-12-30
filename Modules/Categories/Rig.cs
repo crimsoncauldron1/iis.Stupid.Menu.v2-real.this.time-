@@ -3355,7 +3355,7 @@ namespace iiMenu.Modules.Categories
             shown.Clear();
         }
 
-        private static void StartRagdoll()
+        private static void StartRagdoll(bool quiet = false)
         {
             if (!References.LocalRig.enabled)
             {
@@ -3417,7 +3417,7 @@ namespace iiMenu.Modules.Categories
             }
             ShowMirrorParts(ragdollMirrorParts);
             ragdollUICoroutine = iiMenu.Libraries.Core.Coroutines.instance.StartCoroutine(ShowRagdollUI());
-            AudioClip sound = ragdollBundle.LoadAsset<AudioClip>("GMOD-Net");
+            AudioClip sound = quiet ? null : ragdollBundle.LoadAsset<AudioClip>("GMOD-Net");
             if (sound != null)
             {
                 ragdollAudio = new GameObject("iiMenu_RagdollAudio");
@@ -3432,6 +3432,43 @@ namespace iiMenu.Modules.Categories
                     ragdollVoiceClip.PlaysLocally = true;
                 ragdollSoundEnd = Time.time + sound.length;
             }
+        }
+
+        public static void PrepareFall()
+        {
+            if (ragdollBundle != null) return;
+            Libraries.Core.AssetBundleLoader.Ensure(RagdollBundleUrl, RagdollBundlePath, "Ragdoll assets", bundle =>
+            {
+                if (bundle == null || ragdollBundle != null) return;
+                ragdollBundle = bundle;
+                ragdollPrefab = bundle.LoadAsset<GameObject>("ragdoll");
+            }, 120, ValidateRagdoll);
+        }
+
+        // Falls over for a moment without the Ragdoll Rig mod, and without playing anything into the microphone
+        public static void Fall(float seconds)
+        {
+            if (ragdollBundle == null || ragdollRoot != null || References.Player == null || References.LocalRig == null || !References.LocalRig.enabled) return;
+            iiMenu.Libraries.Core.Coroutines.instance.StartCoroutine(FallFor(seconds));
+        }
+
+        private static System.Collections.IEnumerator FallFor(float seconds)
+        {
+            try { StartRagdoll(true); }
+            catch (System.Exception exception)
+            {
+                StopRagdoll();
+                Logs.LogError("Could not start ragdoll: " + exception);
+                yield break;
+            }
+            GameObject mine = ragdollRoot;
+            float end = Time.time + seconds;
+            while (mine != null && ragdollRoot == mine && Time.time < end && ragdollRig != null && ragdollRig == References.LocalRig)
+            {
+                FollowRagdoll();
+                yield return null;
+            }
+            if (mine != null && ragdollRoot == mine) StopRagdoll();
         }
 
         private static System.Collections.IEnumerator ShowRagdollUI()

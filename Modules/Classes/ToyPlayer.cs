@@ -1,0 +1,198 @@
+/*
+ * ii's Stupid Menu  Modules/Classes/ToyPlayer.cs
+ * A mod menu for Gorilla Tag with over 2000+ mods
+ *
+ * Copyright (C) 2026  Goldentrophy Software
+ * https://tianjo.cc/goldentrophy/iis.Stupid.Menu
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using iiMenu.Core;
+using iiMenu.Extensions;
+using iiMenu.Libraries.Controls;
+using iiMenu.Libraries.Core;
+using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.QuickSongWS;
+using iiMenu.Modules.Categories;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using static iiMenu.Frontend.Core;
+using static iiMenu.Frontend.Resources.Fonts;
+using static iiMenu.Frontend.Settings;
+
+namespace iiMenu.Modules.Classes
+{
+    /// <summary>Everything the toys (weapons, monsters, TV, phone) need from the game, in one place.</summary>
+    public static class ToyPlayer
+    {
+        public static bool Ready => References.Player != null && References.Tagger != null && References.MainCamera != null && References.LocalRig != null;
+        public static float Scale => References.Player.scale;
+        public static Transform Camera => References.MainCamera.transform;
+        public static Vector3 Head => References.HeadCollider.transform.position;
+        public static Vector3 Forward => References.HeadCollider.transform.forward;
+        public static Vector3 Velocity => References.Rigidbody.linearVelocity;
+        public static int MapMask => References.Player.locomotionEnabledLayers.value & ~(1 << PropLayer);
+        public static int PropLayer => References.PhysicsLayer;
+        public static int PropMask => 1 << PropLayer;
+
+        public static Transform HandTransform(bool left) => left ? References.LeftHand : References.RightHand;
+        public static bool Grip(bool left) => left ? Controllers.leftGrab : Controllers.rightGrab;
+        public static bool Trigger(bool left) => (left ? Controllers.leftTrigger : Controllers.rightTrigger) > 0.5f;
+        public static bool Primary(bool left) => left ? Controllers.leftPrimary : Controllers.rightPrimary;
+        public static bool Secondary(bool left) => left ? Controllers.leftSecondary : Controllers.rightSecondary;
+        public static Vector2 Stick(bool left) => left ? Controllers.leftJoystick : Controllers.rightJoystick;
+
+        public static void Hand(bool left, out Vector3 position, out Quaternion rotation)
+        {
+            var hand = Controllers.GetTrueHandPosition(left);
+            position = hand.position;
+            rotation = hand.rotation;
+        }
+
+        public static Vector3 Finger(bool left) =>
+            (left ? References.Tagger.leftHandTriggerCollider : References.Tagger.rightHandTriggerCollider).transform.position;
+
+        public static void Vibrate(bool left, float strength, float seconds) =>
+            References.Tagger.StartVibration(left, References.Tagger.tagHapticStrength * strength, seconds);
+
+        public static void Push(Vector3 velocity) => References.Rigidbody.linearVelocity += velocity;
+
+        public static void Carry(Vector3 body, Vector3 velocity)
+        {
+            References.Player.TeleportTo(Vectors.World2Player(body), References.Player.transform.rotation);
+            References.Rigidbody.linearVelocity = velocity;
+        }
+
+        public static void Fall(float seconds) => Ragdoll.Fall(seconds);
+
+        public static Color PanelColor => backgroundColor.GetCurrentColor();
+        public static Color TextColor => textColors[1].GetCurrentColor();
+        public static Color ButtonColor(bool lit) => buttonColors[lit ? 1 : 0].GetCurrentColor();
+
+        public static void OpenLink(string link) => Files.OpenURL(link);
+        public static void OpenFolder(string folder) => Files.Start(System.IO.Path.GetFullPath(folder));
+        public static void Error(string text) => Notifications.SendFormat("red", "ERROR", text);
+
+        public static void TurnOn(string mod)
+        {
+            if (Manager.GetIndex(mod)?.enabled == false)
+                Manager.Toggle(mod);
+        }
+
+        public static void TurnOff(string mod)
+        {
+            if (Manager.GetIndex(mod)?.enabled == true)
+                Manager.Toggle(mod);
+        }
+
+        #region Music
+
+        private static bool startedMusic;
+        private static float songAt;
+
+        public static void Track(int way)
+        {
+            if (way < 0)
+                Important.PreviousTrack();
+            else if (way > 0)
+                Important.SkipTrack();
+            else
+                Important.PauseTrack();
+        }
+
+        /// <summary>False when nothing on this PC can tell the song, so only the buttons work.</summary>
+        public static bool Song(out string title, out string artist, out float at, out float length, out bool paused, out Texture picture)
+        {
+            title = QuickSong.Title;
+            artist = QuickSong.Artist;
+            paused = QuickSong.Paused;
+            at = Mathf.Max(0f, QuickSong.ElapsedTime - QuickSong.StartTime);
+            length = Mathf.Max(0f, QuickSong.EndTime - QuickSong.StartTime);
+            picture = QuickSong.ValidData ? QuickSong.Icon : null;
+            if (Time.unscaledTime > songAt)
+            {
+                songAt = Time.unscaledTime + 1f;
+                bool wasRunning = QuickSong.Running;
+                if (!QuickSong.EnsureServer())
+                    return false;
+                startedMusic |= !wasRunning;
+                _ = QuickSong.UpdateDataAsync();
+            }
+            return QuickSong.Running && title != "Unknown";
+        }
+
+        public static void StopSong()
+        {
+            if (startedMusic && Manager.GetIndex("Media Integration")?.enabled != true)
+                QuickSong.StopServer();
+            startedMusic = false;
+        }
+
+        #endregion
+
+        public static Shader UnlitShader => GameObj.FindShader("Universal Render Pipeline/Unlit");
+        public static Shader SpriteShader => GameObj.FindShader("Sprites/Default");
+
+        // The maps only react to lights in zones where the game turned its own lights on
+        public static void AddGameLight(Light light)
+        {
+            if (ManagerRegistry.GameLightingManager == null || !ManagerRegistry.GameLightingManager.IsDynamicLightingEnabled)
+                return;
+
+            GameLight gameLight = light.gameObject.AddComponent<GameLight>();
+            gameLight.light = light;
+        }
+
+        public static Camera MakeCamera(string name, Transform parent, RenderTexture target)
+        {
+            Camera camera = new GameObject(name).AddComponent<Camera>();
+            camera.enabled = false;
+            LightingPass.plainCameras.Add(camera);
+            Camera source = Frontend.Settings.TPC;
+            if (source != null)
+                camera.CopyFrom(source);
+            camera.enabled = false;
+            camera.transform.SetParent(parent, false);
+            camera.transform.localPosition = Vector3.zero;
+            camera.transform.localRotation = Quaternion.identity;
+            camera.rect = new Rect(0f, 0f, 1f, 1f);
+            camera.nearClipPlane = 0.02f;
+            camera.stereoTargetEye = StereoTargetEyeMask.None;
+            camera.targetTexture = target;
+            UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            data.allowXRRendering = false;
+            return camera;
+        }
+
+        public static void RemoveCamera(Camera camera)
+        {
+            if (camera == null)
+                return;
+            LightingPass.plainCameras.Remove(camera);
+            Object.Destroy(camera.gameObject);
+        }
+
+        public static void StyleText(TMP_Text text, string content)
+        {
+            text.SafeSetFont(activeFont);
+            text.SafeSetFontStyle(activeFontStyle);
+            text.SafeSetText(Strings.FollowMenuSettings(content));
+            FollowMenuSettings(text);
+        }
+    }
+}
