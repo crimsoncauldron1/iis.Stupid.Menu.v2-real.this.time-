@@ -36,6 +36,8 @@ namespace iiMenu.Libraries.Core
     {
         private const string Url = "https://d.ns-iidk.monster/";
 
+        public static string[] ResourceMirrors = { "https://raw.githubusercontent.com/goldentrophy-tj/iis.Stupid.Menu/master/Resources/Server" };
+
         private static readonly TimeSpan MaxAge = TimeSpan.FromHours(8);
 
         private static string Cache => $"{PluginInfo.BaseDirectory}/domains.txt";
@@ -75,6 +77,7 @@ namespace iiMenu.Libraries.Core
                     return false;
 
                 serial = newSerial;
+                ResourceMirrors = data["resources"]?.Select(mirror => ((string)mirror).TrimEnd('/')).Where(mirror => Regex.IsMatch(mirror, @"^https://[A-Za-z0-9./_-]+$")).ToArray() ?? Array.Empty<string>();
                 PluginInfo.ServerMirrors = domains.Concat(PluginInfo.ServerMirrors).Distinct().ToArray();
                 Logs.Log("Loaded domain list " + newSerial);
                 return true;

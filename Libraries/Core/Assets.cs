@@ -23,6 +23,7 @@ using iiMenu.Core;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -146,47 +147,57 @@ namespace iiMenu.Libraries.Core
         {
             string tempPath = Path.GetFullPath(filePath + ".part");
 
-            using (UnityWebRequest request = UnityWebRequest.Get(url))
+            string home = PluginInfo.ServerResourcePath;
+            IEnumerable<string> sources = new[] { url };
+            if (url.StartsWith(home + "/"))
+                sources = sources.Concat(Domains.ResourceMirrors.Select(mirror => mirror + url[home.Length..]));
+
+            foreach (string source in sources)
             {
-                // Without a timeout an unreachable server keeps the request (and the caller) waiting forever.
-                request.timeout = timeoutSeconds;
-
-                bool streamToDisk = true;
-                try
+                using (UnityWebRequest request = UnityWebRequest.Get(source))
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(tempPath));
-                    if (File.Exists(tempPath))
-                        File.Delete(tempPath);
+                    // Without a timeout an unreachable server keeps the request (and the caller) waiting forever.
+                    request.timeout = timeoutSeconds;
 
-                    request.downloadHandler = new DownloadHandlerFile(tempPath) { removeFileOnAbort = true };
-                }
-                catch (System.Exception e)
-                {
-                    Logs.LogWarning($"Could not stream {fileName} to disk, buffering instead: {e.Message}");
-                    streamToDisk = false;
-                }
+                    bool streamToDisk = true;
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(tempPath));
+                        if (File.Exists(tempPath))
+                            File.Delete(tempPath);
 
-                yield return request.SendWebRequest();
+                        request.downloadHandler = new DownloadHandlerFile(tempPath) { removeFileOnAbort = true };
+                    }
+                    catch (System.Exception e)
+                    {
+                        Logs.LogWarning($"Could not stream {fileName} to disk, buffering instead: {e.Message}");
+                        streamToDisk = false;
+                    }
 
-                if (request.result != UnityWebRequest.Result.Success)
-                {
-                    Logs.LogError($"Failed to download {fileName}: {request.error}");
+                    yield return request.SendWebRequest();
+
+                    if (request.result != UnityWebRequest.Result.Success)
+                    {
+                        Logs.LogError($"Failed to download {fileName}: {request.error}");
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (!streamToDisk)
+                            File.WriteAllBytes(tempPath, request.downloadHandler.data);
+
+                        if (File.Exists(filePath))
+                            File.Delete(filePath);
+                        File.Move(tempPath, filePath);
+                        Logs.Log("Downloaded " + fileName);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Logs.LogError($"Failed to save {fileName}: {e.Message}");
+                    }
+
                     yield break;
-                }
-
-                try
-                {
-                    if (!streamToDisk)
-                        File.WriteAllBytes(tempPath, request.downloadHandler.data);
-
-                    if (File.Exists(filePath))
-                        File.Delete(filePath);
-                    File.Move(tempPath, filePath);
-                    Logs.Log("Downloaded " + fileName);
-                }
-                catch (System.Exception e)
-                {
-                    Logs.LogError($"Failed to save {fileName}: {e.Message}");
                 }
             }
         }
@@ -273,7 +284,7 @@ namespace iiMenu.Libraries.Core
         /// placeholder that is filled in place when the download finishes, so anything already using it updates by itself.
         /// A failed or timed out download is retried after a cooldown instead of freezing the game.
         /// </summary>
-        private static readonly HashSet<string> serverIcons = new HashSet<string> { "discord", "heart", "home", "players", "mic", "micoff", "camflip" };
+        private static readonly HashSet<string> serverIcons = new HashSet<string> { "discord", "heart", "home", "players", "mic", "micoff", "camflip", "quick0", "quick1" };
 
         public static Texture2D LoadIconTexture(string icon) =>
             serverIcons.Contains(icon)
