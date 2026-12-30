@@ -78,6 +78,7 @@ namespace iiMenu.Modules.Classes
             Destroy(instance.gameObject);
             instance = null;
             Targets.Clear();
+            AnimeFx.Free();
             ToyKit.Free();
         }
 
@@ -511,23 +512,8 @@ namespace iiMenu.Modules.Classes
         {
             if (!guest)
                 ToyNet.Exploded(position, radius, big);
-            float volume = big ? 1f : Mathf.Clamp01(0.5f + radius * 0.1f);
-            Play(big ? "nuke" : "explosion", position, volume);
-            Shake(position, big ? 2.5f : Mathf.Clamp(radius * 0.2f, 0.3f, 1.2f), radius * 5f);
-
-            Color fire = new Color(1f, 0.62f, 0.2f, 0.95f), hot = new Color(1f, 0.93f, 0.7f, 1f), smoke = new Color(0.2f, 0.19f, 0.18f, 0.75f);
-            Puff(position, Vector3.zero, hot, radius * 1.5f, 0.12f);
-            for (int i = 0; i < 9; i++)
-            {
-                Puff(position, Random.insideUnitSphere * (radius * 2.2f), fire, radius * Random.Range(0.35f, 0.7f), Random.Range(0.2f, 0.45f));
-                Puff(position, (Random.insideUnitSphere + Vector3.up * 0.5f) * (radius * 1.3f), smoke, radius * Random.Range(0.45f, 0.8f), Random.Range(0.7f, 1.7f));
-            }
-            Sparks(position, Vector3.up * 0.6f, new Color(1f, 0.75f, 0.3f), 26, radius * 3f, 0.035f, 0.9f);
-
-            bool ground = Physics.Raycast(position + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, radius, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
-            Light(ground ? floor.point : position, ground ? floor.normal : Vector3.zero, new Color(1f, 0.6f, 0.25f, 0.9f), radius * 3f, 0.45f, true);
-            if (ground)
-                Mark(floor.point, floor.normal, radius * 0.9f);
+            if (!ExplosionFx.Covers(position))
+                Flames(position, radius, big);
 
             // Whoever set it off also works out what it hits
             for (int i = guest ? -1 : Targets.Count - 1; i >= 0; i--)
@@ -548,6 +534,27 @@ namespace iiMenu.Modules.Classes
             Vector3 push = ToyPlayer.Head - position;
             if (push.magnitude < radius * 1.2f)
                 ToyPlayer.Push((push.normalized + Vector3.up * 0.4f) * (Mathf.Min(radius, 8f) * 1.6f * (1f - push.magnitude / (radius * 1.3f))));
+        }
+
+        private static void Flames(Vector3 position, float radius, bool big)
+        {
+            float volume = big ? 1f : Mathf.Clamp01(0.5f + radius * 0.1f);
+            Play(big ? "nuke" : "explosion", position, volume);
+            Shake(position, big ? 2.5f : Mathf.Clamp(radius * 0.2f, 0.3f, 1.2f), radius * 5f);
+
+            Color fire = new Color(1f, 0.62f, 0.2f, 0.95f), hot = new Color(1f, 0.93f, 0.7f, 1f), smoke = new Color(0.2f, 0.19f, 0.18f, 0.75f);
+            Puff(position, Vector3.zero, hot, radius * 1.5f, 0.12f);
+            for (int i = 0; i < 9; i++)
+            {
+                Puff(position, Random.insideUnitSphere * (radius * 2.2f), fire, radius * Random.Range(0.35f, 0.7f), Random.Range(0.2f, 0.45f));
+                Puff(position, (Random.insideUnitSphere + Vector3.up * 0.5f) * (radius * 1.3f), smoke, radius * Random.Range(0.45f, 0.8f), Random.Range(0.7f, 1.7f));
+            }
+            Sparks(position, Vector3.up * 0.6f, new Color(1f, 0.75f, 0.3f), 26, radius * 3f, 0.035f, 0.9f);
+
+            bool ground = Physics.Raycast(position + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, radius, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+            Light(ground ? floor.point : position, ground ? floor.normal : Vector3.zero, new Color(1f, 0.6f, 0.25f, 0.9f), radius * 3f, 0.45f, true);
+            if (ground)
+                Mark(floor.point, floor.normal, radius * 0.9f);
         }
 
         #endregion

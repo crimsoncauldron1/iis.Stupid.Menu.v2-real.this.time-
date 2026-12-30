@@ -26,6 +26,7 @@ using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.QuickSongWS;
 using iiMenu.Modules.Categories;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -77,6 +78,22 @@ namespace iiMenu.Modules.Classes
         }
 
         public static void Fall(float seconds) => Ragdoll.Fall(seconds);
+
+        private static readonly List<(VRRig, string)> others = new List<(VRRig, string)>();
+        private static int othersFrame = -1;
+
+        /// <summary>Everyone else in the room with their name.</summary>
+        public static List<(VRRig rig, string name)> Others()
+        {
+            if (othersFrame == Time.frameCount)
+                return others;
+            othersFrame = Time.frameCount;
+            others.Clear();
+            foreach (VRRig rig in Players.ActiveRigs)
+                if (!rig.IsLocal())
+                    others.Add((rig, Players.CleanPlayerName(rig.GetName())));
+            return others;
+        }
 
         public static Color PanelColor => backgroundColor.GetCurrentColor();
         public static Color TextColor => textColors[1].GetCurrentColor();

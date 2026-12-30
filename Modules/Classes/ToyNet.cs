@@ -39,10 +39,10 @@ namespace iiMenu.Modules.Classes
         private const string User = "Friends";
         private const byte Version = 1;
         private const float SendInterval = 0.1f;
-        private const int MostHunters = 20, MostProps = 40, MostShots = 30, MostPackets = 30, MostBlasts = 12, LargestPacket = 8192;
+        private const int MostHunters = 20, MostProps = 40, MostShots = 30, MostAnime = 12, MostPackets = 30, MostBlasts = 12, LargestPacket = 8192;
         public const byte TankGun = 252, Lamp = 253, TankShell = 254;
 
-        private enum Part : byte { Hello = 1, Hunter, HunterGone, Prop, PropGone, Held, Tank, Fired, Shot, ShotEnded, Explosion, Hit, Caught, Struck }
+        private enum Part : byte { Hello = 1, Hunter, HunterGone, Prop, PropGone, Held, Tank, Fired, Shot, ShotEnded, Explosion, Hit, Caught, Struck, Anime, AnimeGone, AnimeMoment }
 
         private sealed class HeldToy
         {
@@ -84,6 +84,8 @@ namespace iiMenu.Modules.Classes
             public readonly Dictionary<ushort, ToyProp> props = new Dictionary<ushort, ToyProp>();
             public readonly HeldToy[] held = new HeldToy[3];
             public FriendTank tank;
+            public int moments;
+            public readonly Dictionary<ushort, AnimeThing> anime = new Dictionary<ushort, AnimeThing>();
         }
 
         private sealed class Pose
@@ -196,6 +198,25 @@ namespace iiMenu.Modules.Classes
             Write(states, to);
         }
 
+        public static void AnimeGone(ushort id)
+        {
+            if (!Sharing)
+                return;
+            actions.Write((byte)Part.AnimeGone);
+            actions.Write(id);
+        }
+
+        public static void Moment(AnimeMoment moment, Vector3 position, Quaternion rotation, float size)
+        {
+            if (!Sharing)
+                return;
+            actions.Write((byte)Part.AnimeMoment);
+            actions.Write((byte)moment);
+            Write(actions, position);
+            Write(actions, rotation);
+            Small(actions, size);
+        }
+
         /// <summary>Hits on a friend's things, added up until the next packet.</summary>
         public static void Hit(int owner, bool prop, ushort id, ToyHit hit)
         {
@@ -256,6 +277,15 @@ namespace iiMenu.Modules.Classes
             WriteHunters();
             WriteHeld();
             WriteProps();
+            foreach (AnimeThing thing in AnimeFx.Own)
+            {
+                states.Write((byte)Part.Anime);
+                states.Write(thing.Id);
+                states.Write((byte)thing.Kind);
+                Write(states, thing.Position);
+                Write(states, thing.Rotation);
+                Small(states, thing.Size);
+            }
 
             if (Time.unscaledTime > helloAt)
             {
@@ -364,7 +394,7 @@ namespace iiMenu.Modules.Classes
             if (Time.unscaledTime > friend.countAt + 1f)
             {
                 friend.countAt = Time.unscaledTime;
-                friend.packets = friend.blasts = 0;
+                friend.packets = friend.blasts = friend.moments = 0;
             }
             if (++friend.packets > MostPackets)
                 return;
@@ -477,9 +507,55 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Sparks(point, Vector3.zero, new Color(1f, 0.95f, 0.8f), 6, 3f);
                     return true;
                 }
+                case Part.Anime:
+                    ReadAnime(friend, reader);
+                    return true;
+                case Part.AnimeGone:
+                {
+                    ushort id = reader.ReadUInt16();
+                    if (friend.anime.TryGetValue(id, out AnimeThing thing))
+                        AnimeFx.Remove(ref thing);
+                    friend.anime.Remove(id);
+                    return true;
+                }
+                case Part.AnimeMoment:
+                {
+                    byte moment = reader.ReadByte();
+                    Vector3 position = ReadPoint(reader);
+                    Quaternion rotation = ReadRotation(reader);
+                    float size = ReadNumber(reader, 0.05f, 14f);
+                    if (!Enum.IsDefined(typeof(AnimeMoment), moment) || ++friend.moments > MostBlasts)
+                        return true;
+                    World();
+                    AnimeFx.Play((AnimeMoment)moment, position, rotation, size, true);
+                    return true;
+                }
                 default:
                     return false;
             }
+        }
+
+        private static void ReadAnime(Friend friend, BinaryReader reader)
+        {
+            ushort id = reader.ReadUInt16();
+            byte kind = reader.ReadByte();
+            Vector3 position = ReadPoint(reader);
+            Quaternion rotation = ReadRotation(reader);
+            float size = ReadNumber(reader, 0f, 60f);
+            if (!Enum.IsDefined(typeof(AnimeKind), kind))
+                return;
+            if ((AnimeKind)kind != AnimeKind.Rubber)
+                size = Mathf.Min(size, 6f);
+
+            if (!friend.anime.TryGetValue(id, out AnimeThing thing) || !thing.Alive)
+            {
+                if (friend.anime.Count >= MostAnime)
+                    return;
+                World();
+                friend.anime[id] = thing = AnimeFx.Spawn((AnimeKind)kind, position, rotation, size, true);
+            }
+            thing.SeenAt = Time.unscaledTime;
+            thing.Set(position, rotation, size);
         }
 
         private static void ReadHunter(Friend friend, BinaryReader reader)
@@ -758,7 +834,7 @@ namespace iiMenu.Modules.Classes
         private static void Tidy()
         {
             leaving.Clear();
-            bool busy = false;
+            bool busy = ExplosionFx.Busy;
             foreach (Friend friend in friends.Values)
             {
                 NetPlayer player = friend.rig != null && friend.rig.gameObject.activeInHierarchy ? Players.GetPlayerFromVRRig(friend.rig) : null;
@@ -803,6 +879,17 @@ namespace iiMenu.Modules.Classes
                         friend.held[i] = null;
                     }
 
+                old.Clear();
+                foreach (KeyValuePair<ushort, AnimeThing> pair in friend.anime)
+                    if (!pair.Value.Alive || Time.unscaledTime > pair.Value.SeenAt + 1f)
+                        old.Add(pair.Key);
+                foreach (ushort id in old)
+                {
+                    AnimeThing thing = friend.anime[id];
+                    AnimeFx.Remove(ref thing);
+                    friend.anime.Remove(id);
+                }
+
                 if (friend.tank != null && Time.unscaledTime > friend.tank.seenAt + 1.5f)
                     DropTank(friend);
 
@@ -846,6 +933,12 @@ namespace iiMenu.Modules.Classes
                 friend.held[i]?.Remove();
                 friend.held[i] = null;
             }
+            foreach (AnimeThing one in friend.anime.Values)
+            {
+                AnimeThing thing = one;
+                AnimeFx.Remove(ref thing);
+            }
+            friend.anime.Clear();
             ToyShots.RemoveFrom(friend.actor);
         }
 
