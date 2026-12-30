@@ -123,6 +123,8 @@ namespace iiMenu.Modules
                 new Module { name = "Gamemode Mods", method =() => CurrentCategoryName = "Gamemode Mods", isTogglable = false, toolTip = "Opens the gamemode mods."},
                 new Module { name = "Visual Mods", method =() => CurrentCategoryName = "Visual Mods", isTogglable = false, toolTip = "Opens the visual mods.", legal = true},
                 new Module { name = "Fun Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Opens the fun mods.", legal = true},
+                new Module { name = "Weapon Mods", method =() => CurrentCategoryName = "Weapon Mods", isTogglable = false, toolTip = "Opens the weapon mods. Only you see the weapons, and they do nothing to other players.", legal = true},
+                new Module { name = "Monster Mods", method =() => CurrentCategoryName = "Monster Mods", isTogglable = false, toolTip = "Opens the nextbots and monsters that only you can see.", legal = true},
                 new Module { name = "Seasonal Mods", method =() => CurrentCategoryName = "Seasonal Mods", isTogglable = false, toolTip = "Opens the seasonal mods."},
                 new Module { name = "Regional Mods", method =() => CurrentCategoryName = "Regional Mods", isTogglable = false, toolTip = "Opens the regional mods."},
                 new Module { name = "Holdable Mods", method =() => CurrentCategoryName = "Holdable Mods", isTogglable = false, toolTip = "Opens the holdable mods."},
@@ -740,6 +742,7 @@ namespace iiMenu.Modules
 
                 new Module { name = "Anti Hand Tap", enableMethod =() => HandTaps.enabled = true, disableMethod =() => HandTaps.enabled = false, toolTip = "Stops all hand tap sounds from being played."},
                 new Module { name = "Replays", method = Libraries.Core.Replays.OpenReplays, isTogglable = false, toolTip = "Opens your saved replays.", legal = true},
+                new Module { name = "Camera Tools", aliases = new[] { "Camera Paths", "Green Screen", "Vertical Camera" }, method =() => CurrentCategoryName = "Camera Category", isTogglable = false, toolTip = "Opens camera paths, photos, the drone, the auto director, vertical video and the green screen.", legal = true},
                 new Module { name = "Camera Mod", enableMethod = Important.EnableCameraMod, postMethod = Important.CameraModUpdate, disableMethod = Important.DisableCameraMod, toolTip = "Spawns a physical camera you can hold. Grab the handles with <color=green>grip</color> and press the buttons with your finger. Hold <color=green>X</color> and <color=green>Y</color> and pull your <color=green>right joystick</color> down to bring it back in front of you. The red button controls OBS, turn on its WebSocket server first.", legal = true},
                 new Module { name = "Minimap", aliases = new[] { "Mini Map", "Top Down Camera" }, method = Important.Minimap, disableMethod = Important.DisableMinimap, toolTip = "Shows a camera above you in the top corner of your computer screen.", settings = "Change Minimap Side"},
                 new Module { name = "Custom Computer", enableMethod = CustomComputer.Enable, method = CustomComputer.Update, disableMethod = CustomComputer.Disable, toolTip = "Replaces every computer with one that matches your menu. Use the <color=green>arrow keys</color> to move, <color=green>Enter</color> to open and <color=green>Back</color> to return. You can change game settings, toggle mods, type commands and turn plugins on or off.", legal = true},
@@ -1597,6 +1600,8 @@ namespace iiMenu.Modules
                 new Module { name = "Coordinate Overlay", method = Fun.CoordinateOverlay, disableMethod = Fun.HideCoordinateOverlay, toolTip = "Displays your current XYZ position on your screen.", legal = true},
                 new Module { name = "Heading Overlay", method = Fun.HeadingOverlay, disableMethod = Fun.HideHeadingOverlay, toolTip = "Displays your current yaw angle on your screen.", legal = true},
                 new Module { name = "Memory Overlay", method = Fun.MemoryOverlay, disableMethod = Fun.HideMemoryOverlay, toolTip = "Displays the current managed heap usage on your screen.", legal = true},
+                new Module { name = "Battery Overlay", aliases = new[] { "Headset Battery" }, method =() => Notifications.information["Battery"] = HeadsetBattery.Text, disableMethod =() => Notifications.information.Remove("Battery"), toolTip = "Displays the battery of your headset and controllers on your screen, if your headset reports it.", legal = true},
+                new Module { name = "Low Battery Notification", method = HeadsetBattery.WarnLow, disableMethod = HeadsetBattery.ResetWarnings, toolTip = "Notifies you when the battery of your headset or a controller gets low, if your headset reports it.", legal = true, settings = "Change Low Battery Level"},
                 new Module { name = "Scene Overlay", method = Fun.SceneOverlay, disableMethod = Fun.HideSceneOverlay, toolTip = "Displays the active scene name on your screen.", legal = true},
                 new Module { name = "Frame Counter Overlay", method = Fun.FrameCounterOverlay, disableMethod = Fun.HideFrameCounterOverlay, toolTip = "Displays the total frame count on your screen.", legal = true},
                 new Module { name = "Nickname Overlay", method = Fun.NicknameOverlay, disableMethod = Fun.HideNicknameOverlay, toolTip = "Displays your current nickname on your screen.", legal = true},
@@ -1607,6 +1612,23 @@ namespace iiMenu.Modules
                 new Module { name = "Gravity Overlay", method = Fun.GravityOverlay, disableMethod = Fun.HideGravityOverlay, toolTip = "Displays the current world gravity on your screen.", legal = true},
                 new Module { name = "Time Scale Overlay", method = Fun.TimeScaleOverlay, disableMethod = Fun.HideTimeScaleOverlay, toolTip = "Displays the current time scale on your screen.", legal = true},
                 new Module { name = "Info Overlay Gun", method = Visual.InfoOverlayGun, toolTip = "Displays an overlay, showing the information of whoever your hand desires."},
+
+                new Module { name = "Stream Chat", aliases = new[] { "Twitch Chat", "YouTube Chat", "Live Chat" }, method = StreamChat.Update, disableMethod = StreamChat.Disable, toolTip = "Shows Twitch and YouTube live chat on a panel that only you see. No account is needed.", legal = true, settings = "Twitch Chat Channel"},
+                new Module { name = "Bring Stream Chat Here", method = StreamChat.MoveHere, isTogglable = false, toolTip = "Moves the stream chat panel in front of you.", legal = true},
+
+                new Module { name = "Teleprompter", aliases = new[] { "Script Reader", "Autocue" }, enableMethod = Teleprompter.Enable, method = Teleprompter.Update, disableMethod = Teleprompter.Disable, toolTip = "Shows a scrolling script only in your headset, not on your computer screen. With the default controls, click the <color=green>left joystick</color> to start or pause and push it to step or change the speed.", legal = true, settings = "Change Teleprompter Script"},
+                new Module { name = "Teleprompter Play or Pause", method = Teleprompter.TogglePlay, isTogglable = false, toolTip = "Starts or pauses the teleprompter.", legal = true},
+                new Module { name = "Teleprompter Restart", method = Teleprompter.Restart, isTogglable = false, toolTip = "Puts the teleprompter back at the start of the script.", legal = true},
+                new Module { name = "Teleprompter Step Back", method =() => Teleprompter.Step(-3), isTogglable = false, toolTip = "Moves the teleprompter back by three lines.", legal = true},
+                new Module { name = "Bring Teleprompter Here", method = Teleprompter.MoveHere, isTogglable = false, toolTip = "Moves the teleprompter in front of you.", legal = true},
+                new Module { name = "Open Teleprompter Folder", method = Teleprompter.OpenFolder, isTogglable = false, toolTip = "Opens the folder your scripts go in. Every text file is one script.", legal = true},
+
+                new Module { name = $"Placeable Mirror {Bracket("green", "G")}", aliases = new[] { "Hand Mirror", "Selfie Mirror" }, enableMethod = PlaceableMirror.Enable, method = PlaceableMirror.Update, disableMethod = PlaceableMirror.Disable, toolTip = "Puts a mirror in front of you that only you see. Hold <color=green>grip</color> on it to move it, and hold it with both hands to resize it.", legal = true, settings = "Change Mirror Size"},
+                new Module { name = "Add Mirror", method = PlaceableMirror.Add, isTogglable = false, toolTip = "Puts another mirror in front of you. You can have up to four.", legal = true},
+                new Module { name = "Remove Last Mirror", method = PlaceableMirror.RemoveLast, isTogglable = false, toolTip = "Removes the mirror you added last.", legal = true},
+                new Module { name = "Bring Mirror Here", method = PlaceableMirror.BringHere, isTogglable = false, toolTip = "Moves the mirror you added last in front of you.", legal = true},
+
+                new Module { name = "Handprints In Snow", aliases = new[] { "Snow Prints", "Footprints" }, enableMethod = SnowPrints.Enable, method = SnowPrints.Update, disableMethod = SnowPrints.Disable, toolTip = "Hands leave prints in snow that fade over time, and faster while it snows.", legal = true, settings = "Change Handprint Fade Time"},
 
                 new Module { name = "Debug HUD", aliases = new[] { "Developer HUD", "Debug UI", "Developer UI" }, enableMethod = Visual.EnableDebugHUD, disableMethod = Visual.DisableDebugHUD, toolTip = "Displays the developer debug HUD."},
                 new Module { name = "Skeet HUD", aliases = new[] { "GameSense HUD", "Cheat HUD" }, enableMethod = Libraries.Interface.SkeetHud.Enable, disableMethod = Libraries.Interface.SkeetHud.Disable, toolTip = "Shows a compact Skeet style HUD overlay with live telemetry and a list of active modules.", legal = true},
@@ -1689,6 +1711,9 @@ namespace iiMenu.Modules
                 new Module { name = "TF2 Tab Menu", method = Visual.Tf2TabMenu, disableMethod = Visual.DisableTf2TabMenu, toolTip = "Shows a TF2 style scoreboard while you hold <color=green>tab</color> or click your <color=green>left joystick</color>. Stats are counted while this is on.", legal = true},
                 new Module { name = "TF2 Killfeed", method = Visual.Tf2Killfeed, disableMethod = Visual.DisableTf2Killfeed, toolTip = "Shows who tagged who in a TF2 style feed in the top right.", legal = true},
                 new Module { name = "Casting Scoreboard", method = Visual.CastingScoreboard, disableMethod = Visual.DisableCastingScoreboard, toolTip = "Shows a numbered list of everyone in the room with their color, in the bottom left of your computer screen.", legal = true},
+                new Module { name = "Match Scoreboard", aliases = new[] { "Team Scoreboard", "Scrim Scoreboard" }, method = MatchBoard.Scoreboard, disableMethod = MatchBoard.DisableScoreboard, toolTip = "Shows two teams, their scores and a timer on your computer screen. On your keyboard, <color=green>F5</color> starts or stops the timer, <color=green>F6</color> resets it, <color=green>F7</color> and <color=green>F8</color> give a point and <color=green>F9</color> goes to the next round. Hold <color=green>shift</color> to go back.", legal = true, settings = "Start Match"},
+                new Module { name = "Auto-Ref", aliases = new[] { "Auto Referee", "Scrim Referee" }, method = MatchBoard.AutoRef, disableMethod = MatchBoard.DisableAutoRef, toolTip = "Referees a scrim for you. It times the rounds, counts the score and tells you when something looks wrong. Put players on teams, then press Start Match or <color=green>F5</color>. Only you hear and see it.", legal = true, settings = "Start Match"},
+                new Module { name = "Team Gun", method = MatchBoard.TeamGun, toolTip = "Puts whoever your hand desires on the next team of the Match Scoreboard.", legal = true, settings = "Match Teams"},
 
                 new Module { name = "Grabbable Indicators", method = Visual.GripESP, disableMethod = Visual.DisableGripESP, toolTip = "Puts indicators above people's heads when they can be grabbed."},
 
@@ -1773,6 +1798,7 @@ namespace iiMenu.Modules
                 new Module { name = "Info Watch Clipboard", enableMethod =() => Visual.infoWatchClip = true, disableMethod =() => Visual.infoWatchClip = false, toolTip = "Shows your clipboard on the Info Watch mod."},
                 new Module { name = "Info Watch Code", enableMethod =() => Visual.infoWatchCode = true, disableMethod =() => Visual.infoWatchCode = false, toolTip = "Shows the lobby code on the Info Watch mod."},
                 new Module { name = "Info Watch Speed", aliases = new[] { "Wrist Speedometer" }, enableMethod =() => Visual.infoWatchSpeed = true, disableMethod =() => Visual.infoWatchSpeed = false, toolTip = "Shows your speed on the Info Watch mod."},
+                new Module { name = "Info Watch Battery", aliases = new[] { "Headset Battery" }, enableMethod =() => Visual.infoWatchBattery = true, disableMethod =() => Visual.infoWatchBattery = false, toolTip = "Shows the battery of your headset and controllers on the Info Watch mod, if your headset reports it."},
             },
 
             ["Fun Mods"] = new[]
@@ -1780,6 +1806,9 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Fun Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
                 new Module { name = "Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Lyrics"), method = Libraries.Audio.Lyrics.ShowLyrics, disableMethod = Libraries.Audio.Lyrics.HideLyrics, toolTip = "Shows the lyrics of the song you're listening to at the bottom of your screen.", legal = true},
                 new Module { name = "Sky Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Sky Lyrics"), method = Libraries.Audio.Lyrics.ShowSkyLyrics, disableMethod = Libraries.Audio.Lyrics.HideSkyLyrics, toolTip = "Writes the lyrics of the song you're listening to in huge text in the sky around you.", legal = true},
+
+                new Module { name = "Desktop TV", aliases = new[] { "Monitor", "PC Screen" }, enableMethod = ToyTV.Enable, method = ToyTV.Update, disableMethod = ToyTV.Disable, toolTip = "Puts a TV in front of you that shows your PC screen. Touch it to click, hold <color=green>grip</color> to move it and use both hands to resize it. Recordings of your headset view will show your desktop.", settings = "Change TV Frame Rate", excludeFromSave = true, legal = true},
+                new Module { name = "Phone", aliases = new[] { "Smartphone" }, enableMethod = ToyPhone.Enable, method = ToyPhone.UpdatePhone, disableMethod = ToyPhone.Disable, toolTip = "Gives you a small phone only you can see, with a camera, photos, a clock, music buttons and a flashlight. Hold <color=green>grip</color> to pick it up and let go to throw it.", legal = true},
 
                 new Module { name = "Echolocation", enableMethod = Echolocation.Enable, method = Echolocation.Update, disableMethod = Echolocation.Disable, toolTip = "Turns your screen black like a bat. Players are highlighted, and the world around sounds or movement lights up for a moment.", settings = "Change Echolocation Mode"},
 
@@ -1985,6 +2014,47 @@ namespace iiMenu.Modules
                 new Module { master = true, name = "Vibrate Aura", method = Master.VibrateAura, toolTip = "Makes players nearby you controllers vibrate."},
                 new Module { master = true, name = "Vibrate On Touch", method = Master.VibrateOnTouch, toolTip = "Makes whoever you touch controllers vibrate."},
             },
+
+            ["Weapon Mods"] = new[]
+            {
+                new Module { name = "Exit Weapon Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+
+                new Module { name = "Weapon Sandbox", displayName = $"Weapon Sandbox {Bracket("green", "G")}", aliases = new[] { "Guns", "Toy Weapons" }, enableMethod = ToyHolder.Enable, method = ToyHolder.Update, disableMethod = ToyHolder.Disable, toolTip = "Hold <color=green>grip</color> to hold a toy weapon and <color=green>trigger</color> to use it. <color=green>B or Y</color> switches weapon and <color=green>A or X</color> reloads or sets off charges. Only you see it.", settings = "Change Right Weapon", legal = true},
+                ButtonHelper.Create("Change Right Weapon", () => ToyArsenal.Names, 1, index => ToyHolder.RightWeapon = index, "Changes the weapon in your right hand.", legal: true),
+                ButtonHelper.Create("Change Left Weapon", () => ToyArsenal.Names, 0, index => ToyHolder.LeftWeapon = index, "Changes the weapon in your left hand.", legal: true),
+                new Module { name = "Endless Ammo", enableMethod =() => ToyHolder.EndlessAmmo = true, disableMethod =() => ToyHolder.EndlessAmmo = false, toolTip = "Weapons from the Weapon Sandbox never have to reload.", legal = true},
+
+                new Module { name = "Spawn Shooting Range", method =() => ToyHolder.Place(ToyProp.SpawnRange), isTogglable = false, toolTip = "Puts targets, dummies and bottles in front of you. The targets give points.", legal = true},
+                new Module { name = "Spawn Target", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Target)), isTogglable = false, toolTip = "Puts a target in front of you that gives points.", legal = true},
+                new Module { name = "Spawn Dummy", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Dummy)), isTogglable = false, toolTip = "Puts a training dummy in front of you.", legal = true},
+                new Module { name = "Spawn Crate", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Crate)), isTogglable = false, toolTip = "Puts a wooden crate in front of you.", legal = true},
+                new Module { name = "Spawn Barrel", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Barrel)), isTogglable = false, toolTip = "Puts an explosive barrel in front of you.", legal = true},
+                new Module { name = "Spawn Bottle", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Bottle)), isTogglable = false, toolTip = "Puts a glass bottle in front of you.", legal = true},
+                new Module { name = "Spawn Tank", method =() => ToyHolder.Place(ToyTank.Spawn), isTogglable = false, toolTip = "Puts a tank in front of you. Hold <color=green>grip</color> at the hatch to climb in, drive with the left joystick, aim with your right hand, shoot with <color=green>trigger</color> and get out with <color=green>B or Y</color>. Others see your gorilla move along, but not the tank.", legal = false},
+                new Module { name = "Remove Tank", method = ToyTank.Remove, isTogglable = false, toolTip = "Removes your tank.", legal = true},
+                new Module { name = "Clear Weapon Props", method = ToyProp.Clear, isTogglable = false, toolTip = "Removes every target, dummy, crate, barrel and bottle.", legal = true}
+            },
+
+            ["Monster Mods"] = new[]
+            {
+                new Module { name = "Exit Monster Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+
+                new Module { name = "Monster Flashlight", displayName = $"Monster Flashlight {Bracket("green", "LT")}", enableMethod = ToyFlashlight.Enable, method = ToyFlashlight.Update, disableMethod = ToyFlashlight.Disable, toolTip = "Puts a flashlight in your left hand that some monsters do not like. Press <color=green>left trigger</color> to turn it on or off.", legal = true},
+
+                ButtonHelper.Create("Change Nextbot", ToyNextbot.Names, 0, index => ToyNextbot.Chosen = index, "Changes which nextbot is spawned. Images in the Nextbots folder show up here.", legal: true),
+                new Module { name = "Spawn Nextbot", method = ToyNextbot.SpawnChosen, isTogglable = false, toolTip = "Spawns the chosen nextbot, which hunts you. Only you see it.", settings = "Change Nextbot", legal = true},
+                new Module { name = "Spawn Random Nextbot", method = ToyNextbot.SpawnRandom, isTogglable = false, toolTip = "Spawns a random nextbot, which hunts you. Only you see it.", legal = true},
+                new Module { name = "Remove Nextbots", method = ToyHunters.RemoveAll<ToyNextbot>, isTogglable = false, toolTip = "Removes every nextbot.", legal = true},
+                new Module { name = "Open Nextbot Folder", method = ToyNextbot.OpenFolder, isTogglable = false, toolTip = "Opens the folder for your own nextbots. Put a PNG, JPG or GIF in it, and a sound with the same name if you want one.", legal = true},
+
+                new Module { name = "Spawn Zombie Pack", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Zombies), isTogglable = false, toolTip = "Spawns a pack of zombie gorillas that surround you. Only you see them.", legal = true},
+                new Module { name = "Spawn Watcher", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Watcher), isTogglable = false, toolTip = "Spawns a tall figure that comes closer when you look away. Hold a flashlight on it to send it off. Only you see it.", legal = true},
+                new Module { name = "Spawn Ceiling Dropper", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Dropper), isTogglable = false, toolTip = "Spawns a crawler that waits on the ceiling and drops when you walk under it. Only you see it.", legal = true},
+                new Module { name = "Spawn Brute", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Brute), isTogglable = false, toolTip = "Spawns a giant gorilla that charges at you. Only you see it.", legal = true},
+                new Module { name = "Spawn Statue", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Statue), isTogglable = false, toolTip = "Spawns a statue that only moves while you are not looking at it. Only you see it.", legal = true},
+                new Module { name = "Remove Monsters", method = ToyHunters.RemoveAll<ToyMonster>, isTogglable = false, toolTip = "Removes every monster.", legal = true}
+            },
+
             ["Legacy Mods"] = new[]
             {
                 new Module { name = "Exit Legacy Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
@@ -3272,6 +3342,7 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Visual Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
                 new Module { name = "Shader Settings", aliases = new[] { "Lighting Settings", "Gorilla Lighting Settings" }, method =() => CurrentCategoryName = "Shader Settings", isTogglable = false, toolTip = "Opens the settings for Shaders.", legal = true},
                 new Module { name = "Realistic Texture Settings", method =() => CurrentCategoryName = "Realistic Texture Settings", isTogglable = false, toolTip = "Opens the settings for Realistic Textures.", legal = true},
+                new Module { name = "Match Settings", aliases = new[] { "Scoreboard Settings", "Auto-Ref Settings" }, method =() => CurrentCategoryName = "Match Settings", isTogglable = false, toolTip = "Opens the controls and settings for Match Scoreboard and Auto-Ref.", legal = true},
                 ButtonHelper.CreateNumeric("Change Proximity Alert Range", 1, 10, 3, v => Visual.proximityAlertRange = v, v => v + "m", "Changes how close someone has to be for Proximity Alert."),
 
                 new Module { name = "Global Scale", enableMethod =() => GlobalScale.Enabled = true, disableMethod =() => GlobalScale.Enabled = false, toolTip = "Scales visual mods up the further away they are, so they always stay the same size to you.", legal = true},
@@ -3298,6 +3369,33 @@ namespace iiMenu.Modules
                 new Module { name = "Use Player Stats Ping", enableMethod =() => Players.usePlayerStatsPing = true, disableMethod =() => Players.usePlayerStatsPing = false, toolTip = "Shows each player's reported ping instead of the ping calculated from their serialization time.", legal = true},
                 new Module { name = "Smooth Lines", enableMethod =() => smoothLines = true, disableMethod =() => smoothLines = false, toolTip = "Makes every line generated by the menu have smooth ends.", legal = true},
                 ButtonHelper.Create("Change Minimap Side", () => new[] { "Right", "Left" }, 0, i => Important.minimapOnLeft = i == 1, "Changes which top corner of the screen the minimap is in."),
+
+                new Module { name = "Twitch Chat Channel", method = StreamChat.AskTwitch, isTogglable = false, toolTip = "Sets the Twitch channel that Stream Chat reads.", legal = true},
+                new Module { name = "YouTube Chat Channel", method = StreamChat.AskYouTube, isTogglable = false, toolTip = "Sets the YouTube channel or live video link that Stream Chat reads.", legal = true},
+                ButtonHelper.Create("Change Stream Chat Place", () => HeadsetPanel.PlaceNames, StreamChat.Place, v => StreamChat.Place = v, "Changes where the stream chat panel is. In the world you can grab it with <color=green>grip</color>.", legal: true),
+                ButtonHelper.CreateNumeric("Change Stream Chat Size", 5, 30, 10, v => StreamChat.Size = v * 0.1f, v => (v * 10) + "%", "Changes how big the stream chat panel is.", legal: true),
+                ButtonHelper.CreateNumeric("Change Stream Chat Text Size", 4, 16, 8, v => { StreamChat.TextSize = v * 4f; StreamChat.Redraw(); }, v => (v * 4).ToString(), "Changes how big the text of the stream chat is.", legal: true),
+                ButtonHelper.CreateNumeric("Change Stream Chat Opacity", 0, 20, 12, v => StreamChat.Opacity = v * 0.05f, v => (v * 5) + "%", "Changes how solid the background of the stream chat is.", legal: true),
+                new Module { name = "Stream Chat On Desktop", enableMethod =() => StreamChat.OnDesktop = true, disableMethod =() => StreamChat.OnDesktop = false, toolTip = "Shows the stream chat panel on your computer screen and in recordings too.", legal = true},
+
+                ButtonHelper.Create("Change Teleprompter Script", Teleprompter.ScriptNames, 0, Teleprompter.SetScript, "Changes which script the teleprompter shows.", legal: true),
+                ButtonHelper.CreateNumeric("Change Teleprompter Speed", 1, 20, Teleprompter.Speed, v => Teleprompter.Speed = v, v => v.ToString(), "Changes how fast the teleprompter scrolls.", legal: true),
+                ButtonHelper.CreateNumeric("Change Teleprompter Text Size", 6, 24, 12, v => Teleprompter.TextSize = v * 4f, v => (v * 4).ToString(), "Changes how big the text of the teleprompter is.", legal: true),
+                ButtonHelper.Create("Change Teleprompter Joystick", () => new[] { "Off", "Left", "Right" }, Teleprompter.Joystick, v => Teleprompter.Joystick = v, "Changes which joystick controls the teleprompter. Click it to start or pause, push it up or down to step, and left or right to change the speed.", legal: true),
+                ButtonHelper.Create("Change Teleprompter Place", () => HeadsetPanel.PlaceNames, Teleprompter.Place, v => Teleprompter.Place = v, "Changes where the teleprompter is. In the world you can grab it with <color=green>grip</color>.", legal: true),
+                ButtonHelper.CreateNumeric("Change Teleprompter Size", 5, 30, 10, v => Teleprompter.Size = v * 0.1f, v => (v * 10) + "%", "Changes how big the teleprompter is.", legal: true),
+                ButtonHelper.CreateNumeric("Change Teleprompter Opacity", 0, 20, 10, v => Teleprompter.Opacity = v * 0.05f, v => (v * 5) + "%", "Changes how solid the background of the teleprompter is.", legal: true),
+
+                ButtonHelper.CreateNumeric("Change Mirror Size", 5, 40, 10, v => PlaceableMirror.ApplySize(v * 10), v => (v * 10) + "%", "Changes how big placeable mirrors are.", legal: true),
+                ButtonHelper.Create("Change Mirror Resolution", () => System.Array.ConvertAll(PlaceableMirror.Resolutions, v => v.ToString()), 3, v => PlaceableMirror.Resolution = PlaceableMirror.Resolutions[v], "Changes how sharp placeable mirrors are. Higher costs more performance.", legal: true),
+                ButtonHelper.Create("Change Mirror Frame Rate", () => System.Array.ConvertAll(PlaceableMirror.Rates, v => v == 0 ? "Every Frame" : v.ToString()), 2, v => PlaceableMirror.Rate = PlaceableMirror.Rates[v], "Changes how often placeable mirrors update. Higher costs more performance.", legal: true),
+                new Module { name = "Mirrors On Desktop", enabled = true, enableMethod =() => PlaceableMirror.OnDesktop = true, disableMethod =() => PlaceableMirror.OnDesktop = false, toolTip = "Gives your computer screen its own view of placeable mirrors. Off saves performance, but the reflection looks wrong there.", legal = true},
+
+                ButtonHelper.Create("Change Handprint Fade Time", () => new[] { "10 Seconds", "30 Seconds", "1 Minute", "3 Minutes", "10 Minutes", "Never" }, 2, v => SnowPrints.FadeTime = SnowPrints.FadeTimes[v], "Changes how long handprints stay in the snow. Falling snow always fills them.", legal: true),
+                ButtonHelper.Create("Change Handprint Amount", () => System.Array.ConvertAll(SnowPrints.Amounts, v => v.ToString()), 2, v => SnowPrints.SetAmount(SnowPrints.Amounts[v]), "Changes how many handprints there can be. The oldest one goes first.", legal: true),
+                new Module { name = "Handprints From Other Players", enabled = true, enableMethod =() => SnowPrints.OtherPlayers = true, disableMethod =() => SnowPrints.OtherPlayers = false, toolTip = "Shows the handprints of other players too.", legal = true},
+
+                ButtonHelper.CreateNumeric("Change Low Battery Level", 1, 10, 4, v => HeadsetBattery.LowLevel = v * 5, v => (v * 5) + "%", "Changes how low a battery has to be before Low Battery Notification tells you.", legal: true),
                 ButtonHelper.CreateNumeric("Change Minimap Size", 4, 24, 8, v => Important.minimapSize = v * 25f, v => (v * 25) + "px", "Changes how big the minimap is. 200px is the default."),
                 ButtonHelper.CreateNumeric("Change Minimap Range", 2, 50, 10, v => Important.minimapRange = v, v => v + "m", "Changes how far around you the minimap shows. 10m is the default. Perspective Minimap uses the height instead."),
                 ButtonHelper.CreateNumeric("Change Minimap Height", 1, 50, 10, v => Important.minimapHeight = v, v => v + "m", "Changes how high above you the minimap looks from. Lower it if roofs or trees are in the way. 10m is the default."),
@@ -3315,6 +3413,49 @@ namespace iiMenu.Modules
                 ButtonHelper.CreateNumeric("Change Realistic Texture Occlusion", 0, 10, 10, v => RealisticTextures.Set(() => RealisticTextures.Occlusion = v * 0.1f), v => v == 0 ? "Off" : (v * 10) + "%", "Changes how dark cracks and gaps get.", legal: true),
                 new Module { name = "Realistic Texture Reflections", enabled = true, enableMethod =() => RealisticTextures.Set(() => RealisticTextures.LiveReflections = true), disableMethod =() => RealisticTextures.Set(() => RealisticTextures.LiveReflections = false), toolTip = "Makes shiny textures reflect the map around you. It takes a new picture of the map every few meters.", legal = true},
                 new Module { name = "Realistic Texture Hex Tiling", enabled = true, enableMethod =() => RealisticTextures.Set(() => RealisticTextures.HexTiling = true), disableMethod =() => RealisticTextures.Set(() => RealisticTextures.HexTiling = false), toolTip = "Shuffles repeating textures like rock, snow, sand and grass so you can't see them repeat.", legal = true}
+            },
+
+            ["Match Settings"] = new[]
+            {
+                new Module { name = "Exit Match Settings", method =() => CurrentCategoryName = "Visual Settings", isTogglable = false, toolTip = "Returns you back to the visual settings.", legal = true},
+
+                new Module { name = "Start Match", method = MatchBoard.StartMatch, isTogglable = false, toolTip = "Starts a match with Auto-Ref. The first round begins when the game starts a new round.", legal = true},
+                new Module { name = "Start Match Timer", displayName = "Start or Pause Timer", method = MatchBoard.ToggleTimer, isTogglable = false, toolTip = "Starts or stops the timer. During a match, this pauses and resumes it.", legal = true},
+                new Module { name = "Reset Match Timer", method = MatchBoard.ResetTimer, isTogglable = false, toolTip = "Puts the timer back to zero. During a match, the round is played again.", legal = true},
+                new Module { name = "Reset Match", method = MatchBoard.ResetMatch, isTogglable = false, toolTip = "Puts the scores, rounds and timer back to zero. Teams stay the same.", legal = true},
+                new Module { name = "Start Round Now", method = MatchBoard.StartRound, isTogglable = false, toolTip = "Starts the next round of the match without waiting for the game to restart.", legal = true},
+                new Module { name = "Swap Match Sides", method = MatchBoard.SwapSides, isTogglable = false, toolTip = "Swaps which team tags. The left team tags first.", legal = true},
+                new Module { name = "Change Left Team Score", method =() => MatchBoard.AddScore(0, 1), cycleValue = up => MatchBoard.AddScore(0, up ? 1 : -1), isTogglable = false, incremental = true, toolTip = "Gives or takes a point from the left team.", legal = true},
+                new Module { name = "Change Right Team Score", method =() => MatchBoard.AddScore(1, 1), cycleValue = up => MatchBoard.AddScore(1, up ? 1 : -1), isTogglable = false, incremental = true, toolTip = "Gives or takes a point from the right team.", legal = true},
+                new Module { name = "Change Match Round", method =() => MatchBoard.AddRound(1), cycleValue = up => MatchBoard.AddRound(up ? 1 : -1), isTogglable = false, incremental = true, toolTip = "Changes which round it is.", legal = true},
+                new Module { name = "Copy Match Summary", method = MatchBoard.CopySummary, isTogglable = false, toolTip = "Copies the score and every round of the match.", legal = true},
+                new Module { name = "Open Match Logs", method = MatchBoard.OpenLogs, isTogglable = false, toolTip = "Opens the folder with the logs of your matches.", legal = true},
+
+                new Module { name = "Match Teams", method = MatchBoard.ShowTeams, isTogglable = false, toolTip = "Shows everyone in the room, so you can put them on a team.", legal = true},
+                new Module { name = "Clear Match Teams", method = MatchBoard.ClearTeams, isTogglable = false, toolTip = "Takes everyone off their team.", legal = true},
+                new Module { name = "Edit Left Team Name", method =() => MatchBoard.EditName(0), isTogglable = false, toolTip = "Changes the name of the left team.", legal = true},
+                new Module { name = "Edit Left Team Color", method =() => MatchBoard.EditColor(0), isTogglable = false, toolTip = "Changes the color of the left team.", legal = true},
+                new Module { name = "Edit Right Team Name", method =() => MatchBoard.EditName(1), isTogglable = false, toolTip = "Changes the name of the right team.", legal = true},
+                new Module { name = "Edit Right Team Color", method =() => MatchBoard.EditColor(1), isTogglable = false, toolTip = "Changes the color of the right team.", legal = true},
+
+                ButtonHelper.Create("Change Scoreboard Theme", () => MatchBoard.ThemeNames, 0, v => MatchBoard.theme = v, "Changes how the Match Scoreboard looks.", legal: true),
+                ButtonHelper.Create("Change Scoreboard Position", () => MatchBoard.PlaceNames, 0, v => MatchBoard.place = v, "Changes where the Match Scoreboard is on your computer screen.", legal: true),
+                ButtonHelper.CreateNumeric("Change Scoreboard Scale", 5, 20, 10, v => MatchBoard.scale = v / 10f, v => (v / 10f).ToString("0.0") + "x", "Changes how big the Match Scoreboard is. 1.0x is the default.", legal: true),
+                new Module { name = "Count Up Timer", enableMethod =() => MatchBoard.countUp = true, disableMethod =() => MatchBoard.countUp = false, toolTip = "Makes the match timer count up instead of down.", legal = true},
+
+                ButtonHelper.CreateNumeric("Change Round Length", 1, 120, 12, v => MatchBoard.Rules.RoundSeconds = v * 15f, v => MatchReferee.Clock(v * 15f), "Changes how long a round lasts. 3:00 is the default.", legal: true),
+                ButtonHelper.CreateNumeric("Change Match Rounds", 1, 21, 5, v => MatchBoard.Rules.Rounds = v, null, "Changes how many rounds a match has. It ends early when a team can't catch up. 5 is the default.", legal: true),
+                ButtonHelper.CreateNumeric("Change Round Countdown", 0, 60, 10, v => MatchBoard.Rules.GraceSeconds = v, v => v == 0 ? "Off" : v + "s", "Changes how long the tagging team has to tag each other before a round. 10s is the default.", legal: true),
+                ButtonHelper.Create("Change Round Win Rule", () => new[] { "Best Time", "All Tagged" }, 0, v => MatchBoard.Rules.BestTime = v == 0, "Changes how a round is won. Best Time lets both teams run once, and the one that lasts longer wins. All Tagged gives the round to the tagging team if they get everyone in time.", legal: true),
+                ButtonHelper.CreateNumeric("Change Players Per Team", 0, 10, 0, v => MatchBoard.Rules.TeamSize = v, v => v == 0 ? "Even" : v.ToString(), "Changes how many players each team should have. Even only wants both teams to be the same size.", legal: true),
+                new Module { name = "Match Overtime", enabled = true, enableMethod =() => MatchBoard.Rules.Overtime = true, disableMethod =() => MatchBoard.Rules.Overtime = false, toolTip = "Plays more rounds when a match ends in a tie.", legal = true},
+                new Module { name = "Pause Match on Leave", enabled = true, enableMethod =() => MatchBoard.Rules.PauseOnLeave = true, disableMethod =() => MatchBoard.Rules.PauseOnLeave = false, toolTip = "Pauses the match when a player on a team leaves, and resumes it when they are back.", legal = true},
+                ButtonHelper.CreateNumeric("Change Standing Still Warning", 0, 12, 4, v => MatchBoard.Rules.IdleSeconds = v * 5f, v => v == 0 ? "Off" : (v * 5) + "s", "Changes how long a player has to stand still before Auto-Ref tells you. 20s is the default.", legal: true),
+                new Module { name = "Off Map Warning", enabled = true, enableMethod =() => MatchBoard.Rules.ZoneWarnings = true, disableMethod =() => MatchBoard.Rules.ZoneWarnings = false, toolTip = "Tells you when a player leaves the map that the match is on.", legal = true},
+
+                new Module { name = "Auto-Ref Voice", enabled = true, enableMethod =() => MatchBoard.voice = true, disableMethod =() => MatchBoard.voice = false, toolTip = "Makes Auto-Ref talk. Only you hear it, unless you turn on Auto-Ref on Microphone. Uses the voice from Change Narration Voice.", legal = true},
+                ButtonHelper.CreateNumeric("Change Auto-Ref Volume", 1, 10, 5, v => MatchBoard.voiceVolume = v / 10f, v => (v * 10) + "%", "Changes how loud Auto-Ref is for you.", legal: true),
+                new Module { name = "Auto-Ref on Microphone", enableMethod =() => MatchBoard.voiceToMicrophone = true, disableMethod =() => MatchBoard.voiceToMicrophone = false, toolTip = "Plays the voice of Auto-Ref through your microphone, so everyone in the room hears it.", legal = true}
             },
 
             ["Shader Settings"] = new[]
@@ -3511,6 +3652,63 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Clip Recorder", enableMethod = Libraries.Core.Replays.StartRecording, postMethod = Libraries.Core.Replays.RecordUpdate, disableMethod = Libraries.Core.Replays.StopRecording, toolTip = "Records the room. Click your <color=green>right joystick</color> to save the last moments as a replay.", legal = true},
                 ButtonHelper.CreateNumeric("Change Clip Length", 3, 12, 6, v => Libraries.Core.Replays.clipLength = v * 5, v => $"{v * 5}s", "Changes how many seconds a clip saves."),
+            },
+
+            ["Camera Category"] = new[]
+            {
+                new Module { name = "Exit Camera Tools", method =() => CurrentCategoryName = "Important Mods", isTogglable = false, toolTip = "Returns you back to the important mods.", legal = true},
+
+                new Module { name = "Camera Paths", method = CameraPaths.OpenPage, isTogglable = false, toolTip = "Opens the camera paths. Drop points for the casting camera and let it fly through them, also during a replay.", legal = true},
+                new Module { name = "Take Photo", aliases = new[] { "Screenshot", "Selfie Timer" }, method = CameraPhotos.Take, isTogglable = false, toolTip = "Saves a photo from the camera on your computer's screen. Press it again to stop the timer.", legal = true},
+                ButtonHelper.Create("Change Photo Timer", () => CameraPhotos.TimerNames, 0, v => CameraPhotos.timer = v, "Changes how long the camera waits before it takes a photo.", legal: true),
+                new Module { name = "Open Photos Folder", method = CameraPhotos.OpenFolder, isTogglable = false, toolTip = "Opens the folder your photos are saved in.", legal = true},
+
+                new Module { name = "Tripod View", method =() => Casting.Open(Casting.View.Tripod), isTogglable = false, toolTip = "Leaves the casting camera where it is, and turns it to follow the player you are watching.", legal = true},
+                new Module { name = "Drone View", aliases = new[] { "FPV Drone" }, method =() => Casting.Open(Casting.View.Drone), isTogglable = false, toolTip = "Flies the casting camera like a small drone. Use WASD, Space, Ctrl and the arrow keys, a gamepad, or your VR joysticks if you turn that on.", legal = true},
+                new Module { name = "Third Person View", method =() => Casting.Open(Casting.View.ThirdPerson), isTogglable = false, toolTip = "Puts the casting camera behind the player you are watching.", legal = true},
+                new Module { name = "Watch Next Player", method =() => { if (Casting.Open()) Casting.Cycle(1); }, isTogglable = false, toolTip = "Moves the casting camera to the next player.", legal = true},
+                new Module { name = "Auto Director", aliases = new[] { "Auto Casting", "Auto Spectate" }, enableMethod =() => AutoDirector.enabled = true, disableMethod =() => AutoDirector.enabled = false, toolTip = "Picks who the Casting Mod watches for you, like someone who is about to get tagged.", legal = true},
+                ButtonHelper.CreateNumeric("Change Director Shot Length", 2, 15, 4, v => AutoDirector.shortestShot = v, v => $"{v}s", "Changes how long the auto director stays on a player at least.", legal: true),
+
+                new Module { name = "Drone VR Joysticks", enableMethod =() => DroneCamera.vrSticks = true, disableMethod =() => DroneCamera.vrSticks = false, toolTip = "Flies the drone with your VR joysticks. Left climbs and turns, right leans. You can't turn with your joystick while the drone is flying.", legal = true},
+                ButtonHelper.CreateNumeric("Change Drone Speed", 3, 30, 10, v => DroneCamera.speed = v, v => v.ToString(), "Changes how fast the drone flies.", legal: true),
+                ButtonHelper.CreateNumeric("Change Drone Camera Tilt", 0, 9, 3, v => DroneCamera.cameraTilt = v * 5, v => (v * 5).ToString(), "Changes how far up the camera on the drone looks.", legal: true),
+
+                ButtonHelper.Create("Change Camera Frame", () => CameraFrame.Names, 0, v => CameraFrame.mode = v, "Changes the shape of the picture on your computer's screen for the Camera Mod, Casting Mod and First Person Camera. 9:16 is for TikTok and Shorts.", legal: true),
+                new Module { name = "Resize Window To Frame", enableMethod =() => CameraFrame.resizeWindow = true, disableMethod =() => CameraFrame.resizeWindow = false, toolTip = "Changes the size of the game's window to the camera frame instead of adding black bars.", legal = true},
+
+                new Module { name = "Green Screen", aliases = new[] { "Chroma Key" }, enableMethod = GreenScreen.Enable, method = GreenScreen.Update, disableMethod = GreenScreen.Disable, toolTip = "Shows only players on a flat color on your computer's screen. Your headset stays the same.", legal = true},
+                ButtonHelper.Create("Change Green Screen Players", () => GreenScreen.WhoNames, 0, v => GreenScreen.who = v, "Changes who is in front of the green screen.", legal: true),
+                ButtonHelper.Create("Change Green Screen Color", () => GreenScreen.ColorNames, 0, v => GreenScreen.color = v, "Changes the color of the green screen.", legal: true),
+            },
+
+            ["Camera Path Category"] = new[]
+            {
+                new Module { name = "Exit Camera Paths", method =() => CurrentCategoryName = "Camera Category", isTogglable = false, toolTip = "Returns you back to the camera tools.", legal = true},
+
+                new Module { name = "Drop Path Point", method = CameraPaths.Drop, isTogglable = false, toolTip = "Adds a point where the casting camera is now. Use Hand Cam or First Person to place it yourself.", legal = true},
+                new Module { name = "Play Path", method = CameraPaths.Play, isTogglable = false, toolTip = "Flies the casting camera through the points.", legal = true},
+                new Module { name = "Stop Path", method = CameraPaths.Stop, isTogglable = false, toolTip = "Stops the path and goes back to the view from before.", legal = true},
+                new Module { name = "Play Path With Replay", enableMethod =() => CameraPaths.withReplay = true, disableMethod =() => CameraPaths.withReplay = false, toolTip = "Keeps the path in time with the replay. A point you drop during a replay belongs to that moment of it.", legal = true},
+                new Module { name = "Open Replays", method = Libraries.Core.Replays.OpenReplays, isTogglable = false, toolTip = "Opens your saved replays.", legal = true},
+
+                new Module { name = "Next Path Point", method =() => CameraPaths.Select(1), isTogglable = false, toolTip = "Picks the next point. The picked point is green.", legal = true},
+                new Module { name = "Previous Path Point", method =() => CameraPaths.Select(-1), isTogglable = false, toolTip = "Picks the point before.", legal = true},
+                new Module { name = "Replace Path Point", method = CameraPaths.Replace, isTogglable = false, toolTip = "Moves the picked point to where the casting camera is now.", legal = true},
+                new Module { name = "Delete Path Point", method = CameraPaths.Delete, isTogglable = false, toolTip = "Removes the picked point.", legal = true},
+                new Module { name = "Clear Path Points", method = CameraPaths.Clear, isTogglable = false, toolTip = "Removes all points. Saved paths stay.", legal = true},
+
+                new Module { name = "Loop Path", enableMethod =() => CameraPaths.loop = true, disableMethod =() => CameraPaths.loop = false, toolTip = "Flies from the last point back to the first and keeps going.", legal = true},
+                new Module { name = "Disable Smooth Path Ends", enableMethod =() => CameraPaths.ease = false, disableMethod =() => CameraPaths.ease = true, toolTip = "Starts and stops the path at full speed instead of speeding up and slowing down.", legal = true},
+                ButtonHelper.CreateNumeric("Change Path Speed", 0, 8, 4, v => CameraPaths.speed = v, v => $"{CameraPaths.Speeds[v]}x", "Changes how fast paths play. A path that plays with a replay uses the speed of the replay.", legal: true),
+                ButtonHelper.CreateNumeric("Change Path Point Time", 1, 15, 3, v => CameraPaths.gap = v, v => $"{v}s", "Changes how many seconds a new point comes after the last one.", legal: true),
+                new Module { name = "Set Path Length", method = CameraPaths.AskLength, isTogglable = false, toolTip = "Changes how many seconds the whole path takes.", legal = true},
+                new Module { name = "Even Out Path Speed", method = CameraPaths.EvenOut, isTogglable = false, toolTip = "Changes the times of the points so the camera keeps about the same speed.", legal = true},
+                new Module { name = "Show Path On Screen", enableMethod =() => CameraPaths.showOnScreen = true, disableMethod =() => CameraPaths.showOnScreen = false, toolTip = "Also shows the points on your computer's screen while the path is not playing.", legal = true},
+
+                new Module { name = "Save Camera Path", method = CameraPaths.AskSave, isTogglable = false, toolTip = "Saves the points under a name.", legal = true},
+                new Module { name = "Delete Camera Path", method = CameraPaths.AskDeleteSaved, isTogglable = false, toolTip = "Deletes the saved path you loaded.", legal = true},
+                new Module { name = "Open Camera Paths Folder", method = CameraPaths.OpenFolder, isTogglable = false, toolTip = "Opens the folder your camera paths are saved in.", legal = true},
             },
 
             ["Soundboard Settings"] = new[]
@@ -3714,6 +3912,15 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Fun Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
 
                 ButtonHelper.Create("Change Echolocation Mode", () => Echolocation.ModeNames, Echolocation.modeIndex, Echolocation.ApplyMode, "Sound reacts to talking and hand taps. Movement only reacts to players moving."),
+                ButtonHelper.CreateNumeric("Change Toy Volume", 0, 10, 6, v => ToyWorld.Volume = v / 10f, v => v * 10 + "%", "Changes how loud the weapons, monsters and the phone are.", legal: true),
+                new Module { name = "No Explosion Shake", enableMethod =() => ToyWorld.CameraShake = false, disableMethod =() => ToyWorld.CameraShake = true, toolTip = "Stops explosions and hits from shaking your view.", legal = true},
+                new Module { name = "Explosions Push You", enableMethod =() => ToyWorld.PushPlayer = true, disableMethod =() => ToyWorld.PushPlayer = false, toolTip = "Makes explosions from the Weapon Sandbox throw you around. Others see you move."},
+                ButtonHelper.CreateNumeric("Change Nextbot Speed", 3, 20, 8, v => ToyNextbot.Speed = v, v => v + " m/s", "Changes how fast nextbots run.", legal: true),
+                ButtonHelper.CreateNumeric("Change Monster Limit", 1, 20, 12, v => ToyHunters.MostHunters = v, v => v.ToString(), "Changes how many nextbots and monsters can be there at once.", legal: true),
+                new Module { name = "Ragdoll When Caught", enableMethod =() => { ToyHunters.CatchRagdoll = true; Ragdoll.PrepareFall(); }, disableMethod =() => ToyHunters.CatchRagdoll = false, toolTip = "Makes you fall over when a nextbot or monster catches you. Others see your gorilla fall. Downloads the files of the Ragdoll Rig mod."},
+                ButtonHelper.CreateNumeric("Change TV Frame Rate", 5, 60, 30, ToyTV.ApplyRate, v => v + " fps", "Changes how often the Desktop TV gets a new picture.", legal: true, getStep: () => 5),
+                ButtonHelper.Create("Change TV Quality", () => ToyTV.QualityNames, 1, ToyTV.ApplyQuality, "Changes how sharp the Desktop TV is. Low is easier on your PC.", legal: true),
+
                 ButtonHelper.CreateNumeric("Change Proximity Chat Range", 5, 50, 15, v => Fun.proximityChatRange = v, v => v + "m", "Changes how far away you can hear people with Proximity Chat."),
                 ButtonHelper.Create("Change Head Spin Speed", () => Fun.HeadSpinSpeedNames, Fun.headSpinIndex, Fun.ApplyHeadSpinSpeed, "Changes the speed of the head spin mods."),
                 ButtonHelper.CreateNumeric("Change Tinnitus Hertz", 0, 7, (Movement.targetHz - 4000) / 500, Movement.ApplyTinnitusHz, v => (4000 + v * 500).ToString(), "Changes the target hertz for the tinnitus mods."),
