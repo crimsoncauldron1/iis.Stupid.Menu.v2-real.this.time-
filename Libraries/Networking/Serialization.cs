@@ -101,8 +101,64 @@ namespace iiMenu.Libraries.Networking
                 }
             }
 
+            Dictionary<(bool reliable, byte group), List<object>> batches = new Dictionary<(bool, byte), List<object>>();
             foreach (PhotonView view in viewsToSerialize)
-                SendSerialize(view, null, timeOffset, delay);
+            {
+                List<object> data = PhotonNetwork.OnSerializeWrite(view);
+                if (data == null || data.Count == 0)
+                    continue;
+
+                var key = (view.Synchronization == ViewSynchronization.ReliableDeltaCompressed || view.mixedModeIsReliable, view.Group);
+                if (!batches.TryGetValue(key, out List<object> updates))
+                    batches[key] = updates = new List<object> { null, null };
+
+                updates.Add(data);
+                if (updates.Count < PhotonNetwork.ObjectsInOneUpdate)
+                    continue;
+
+                SendUpdates(updates, key.Item1, GroupOptions(key.Item2), timeOffset, delay);
+                batches.Remove(key);
+            }
+
+            foreach (var batch in batches)
+                SendUpdates(batch.Value, batch.Key.reliable, GroupOptions(batch.Key.group), timeOffset, delay);
+        }
+
+        private static RaiseEventOptions GroupOptions(byte group)
+        {
+            RaiseEventOptions shared = PhotonNetwork.serializeRaiseEvOptions;
+            return new RaiseEventOptions
+            {
+                CachingOption = shared.CachingOption,
+                Flags = shared.Flags,
+                InterestGroup = group,
+                TargetActors = shared.TargetActors,
+                Receivers = shared.Receivers
+            };
+        }
+
+        private static void SendUpdates(List<object> updates, bool reliable, RaiseEventOptions options, int timeOffset, float delay)
+        {
+            byte levelPrefix = PhotonNetwork.currentLevelPrefix;
+            updates[0] = PhotonNetwork.ServerTimestamp + timeOffset;
+            updates[1] = levelPrefix != 0 ? (object)levelPrefix : null;
+
+            void Send()
+            {
+                ManagerRegistry.NetworkingClient.OpRaiseEvent(reliable ? Photon.Pun.PunEvent.SendSerializeReliable : Photon.Pun.PunEvent.SendSerialize, updates, options,
+                    reliable ? SendOptions.SendReliable : SendOptions.SendUnreliable);
+
+                if (Manager.GetIndex("Serialize Fix").enabled)
+                {
+                    var handler = Photon.Pun.PhotonHandler.Instance;
+                    handler.nextSendTickCountOnSerialize = (int)(Time.realtimeSinceStartup * 1000f) + handler.UpdateIntervalOnSerialize - 8;
+                }
+            }
+
+            if (delay <= 0f)
+                Send();
+            else
+                Coroutines.instance.StartCoroutine(SerializationDelay(Send, delay));
         }
 
         // Snappy rig serialization: forces the remote rig to snap instead of
@@ -176,30 +232,7 @@ namespace iiMenu.Libraries.Networking
                 Receivers = options.Receivers
             } : sendOptions;
 
-            bool reliable = serializeViewBatch.Batch.Reliable;
-            List<object> objectUpdate = serializeViewBatch.ObjectUpdates;
-            byte currentLevelPrefix = PhotonNetwork.currentLevelPrefix;
-
-            objectUpdate[0] = PhotonNetwork.ServerTimestamp + timeOffset;
-            objectUpdate[1] = currentLevelPrefix != 0 ? (object)currentLevelPrefix : null;
-
-            var handler = Photon.Pun.PhotonHandler.Instance;
-            void serializeAction()
-            {
-                ManagerRegistry.NetworkingClient.OpRaiseEvent(reliable ? Photon.Pun.PunEvent.SendSerializeReliable : Photon.Pun.PunEvent.SendSerialize, objectUpdate, finalOptions,
-                    reliable ? SendOptions.SendReliable : SendOptions.SendUnreliable);
-
-                if (Manager.GetIndex("Serialize Fix").enabled)
-                    handler.nextSendTickCountOnSerialize = (int)(Time.realtimeSinceStartup * 1000f) + handler.UpdateIntervalOnSerialize - 8;
-            }
-
-            if (delay <= 0f)
-                serializeAction();
-            else
-            {
-                objectUpdate = new List<object>(objectUpdate);
-                Coroutines.instance.StartCoroutine(SerializationDelay(serializeAction, delay));
-            }
+            SendUpdates(new List<object>(serializeViewBatch.ObjectUpdates), serializeViewBatch.Batch.Reliable, finalOptions, timeOffset, delay);
 
             serializeViewBatch.Clear();
         }
