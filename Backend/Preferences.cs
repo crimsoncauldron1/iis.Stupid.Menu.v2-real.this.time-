@@ -443,6 +443,34 @@ namespace iiMenu.Backend
             catch (Exception e) { Logs.Log("Could not back up corrupt preferences: " + e.Message); }
         }
 
+        /// <summary>Applies a config from someone else. The current preferences are saved to the Backups folder first.</summary>
+        public static bool ImportShared(string json)
+        {
+            try
+            {
+                PreferencesData data = ParseJson(json);
+                if (data?.buttons == null || data.buttons.Count == 0)
+                    return false;
+
+                data.misc = null;
+                data.oldId = "";
+                foreach (string name in data.buttons.Keys.Where(name => Manager.GetIndex(name) is Module module && (module.detected || module.warning)).ToArray())
+                    data.buttons.Remove(name);
+
+                Directory.CreateDirectory($"{PluginInfo.BaseDirectory}/Backups");
+                File.WriteAllText($"{PluginInfo.BaseDirectory}/Backups/{CurrentTimestamp().Replace(":", ".")}.json", ExportToText());
+
+                Apply(data);
+                Save();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logs.LogError("Error importing a shared config: " + e.Message);
+                return false;
+            }
+        }
+
         public static void Load()
         {
             try

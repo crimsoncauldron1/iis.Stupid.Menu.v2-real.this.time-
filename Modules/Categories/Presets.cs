@@ -20,6 +20,7 @@
  */
 
 using iiMenu.Core;
+using UnityEngine;
 using iiMenu.Backend;
 using iiMenu.Libraries.Interface;
 using iiMenu.Modules.Classes;
@@ -293,6 +294,23 @@ namespace iiMenu.Modules.Categories
                 Notifications.SendFormat("red", "ERROR", "Failed to load custom preset.");
             }
         }
+
+        private static void AskToApplyConfig(string title, string json) =>
+            Frontend.Prompts.Prompt($"Use {title}? This replaces your current mods and settings. A backup is saved first.", ("Yes", () =>
+            {
+                if (Preferences.ImportShared(json))
+                    Notifications.SendFormat("green", "CONFIGS", "Config loaded.");
+                else
+                    Notifications.SendFormat("red", "ERROR", "That is not a valid config.");
+            }), ("No", null));
+
+        public static void CopyConfig()
+        {
+            GUIUtility.systemCopyBuffer = Preferences.ExportPreset();
+            Notifications.SendFormat("green", "CONFIGS", "Copied your config to your clipboard.");
+        }
+
+        public static void PasteConfig() => AskToApplyConfig("the config in your clipboard", GUIUtility.systemCopyBuffer);
 
         public static void PerformancePreset()
         {
