@@ -102,6 +102,7 @@ namespace iiMenu.Modules.Classes
         public Camera probeCamera;
         // Small map cameras that look fine without the effects
         public static readonly HashSet<Camera> plainCameras = new HashSet<Camera>();
+        public static readonly HashSet<Camera> skyCameras = new HashSet<Camera>();
 
         public readonly List<EmissiveDraw> emissive = new List<EmissiveDraw>();
         public readonly List<EmissiveDraw> players = new List<EmissiveDraw>();
@@ -157,7 +158,7 @@ namespace iiMenu.Modules.Classes
 
             if (plainCameras.Contains(camera))
                 return;
-            if ((planarCamera != null && camera == planarCamera) || (probeCamera != null && camera == probeCamera))
+            if ((planarCamera != null && camera == planarCamera) || (probeCamera != null && camera == probeCamera) || skyCameras.Contains(camera))
             {
                 if (sky)
                     renderer.EnqueuePass(skyPass);

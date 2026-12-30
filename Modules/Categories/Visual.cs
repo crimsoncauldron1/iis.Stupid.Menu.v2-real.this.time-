@@ -604,6 +604,7 @@ namespace iiMenu.Modules.Categories
         public static bool infoWatchFPS;
         public static bool infoWatchCode;
         public static bool infoWatchSpeed;
+        public static bool infoWatchBattery;
 
         public static Material oldSkyMat;
 
@@ -2241,7 +2242,7 @@ namespace iiMenu.Modules.Categories
 
             if (tmp)
             {
-                bool defaultWatch = !infoWatchMenuName && !infoWatchTime && !infoWatchClip && !infoWatchFPS && !infoWatchCode && !infoWatchSpeed;
+                bool defaultWatch = !infoWatchMenuName && !infoWatchTime && !infoWatchClip && !infoWatchFPS && !infoWatchCode && !infoWatchSpeed && !infoWatchBattery;
 
                 string watchText = "";
 
@@ -2261,6 +2262,9 @@ namespace iiMenu.Modules.Categories
 
                 if (infoWatchSpeed)
                     watchText += $"{References.Rigidbody.linearVelocity.magnitude:F1} m/s\n";
+
+                if (infoWatchBattery)
+                    watchText += $"Battery: {HeadsetBattery.Text}\n";
 
                 if (infoWatchClip)
                 {
@@ -5168,7 +5172,7 @@ namespace iiMenu.Modules.Categories
             }
         }
 
-        private static RectTransform TabRect(Transform parent, string name, float x, float y, float width, float height)
+        internal static RectTransform TabRect(Transform parent, string name, float x, float y, float width, float height)
         {
             GameObject obj = new GameObject(name, typeof(RectTransform)) { layer = 5 };
             RectTransform rect = obj.GetComponent<RectTransform>();
@@ -5195,7 +5199,7 @@ namespace iiMenu.Modules.Categories
             return image;
         }
 
-        private static TextMeshProUGUI TabText(Transform parent, float x, float y, float width, float height, float size, TextAlignmentOptions alignment)
+        internal static TextMeshProUGUI TabText(Transform parent, float x, float y, float width, float height, float size, TextAlignmentOptions alignment)
         {
             TextMeshProUGUI text = TabRect(parent, "Text", x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
             text.fontSize = size;
@@ -5207,7 +5211,7 @@ namespace iiMenu.Modules.Categories
         }
 
         // Applied on every write, so changing a font setting shows up while the text is on screen. Player names are never translated
-        private static void TabWrite(TextMeshProUGUI text, string value, bool translateText = true)
+        internal static void TabWrite(TextMeshProUGUI text, string value, bool translateText = true)
         {
             text.SafeSetFont(activeFont);
             text.SafeSetFontStyle(activeFontStyle);
