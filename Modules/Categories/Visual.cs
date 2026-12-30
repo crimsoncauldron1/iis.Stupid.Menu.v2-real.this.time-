@@ -28,6 +28,7 @@ using GorillaTagScripts;
 using HarmonyLib;
 using Photon.Pun;
 using iiMenu.Core;
+using System.IO;
 using iiMenu.Libraries.Audio;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Controls;
@@ -602,6 +603,7 @@ namespace iiMenu.Modules.Categories
         public static bool infoWatchClip;
         public static bool infoWatchFPS;
         public static bool infoWatchCode;
+        public static bool infoWatchSpeed;
 
         public static Material oldSkyMat;
 
@@ -2239,7 +2241,7 @@ namespace iiMenu.Modules.Categories
 
             if (tmp)
             {
-                bool defaultWatch = !infoWatchMenuName && !infoWatchTime && !infoWatchClip && !infoWatchFPS && !infoWatchCode;
+                bool defaultWatch = !infoWatchMenuName && !infoWatchTime && !infoWatchClip && !infoWatchFPS && !infoWatchCode && !infoWatchSpeed;
 
                 string watchText = "";
 
@@ -2256,6 +2258,9 @@ namespace iiMenu.Modules.Categories
 
                 if (infoWatchCode)
                     watchText += (Networking.InRoom ? PhotonNetwork.CurrentRoom.Name : "Not in room") + "\n";
+
+                if (infoWatchSpeed)
+                    watchText += $"{References.Rigidbody.linearVelocity.magnitude:F1} m/s\n";
 
                 if (infoWatchClip)
                 {
@@ -3541,6 +3546,286 @@ namespace iiMenu.Modules.Categories
 
         public static void DisableIDTags() =>
             DisableRigTags("IDtag");
+
+        private static VRRig LookedAtRig()
+        {
+            Transform camera = References.MainCamera.transform;
+            VRRig closest = null;
+            float best = 10f;
+            foreach (VRRig rig in Players.ActiveRigs)
+            {
+                if (rig.IsLocal()) continue;
+                float angle = Vector3.Angle(camera.forward, rig.headMesh.transform.position - camera.position);
+                if (angle >= best) continue;
+                best = angle;
+                closest = rig;
+            }
+
+            return closest;
+        }
+
+        public static void Miniprofile()
+        {
+            VRRig looked = LookedAtRig();
+            RigTags("Miniprofile", rig =>
+            {
+                if (rig != looked) return null;
+
+                string created = rig.GetCreationDate();
+                return $"<b><noparse>{CleanPlayerName(rig.GetName())}</noparse></b>\n<size=70%>{rig.GetColor().ToRGBString()}\n{rig.GetPlatform()}  {rig.GetFPS()} FPS  {rig.GetPing()} ms{(created == "Error" ? "" : "\n" + created)}</size>";
+            });
+        }
+
+        public static void DisableMiniprofile() => DisableRigTags("Miniprofile");
+
+        private static Dictionary<string, string> LoadPlayerFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    return JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(path)) ?? new Dictionary<string, string>();
+            }
+            catch (Exception e)
+            {
+                Logs.LogError($"Could not read {path}: {e.Message}");
+                File.Copy(path, path + ".corrupt", true);
+            }
+
+            return new Dictionary<string, string>();
+        }
+
+        private const int LastSeenLimit = 5000;
+        private static readonly string lastSeenPath = $"{PluginInfo.BaseDirectory}/iiMenu_LastSeen.json";
+        private static readonly Dictionary<string, string> lastSeenText = new Dictionary<string, string>();
+        private static Dictionary<string, string> lastSeen;
+        private static float lastSeenSave;
+
+        public static void LastSeenTags()
+        {
+            lastSeen ??= LoadPlayerFile(lastSeenPath);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+            RigTags("LastSeenTag", rig =>
+            {
+                string id = rig.GetPlayer()?.UserId;
+                if (string.IsNullOrEmpty(id)) return null;
+
+                bool known = lastSeen.TryGetValue(id, out string stored) && long.TryParse(stored, out _);
+                long away = known ? now - long.Parse(stored) : 0;
+                if (!lastSeenText.ContainsKey(id) || away > 60)
+                    lastSeenText[id] = known ? $"Last seen {TimeAgo(away)}" : "First time seen";
+
+                lastSeen[id] = now.ToString();
+                return lastSeenText[id];
+            });
+
+            if (Time.time > lastSeenSave)
+            {
+                lastSeenSave = Time.time + 30f;
+                SaveLastSeen();
+            }
+        }
+
+        private static string TimeAgo(long seconds) =>
+            seconds < 3600 ? $"{Math.Max(seconds / 60, 1)}m ago" : seconds < 86400 ? $"{seconds / 3600}h ago" : $"{seconds / 86400}d ago";
+
+        private static void SaveLastSeen()
+        {
+            if (lastSeen == null || lastSeen.Count == 0) return;
+
+            if (lastSeen.Count > LastSeenLimit)
+                lastSeen = lastSeen.OrderByDescending(entry => entry.Value).Take(LastSeenLimit).ToDictionary(entry => entry.Key, entry => entry.Value);
+
+            File.WriteAllText(lastSeenPath, JsonConvert.SerializeObject(lastSeen));
+        }
+
+        public static void DisableLastSeenTags()
+        {
+            SaveLastSeen();
+            DisableRigTags("LastSeenTag");
+        }
+
+        private static readonly string playerNotesPath = $"{PluginInfo.BaseDirectory}/iiMenu_PlayerNotes.json";
+        private static Dictionary<string, string> playerNotes;
+        private static float playerNoteDelay;
+
+        public static void PlayerNoteGun()
+        {
+            GunLibrary.Target(gunTarget =>
+            {
+                if (Time.time < playerNoteDelay) return;
+                playerNoteDelay = Time.time + 1f;
+
+                string id = gunTarget.GetPlayer()?.UserId;
+                if (string.IsNullOrEmpty(id)) return;
+
+                playerNotes ??= LoadPlayerFile(playerNotesPath);
+                string current = playerNotes.TryGetValue(id, out string note) ? $"\nCurrent note: {note}" : "";
+                Frontend.Prompts.Prompt($"Write a note about {CleanPlayerName(gunTarget.GetName())}. Leave it empty to remove the note.{current}", true, ("Done", () => SavePlayerNote(id, keyboardInput)), ("Cancel", null));
+                Notifications.SendFormat("green", "NOTE", "Open your menu to write the note.");
+            });
+        }
+
+        private static void SavePlayerNote(string id, string note)
+        {
+            if (string.IsNullOrWhiteSpace(note))
+                playerNotes.Remove(id);
+            else
+                playerNotes[id] = note.Trim();
+
+            File.WriteAllText(playerNotesPath, JsonConvert.SerializeObject(playerNotes, Formatting.Indented));
+        }
+
+        public static void PlayerNoteTags()
+        {
+            playerNotes ??= LoadPlayerFile(playerNotesPath);
+            RigTags("PlayerNoteTag", rig => rig.GetPlayer()?.UserId is string id && playerNotes.TryGetValue(id, out string note) ? $"<noparse>{note}</noparse>" : null);
+        }
+
+        public static void DisablePlayerNoteTags() => DisableRigTags("PlayerNoteTag");
+
+        public static float proximityAlertRange = 3f;
+        private static GameObject proximityVignette;
+        private static Material proximityMaterial;
+        private static float proximityLevel;
+
+        public static void ProximityAlert()
+        {
+            Transform camera = References.MainCamera.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(camera.forward, Vector3.up).normalized;
+            float target = 0f;
+            foreach (VRRig rig in Players.ActiveRigs)
+            {
+                if (rig.IsLocal()) continue;
+                Vector3 offset = rig.headMesh.transform.position - camera.position;
+                if (offset.magnitude < proximityAlertRange && Vector3.Dot(forward, offset.normalized) < -0.3f)
+                    target = Mathf.Max(target, Mathf.Lerp(0.8f, 0.25f, offset.magnitude / proximityAlertRange));
+            }
+
+            if (proximityVignette == null)
+            {
+                const int size = 128;
+                Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                Color[] pixels = new Color[size * size];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    Vector2 point = new Vector2(i % size + 0.5f, i / size + 0.5f) / (size / 2f) - Vector2.one;
+                    pixels[i] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.6f, point.magnitude)));
+                }
+
+                texture.SetPixels(pixels);
+                texture.Apply();
+
+                proximityVignette = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Object.Destroy(proximityVignette.GetComponent<Collider>());
+                proximityMaterial = proximityVignette.GetComponent<Renderer>().material;
+                proximityMaterial.shader = GameObj.FindShader("GUI/Text Shader");
+                proximityMaterial.mainTexture = texture;
+                OwnedAssets.Track(proximityVignette, proximityMaterial);
+                OwnedAssets.Track(proximityVignette, texture);
+            }
+
+            if (proximityVignette.transform.parent != camera)
+            {
+                proximityVignette.transform.SetParent(camera, false);
+                proximityVignette.transform.localPosition = new Vector3(0f, 0f, 0.3f);
+                proximityVignette.transform.localRotation = Quaternion.identity;
+                proximityVignette.transform.localScale = Vector3.one * 1.5f;
+            }
+
+            proximityLevel = Mathf.MoveTowards(proximityLevel, target, Time.deltaTime * 3f);
+            proximityVignette.SetActive(proximityLevel > 0.01f);
+            proximityMaterial.color = new Color(1f, 0f, 0f, proximityLevel);
+        }
+
+        public static void DisableProximityAlert()
+        {
+            proximityLevel = 0f;
+            if (proximityVignette != null)
+                Object.Destroy(proximityVignette);
+        }
+
+        private const float HeatmapCell = 0.5f;
+        private const int HeatmapLimit = 4000;
+        private static readonly Dictionary<Vector3Int, (Vector3 position, int visits)> heatmap = new Dictionary<Vector3Int, (Vector3, int)>();
+        private static GameObject heatmapObject;
+        private static readonly List<Vector3> heatmapVertices = new List<Vector3>();
+        private static readonly List<Color> heatmapColors = new List<Color>();
+        private static readonly List<int> heatmapTriangles = new List<int>();
+        private static readonly int[] heatmapCorners = { 0, 1, 2, 0, 2, 3 };
+        private static float heatmapDelay;
+        private static float heatmapDrawDelay;
+
+        public static void MovementHeatmap()
+        {
+            if (Time.time < heatmapDelay) return;
+            heatmapDelay = Time.time + 0.25f;
+
+            if (!Physics.Raycast(References.BodyCollider.transform.position, Vector3.down, out RaycastHit ground, 3f, References.Player.locomotionEnabledLayers))
+                return;
+
+            Vector3Int cell = Vector3Int.RoundToInt(ground.point / HeatmapCell);
+            if (heatmap.TryGetValue(cell, out var spot))
+                heatmap[cell] = (spot.position, spot.visits + 1);
+            else if (heatmap.Count < HeatmapLimit)
+                heatmap[cell] = (new Vector3(cell.x * HeatmapCell, ground.point.y + 0.03f, cell.z * HeatmapCell), 1);
+
+            if (Time.time > heatmapDrawDelay)
+            {
+                heatmapDrawDelay = Time.time + 1f;
+                DrawHeatmap();
+            }
+        }
+
+        private static void DrawHeatmap()
+        {
+            if (heatmapObject == null)
+            {
+                heatmapObject = new GameObject("iiMenu_Heatmap");
+                Mesh created = new Mesh();
+                created.MarkDynamic();
+                heatmapObject.AddComponent<MeshFilter>().sharedMesh = created;
+                Material material = new Material(GameObj.FindShader("GUI/Text Shader"));
+                heatmapObject.AddComponent<MeshRenderer>().sharedMaterial = material;
+                OwnedAssets.Track(heatmapObject, created);
+                OwnedAssets.Track(heatmapObject, material);
+            }
+
+            heatmapVertices.Clear();
+            heatmapColors.Clear();
+            heatmapTriangles.Clear();
+            float half = HeatmapCell * 0.48f;
+            float most = Mathf.Log(1f + heatmap.Values.Max(spot => spot.visits));
+            foreach (var (position, visits) in heatmap.Values)
+            {
+                int start = heatmapVertices.Count;
+                heatmapVertices.Add(position + new Vector3(-half, 0f, -half));
+                heatmapVertices.Add(position + new Vector3(-half, 0f, half));
+                heatmapVertices.Add(position + new Vector3(half, 0f, half));
+                heatmapVertices.Add(position + new Vector3(half, 0f, -half));
+
+                Color color = Color.HSVToRGB(Mathf.Lerp(0.66f, 0f, Mathf.Log(1f + visits) / most), 1f, 1f);
+                color.a = 0.45f;
+                for (int i = 0; i < 4; i++)
+                    heatmapColors.Add(color);
+
+                foreach (int corner in heatmapCorners)
+                    heatmapTriangles.Add(start + corner);
+            }
+
+            Mesh mesh = heatmapObject.GetComponent<MeshFilter>().sharedMesh;
+            mesh.Clear();
+            mesh.SetVertices(heatmapVertices);
+            mesh.SetColors(heatmapColors);
+            mesh.SetTriangles(heatmapTriangles, 0);
+        }
+
+        public static void DisableMovementHeatmap()
+        {
+            heatmap.Clear();
+            if (heatmapObject != null)
+                Object.Destroy(heatmapObject);
+        }
 
         public static void ShinyRockTags() =>
             RigTags("ShinyRockTag", rig => $"{rig.GetShinyRocks()}SR");
