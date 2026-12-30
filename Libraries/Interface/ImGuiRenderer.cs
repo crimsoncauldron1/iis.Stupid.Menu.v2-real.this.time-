@@ -240,7 +240,7 @@ namespace iiMenu.Libraries.Interface
 
         private void ReadPointer()
         {
-            bool useLeft = rightHand || (bothHands && References.InputPoller.rightControllerSecondaryButton);
+            bool useLeft = Frontend.VR.UsesRightHand();
 
             var (_, _, _, forward, _) = useLeft ? Controllers.GetTrueLeftHand() : Controllers.GetTrueRightHand();
             Vector3 origin = useLeft ? References.LeftHand.position : References.RightHand.position;

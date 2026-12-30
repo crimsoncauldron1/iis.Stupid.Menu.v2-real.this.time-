@@ -54,7 +54,7 @@ namespace iiMenu.Frontend
         private static bool GetRightInput(int i) => i switch
         {
             0 => rightPrimary,
-            1 => rightSecondary,
+            1 => Libraries.Interface.ActionMenu.MenuButton,
             2 => rightGrab,
             3 => rightTrigger > 0.5f,
             4 => rightJoystickClick,
@@ -154,7 +154,7 @@ namespace iiMenu.Frontend
                 Vector2 js = leftJoystick;
                 if (Time.time > joystickDelay || joystickSelectPressed)
                 {
-                    int lastButton = PageSize;
+                    int lastButton = (TilesActive || Menu.QuickActive) && lastRenderButtons != null ? lastRenderButtons.Length : PageSize;
 
                     if (joystickMenuSearching)
                         lastButton++;
@@ -561,7 +561,7 @@ namespace iiMenu.Frontend
         }
 
         public static bool UsesRightHand() =>
-            rightHand || (bothHands && References.InputPoller.rightControllerSecondaryButton);
+            rightHand || (bothHands && (References.InputPoller.rightControllerSecondaryButton || Libraries.Interface.ActionMenu.MenuOnRight));
 
         public static Ray GetHandRay(Vector3 position, Vector3 forward) =>
             new Ray(position, forward);

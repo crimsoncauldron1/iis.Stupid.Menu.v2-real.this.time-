@@ -619,7 +619,7 @@ namespace iiMenu.Libraries.Interface
             return button;
         }
 
-        private static RectTransform NewRect(string name, Transform parent, Vector2 position, Vector2 size)
+        internal static RectTransform NewRect(string name, Transform parent, Vector2 position, Vector2 size)
         {
             RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
             rect.SetParent(parent, false);
@@ -654,12 +654,12 @@ namespace iiMenu.Libraries.Interface
         }
 
         #region Sprites
-        private static Sprite Cached(string key, int width, int height, Func<float, float, Color> pixel)
+        internal static Sprite Cached(string key, int width, int height, Func<float, float, Color> pixel, bool mipmaps = false)
         {
             if (sprites.TryGetValue(key, out Sprite sprite) && sprite != null)
                 return sprite;
 
-            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, mipmaps) { wrapMode = TextureWrapMode.Clamp };
             Color[] pixels = new Color[width * height];
             for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++)

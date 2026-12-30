@@ -101,6 +101,7 @@ namespace iiMenu.Frontend
                 }
 
                 shouldBePC = !XRSettings.isDeviceActive;
+                Libraries.Interface.ActionMenu.TakeInput();
             }
             catch (Exception swallowed) { Logs.Debug(swallowed); }
             #endregion
@@ -141,6 +142,8 @@ namespace iiMenu.Frontend
 
                 if (ringMenu)
                     buttonCondition = isKeyboardCondition || ringMenuOpen;
+
+                buttonCondition = Libraries.Interface.ActionMenu.KeepMenu(buttonCondition);
 
                 isMenuButtonHeld = buttonCondition;
                 switch (buttonCondition)
@@ -212,11 +215,7 @@ namespace iiMenu.Frontend
 
                 Libraries.Interface.ProfilePicture.SetActive(quickClock != null);
 
-                if (quickClock != null)
-                    quickClock.text = System.DateTime.Now.ToString("h:mm");
-
-                if (quickStats != null)
-                    quickStats.text = $"FPS: {lastDeltaTime}   PING: {(PhotonNetwork.IsConnected ? PhotonNetwork.GetPing().ToString() : "--")}";
+                Menu.RefreshQuickText();
 
                 if (templateTitle != null && templateTitleBase != null)
                     templateTitle.text = templateTitleBase.Replace(templateTitleToken, lastDeltaTime.ToString());
@@ -584,11 +583,12 @@ namespace iiMenu.Frontend
                     }
 
                     Vector2 js = rightHand ? leftJoystick : rightJoystick;
+                    int scrollStep = TilesActive ? TileColumns : Menu.QuickActive ? DoubleMenuActive ? 6 : 3 : 1;
                     if (Time.time > scrollDelay)
                     {
                         if (js.y > 0.5f)
                         {
-                            pageOffset = Mathf.Clamp(pageOffset - 1, 0, DisplayedItemCount - MenuPageSpan);
+                            pageOffset = Mathf.Clamp(pageOffset - scrollStep, 0, DisplayedItemCount - MenuPageSpan);
 
                             shouldReload = true;
                             scrollDelay = Time.time + 0.1f;
@@ -596,7 +596,7 @@ namespace iiMenu.Frontend
 
                         if (js.y < -0.5f)
                         {
-                            pageOffset = Mathf.Clamp(pageOffset + 1, 0, DisplayedItemCount - MenuPageSpan);
+                            pageOffset = Mathf.Clamp(pageOffset + scrollStep, 0, DisplayedItemCount - MenuPageSpan);
 
                             shouldReload = true;
                             scrollDelay = Time.time + 0.1f;
@@ -2170,7 +2170,7 @@ result = result.Where(b => b.legal || b.label);
             try
             {
                 if (menu == null || menuLayout == null || lastRenderButtons == null || builtSignature == null) return false;
-                if (MenuRetroTheme.Active != RetroStyle.None || MenuCircleLayout.Active || clickGUI || joystickMenu || annoyingMode || outlineMenu || CurrentPrompt != null || inTextInput || isSearching) return false;
+                if (MenuRetroTheme.Active != RetroStyle.None || MenuCircleLayout.Active || clickGUI || joystickMenu || annoyingMode || outlineMenu || Menu.QuickActive || CurrentPrompt != null || inTextInput || isSearching) return false;
 
                 string category = Manager.CurrentCategoryName;
                 if (category.Contains("Settings") || category == "Enabled Mods" || category == "Favorite Mods" || category == "New Mods") return false;
@@ -2282,7 +2282,7 @@ result = result.Where(b => b.legal || b.label);
                     return GetModules().Length;
 
                 Module[] list = Manager.modules[Manager.CurrentCategoryName];
-                int count = list.Length;
+                int count = list.Length - (TilesActive ? TileHeader : 0);
 
                 if (Manager.CurrentCategoryName == "Favorite Mods")
                     count = Manager.FavoriteRows().Length;

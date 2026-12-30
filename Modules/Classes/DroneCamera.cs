@@ -56,7 +56,7 @@ namespace iiMenu.Modules.Classes
         private static State state;
         private static bool flying;
 
-        private sealed class TurnLock : ISnapTurnOverride
+        internal sealed class TurnLock : ISnapTurnOverride
         {
             public bool TurnOverrideActive() => true;
         }
