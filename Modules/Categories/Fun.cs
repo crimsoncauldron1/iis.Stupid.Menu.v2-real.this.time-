@@ -1271,6 +1271,83 @@ namespace iiMenu.Modules.Categories
             }, new GunLibrary.GunSettings { onIdle = () => { gunLocked = false; } });
         }
 
+        public static float proximityChatRange = 15f;
+
+        public static void ProximityChat()
+        {
+            const float clear = 2f;
+            foreach (VRRig rig in Players.ActiveRigs)
+            {
+                if (rig.IsLocal() || rig.voiceAudio == null || Settings.Blocked.Contains(rig)) continue;
+                float near = 1f - Mathf.InverseLerp(clear, proximityChatRange, rig.Distance(References.HeadCollider.transform.position));
+                rig.voiceAudio.volume = near * near;
+            }
+        }
+
+        public static void DisableProximityChat()
+        {
+            foreach (VRRig rig in Players.ActiveRigs)
+                if (rig.voiceAudio != null && !Settings.Blocked.Contains(rig))
+                    rig.voiceAudio.volume = 1f;
+        }
+
+        private static readonly string[] eightBallAnswers =
+        {
+            "Yes.", "No.", "Definitely.", "Not a chance.", "Ask again later.", "Probably.", "Doubt it.", "The monkes say yes.", "The monkes say no.", "Don't count on it.", "Looks good.", "You already know."
+        };
+
+        public static void MagicEightBall() =>
+            Notifications.SendFormat("purple", "8 BALL", eightBallAnswers[Random.Range(0, eightBallAnswers.Length)]);
+
+        public static void RollDice() =>
+            Notifications.SendFormat("purple", "DICE", $"You rolled a {Random.Range(1, 7)} and a {Random.Range(1, 7)}.");
+
+        public static void FlipCoin() =>
+            Notifications.SendFormat("purple", "COIN", Random.Range(0, 2) == 0 ? "Heads." : "Tails.");
+
+        private static GameObject fidgetSpinner;
+        private static float fidgetSpeed;
+
+        public static void FidgetSpinner()
+        {
+            if (!rightGrab)
+            {
+                DisableFidgetSpinner();
+                return;
+            }
+
+            if (fidgetSpinner == null)
+            {
+                fidgetSpinner = new GameObject("iiMenu_FidgetSpinner");
+                fidgetSpinner.transform.SetParent(References.RightHand, false);
+                fidgetSpinner.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    Object.Destroy(part.GetComponent<Collider>());
+                    part.transform.SetParent(fidgetSpinner.transform, false);
+                    part.transform.localPosition = i == 3 ? Vector3.zero : Quaternion.Euler(0f, i * 120f, 0f) * new Vector3(0f, 0f, 0.045f);
+                    part.transform.localScale = new Vector3(0.05f, i == 3 ? 0.009f : 0.006f, 0.05f);
+                    part.GetComponent<Renderer>().material.shader = GameObj.FindShader("GorillaTag/UberShader");
+                    part.GetComponent<Renderer>().material.color = i == 3 ? Color.white : backgroundColor.GetColor(0);
+                    OwnedAssets.TrackPrimitive(part);
+                }
+            }
+
+            fidgetSpeed = rightTrigger > 0.5f
+                ? Mathf.Min(fidgetSpeed + 2500f * Time.deltaTime, 2000f)
+                : fidgetSpeed * Mathf.Exp(-0.25f * Time.deltaTime);
+            fidgetSpinner.transform.Rotate(0f, fidgetSpeed * Time.deltaTime, 0f, Space.Self);
+        }
+
+        public static void DisableFidgetSpinner()
+        {
+            fidgetSpeed = 0f;
+            if (fidgetSpinner != null)
+                Object.Destroy(fidgetSpinner);
+        }
+
         public static void ResetVoiceAll()
         {
             foreach (VRRig rig in Players.ActiveRigs)
