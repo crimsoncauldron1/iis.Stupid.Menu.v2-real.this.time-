@@ -321,18 +321,6 @@ namespace iiMenu.Modules.Categories
         public static bool isLeftGrappling;
         public static bool isRightGrappling;
 
-        public static GameObject portalGun;
-        public static GameObject bluePortal;
-        public static GameObject orangePortal;
-        public static GameObject crosshair;
-
-        public static bool playedOpen;
-        public static bool flipped;
-        public static bool inPortal;
-
-        public static float portalDelay;
-        public static float flipDelay;
-
         private static List<Vector3> posArchive;
 
         public static Vector3 leftPos = Vector3.zero;
@@ -2360,289 +2348,12 @@ namespace iiMenu.Modules.Categories
             }
         }
 
-        public static bool IsOverlapping(Collider collider, Vector3 center, float radius)
-        {
-            Vector3 closest = collider.ClosestPoint(center);
-            bool centerInside = closest == center;
-
-            float distSqr = (closest - center).sqrMagnitude;
-            bool overlaps = distSqr <= radius * radius;
-
-            return centerInside || overlaps;
-        }
-
-        public static bool IsOverlapping(Collider colliderA, Collider colliderB, float radius)
-        {
-            Vector3 center = colliderB.ClosestPoint(colliderA.transform.position);
-
-            Vector3 closest = colliderA.ClosestPoint(colliderB.transform.position);
-            bool centerInside = closest == center;
-
-            float distSqr = (closest - center).sqrMagnitude;
-            bool overlaps = distSqr <= radius * radius;
-
-            return centerInside || overlaps;
-        }
-
         public static void PortalGun()
         {
-            if (portalGun == null)
-            {
-                portalGun = LoadObject<GameObject>("PortalGun");
-                portalGun.transform.SetParent(References.LocalRig.rightHandTransform.parent, false);
-                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portalgun_powerup.ogg", "Audio/Mods/Movement/PortalGun/portalgun_powerup.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-            }
-
-            if (portalGun)
-            {
-                Transform RayPoint = portalGun.transform.Find("PortalGun/Ray");
-                Physics.Raycast(RayPoint.position, RayPoint.forward, out var ray, 512f, References.Player.locomotionEnabledLayers);
-
-                if (crosshair == null)
-                {
-                    crosshair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    crosshair.transform.localScale = new Vector3(0.025f, 0.025f, 0.025f);
-                    crosshair.GetComponent<Renderer>().material.color = Color.white;
-                    Object.Destroy(crosshair.GetComponent<Collider>());
-                }
-
-                if (crosshair)
-                    crosshair.transform.position = ray.point == Vector3.zero ? (RayPoint.transform.position + (RayPoint.transform.forward * 20f)) : ray.point;
-
-                if (rightTrigger > 0.5f && Time.time > portalDelay)
-                {
-                    var portalNotToUse = flipped ? bluePortal : orangePortal;
-                    if (portalNotToUse && (Vector3.Distance(ray.point, portalNotToUse.transform.position) < 1f || ray.point == Vector3.zero))
-                    {
-                        LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portal_invalid.ogg", "Audio/Mods/Movement/PortalGun/portal_invalid.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                        portalDelay = Time.time + 0.5f;
-                        return;
-                    }
-                    LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portalgun_blue.ogg", "Audio/Mods/Movement/PortalGun/portalgun_blue.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                    GameObject portalToUse;
-                    if (flipped)
-                    {
-                        if (orangePortal == null)
-                            orangePortal = GetPortal(true);
-                        portalToUse = orangePortal;
-                    }
-                    else
-                    {
-                        if (bluePortal == null)
-                            bluePortal = GetPortal(false);
-                        portalToUse = bluePortal;
-                    }
-                    portalToUse.transform.position = ray.point + ray.normal * 0.075f;
-                    portalToUse.transform.rotation = Quaternion.LookRotation(ray.normal, Vector3.up) * Quaternion.Euler(90, 0, 0);
-                    Coroutines.instance.StartCoroutine(AnimatePortalScale(portalToUse, 0.3f));
-                    portalDelay = Time.time + 0.5f;
-                }
-                if (rightGrab && Time.time > flipDelay)
-                {
-                    flipped = !flipped;
-                    Color32 color = flipped ? new Color32(255, 150, 0, 1) : new Color32(0, 183, 255, 1);
-                    portalGun.transform.Find("PortalGun/Light").GetComponent<Renderer>().material.color = color;
-                    portalGun.transform.Find("PortalGun/Light/Tube").GetComponent<Renderer>().material.color = color;
-
-                    LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portalgun_fizzle.ogg", "Audio/Mods/Movement/PortalGun/portalgun_fizzle.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                    flipDelay = Time.time + 0.5f;
-                }
-                if (bluePortal && orangePortal)
-                {
-                    GameObject blueView = bluePortal.transform.Find("Rim/View").gameObject;
-                    GameObject orangeView = orangePortal.transform.Find("Rim/View").gameObject;
-
-                    if (!blueView.activeSelf)
-                    {
-                        blueView.SetActive(true);
-                        bluePortal.transform.Find("Rim/Static").gameObject.SetActive(false);
-                        if (Manager.GetIndex("High Quality Portals").enabled)
-                            UpdateCameraRes(bluePortal.transform.Find("Rim/Camera/Eye").GetComponent<Camera>());
-                    }
-
-                    if (!orangeView.activeSelf)
-                    {
-                        orangeView.SetActive(true);
-                        orangePortal.transform.Find("Rim/Static").gameObject.SetActive(false);
-                        if (Manager.GetIndex("High Quality Portals").enabled)
-                            UpdateCameraRes(orangePortal.transform.Find("Rim/Camera/Eye").GetComponent<Camera>());
-                    }
-
-                    if (blueView.activeSelf && orangeView.activeSelf && !playedOpen)
-                    {
-                        string sound = flipped ? "portal_open1.ogg" : "portal_open2.ogg";
-                        LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/{sound}", $"Audio/Mods/Movement/PortalGun/{sound}", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-
-                        PortalTrigger blueTrigger = blueView.GetOrAddComponent<PortalTrigger>();
-                        PortalTrigger orangeTrigger = orangeView.GetOrAddComponent<PortalTrigger>();
-
-                        blueTrigger.destination = orangePortal;
-                        orangeTrigger.destination = bluePortal;
-
-                        playedOpen = true;
-                    }
-                }
-                if (rightPrimary && (bluePortal || orangePortal))
-                {
-                    LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portal_close.ogg", "Audio/Mods/Movement/PortalGun/portal_close.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                    Object.Destroy(bluePortal);
-                    Object.Destroy(orangePortal);
-                    playedOpen = false;
-                }
-            }
-
-            if (bluePortal && orangePortal)
-            {
-                bool goingThrough = false;
-                foreach (GameObject portal in new[] { bluePortal, orangePortal })
-                {
-                    if (Vector3.Distance(portal.transform.position, References.BodyCollider.transform.position) < 0.6f)
-                    {
-                        goingThrough = true;
-                        break;
-                    }
-                }
-
-                switch (goingThrough)
-                {
-                    case true when !inPortal:
-                        LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portal_enter1.ogg", "Audio/Mods/Movement/PortalGun/portal_enter1.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                        break;
-                    case false when inPortal:
-                        LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portal_exit1.ogg", "Audio/Mods/Movement/PortalGun/portal_exit1.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
-                        break;
-                }
-
-                inPortal = goingThrough;
-
-                References.Player.leftHand.isHolding = false;
-                foreach (GameObject _ in new[] { bluePortal, orangePortal })
-                {
-                    if (IsOverlapping(_.transform.Find("Rim/View").GetComponent<Collider>(), Controllers.GetTrueLeftHand().position, 0.1f))
-                    {
-                        References.Player.leftHand.isHolding = true;
-                        break;
-                    }
-                }
-
-                References.Player.rightHand.isHolding = false;
-                foreach (GameObject _ in new[] { bluePortal, orangePortal })
-                {
-                    if (IsOverlapping(_.transform.Find("Rim/View").GetComponent<Collider>(), Controllers.GetTrueRightHand().position, 0.1f))
-                    {
-                        References.Player.rightHand.isHolding = true;
-                        break;
-                    }
-                }
-
-                References.BodyCollider.enabled = true;
-                foreach (GameObject _ in new[] { bluePortal, orangePortal })
-                {
-                    if (IsOverlapping(_.transform.Find("Rim/View").GetComponent<Collider>(), References.Player.bodyCollider.transform.position, 0.05f))
-                    {
-                        References.Player.bodyCollider.enabled = false;
-                        break;
-                    }
-                }
-            }
+            Portals.HighQuality = Manager.GetIndex("High Quality Portals").enabled;
+            Portals.Update();
         }
 
-        public static GameObject GetPortal(bool orange)
-        {
-            GameObject mainObject = LoadObject<GameObject>(orange ? "OrangePortal" : "BluePortal").transform.Find("Portal").gameObject;
-            return mainObject;
-        }
-
-        public static IEnumerator TeleportPortal(GameObject portal)
-        {
-            Vector3 velocity = portal.transform.up * References.Rigidbody.linearVelocity.magnitude * 1.2f;
-            TeleportPlayer(portal.transform.position + portal.transform.up);
-            SetRotation(portal.transform.rotation.eulerAngles.y);
-            References.Rigidbody.linearVelocity = velocity;
-
-            float timer = 0f;
-            while (timer < 0.1f)
-            {
-                References.BodyCollider.enabled = false;
-                References.HeadCollider.enabled = false;
-
-                References.Player.leftHand.isHolding = true;
-                References.Player.rightHand.isHolding = true;
-
-                timer += Time.deltaTime;
-                yield return null;
-            }
-
-            References.BodyCollider.enabled = true;
-            References.HeadCollider.enabled = true;
-
-            References.Player.leftHand.isHolding = false;
-            References.Player.rightHand.isHolding = false;
-
-            yield break;
-        }
-
-        public static IEnumerator TeleportObject(GameObject obj, GameObject portal)
-        {
-            LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/portal_exit1.ogg", "Audio/Mods/Movement/PortalGun/portal_exit1.ogg", clip => clip.PlayAt(obj.transform.position, buttonClickSound / 20f));
-
-            if (obj.TryGetComponent(out Rigidbody rigidbody) || obj.TryGetComponentInParent(out rigidbody))
-                rigidbody.linearVelocity = portal.transform.up * rigidbody.linearVelocity.magnitude * 1.2f;
-            obj.transform.position = portal.transform.position;
-            obj.transform.rotation = Quaternion.LookRotation(portal.transform.up);
-
-            if (!obj.TryGetComponent<Collider>(out var collider))
-                yield break;
-
-            float timer = 0f;
-            while (timer < 0.1f)
-            {
-                collider.enabled = false;
-
-                timer += Time.deltaTime;
-                yield return null;
-            }
-
-            collider.enabled = true;
-
-            yield break;
-        }
-
-        public static IEnumerator AnimatePortalScale(GameObject portal, float duration)
-        {
-            Vector3 originalScale = portal.transform.localScale;
-            portal.transform.localScale = Vector3.zero;
-
-            float timer = 0f;
-
-            while (timer < duration)
-            {
-                float t = timer / duration;
-                float sinT = Mathf.Sin(t * Mathf.PI * 0.5f);
-
-                portal.transform.localScale = Vector3.LerpUnclamped(Vector3.zero, originalScale, sinT);
-
-                timer += Time.deltaTime;
-                yield return null;
-            }
-
-            portal.transform.localScale = originalScale;
-        }
-
-        public static void UpdateCameraRes(Camera cam)
-        {
-            cam.targetTexture.width = cam.targetTexture.width * 5;
-            cam.targetTexture.height = cam.targetTexture.height * 5;
-        }
-
-        public static void DisablePortalGun()
-        {
-            Object.Destroy(portalGun);
-            Object.Destroy(bluePortal);
-            Object.Destroy(orangePortal);
-            Object.Destroy(crosshair);
-            playedOpen = false;
-        }
         public static void UpAndDown()
         {
             if (rightTrigger > 0.5f || rightGrab)
@@ -3108,20 +2819,153 @@ namespace iiMenu.Modules.Categories
                     if (name.IsNullOrEmpty())
                         name = $"Macro #{macros.Count + 1}";
 
-                    Macro macro = new Macro
-                    {
-                        name = name,
-                        positions = savedRecordingData,
-                        enabled = true,
-                        macroStepDuration = defaultMacroStep
-                    };
-
-                    string filePath = Path.Combine(PluginInfo.BaseDirectory, "Macros", FormatMacroName(name) + ".json");
-
-                    File.WriteAllText(filePath, macro.DumpJSON());
+                    SaveMacro(name, FormatMacroName(name), savedRecordingData);
                     LoadMacros();
                 }), ("Cancel", null));
             }), ("No", null));
+        }
+
+        private static void SaveMacro(string name, string fileName, List<PlayerPosition> positions)
+        {
+            Macro macro = new Macro
+            {
+                name = name,
+                positions = positions,
+                enabled = true,
+                macroStepDuration = defaultMacroStep
+            };
+
+            File.WriteAllText(Path.Combine(PluginInfo.BaseDirectory, "Macros", fileName + ".json"), macro.DumpJSON());
+        }
+
+        private const int TargetMacroMinSamples = 20;
+        private const int TargetMacroMaxSamples = 6000;
+
+        private static VRRig targetMacroRig;
+        private static NetPlayer targetMacroPlayer;
+        private static List<PlayerPosition> targetMacroData;
+        private static string targetMacroName;
+        private static string targetMacroRoom;
+        private static float targetMacroSampleTime;
+
+        public static void TargetMacroRecordGun()
+        {
+            if (gunLocked && !lockTarget)
+                gunLocked = false;
+
+            GunLibrary.Target(_ => { }, new GunLibrary.GunSettings { locks = true });
+            VRRig target = gunLocked ? lockTarget : null;
+
+            if (targetMacroData != null)
+            {
+                if (target != targetMacroRig || !targetMacroRig || !targetMacroRig.gameObject.activeInHierarchy ||
+                    targetMacroRig.GetPlayer() != targetMacroPlayer || PhotonNetwork.CurrentRoom?.Name != targetMacroRoom)
+                    StopTargetMacro();
+                else if (Time.time >= targetMacroSampleTime)
+                {
+                    targetMacroSampleTime = Mathf.Max(targetMacroSampleTime + defaultMacroStep, Time.time);
+                    targetMacroData.Add(RigPosition(targetMacroRig, targetMacroData));
+
+                    if (targetMacroData.Count >= TargetMacroMaxSamples)
+                        StopTargetMacro();
+                }
+            }
+
+            if (target == null)
+                targetMacroRig = null;
+            else if (target != targetMacroRig && target.gameObject.activeInHierarchy && target.head?.rigTarget && target.leftHand?.rigTarget && target.rightHand?.rigTarget)
+            {
+                targetMacroRig = target;
+                targetMacroPlayer = target.GetPlayer();
+                targetMacroRoom = PhotonNetwork.CurrentRoom?.Name;
+                targetMacroName = FormatMacroName(targetMacroPlayer?.NickName);
+                if (string.IsNullOrEmpty(targetMacroName))
+                    targetMacroName = "Player";
+
+                targetMacroData = new List<PlayerPosition>();
+                targetMacroSampleTime = Time.time;
+
+                Notifications.SendFormat("green", "RECORDING", $"Recording {targetMacroName}. Let go of grip to stop and save.");
+            }
+        }
+
+        public static void StopTargetMacro()
+        {
+            List<PlayerPosition> data = targetMacroData;
+            if (data == null)
+                return;
+
+            targetMacroData = null;
+
+            if (data.Count < TargetMacroMinSamples)
+            {
+                Notifications.SendFormat("yellow", "RECORDING", "Recording too short, not saved.");
+                return;
+            }
+
+            string name = UniqueMacroName(Path.Combine(PluginInfo.BaseDirectory, "Macros"), targetMacroName);
+            SaveMacro(name, name, data);
+            Coroutines.instance.StartCoroutine(ReloadMacrosNextFrame());
+            Notifications.SendFormat("green", "RECORDING", $"Stopped recording. Saved macro {name}.");
+        }
+
+        public static void DisableTargetMacroRecordGun()
+        {
+            StopTargetMacro();
+            targetMacroRig = null;
+            gunLocked = false;
+            lockTarget = null;
+        }
+
+        // Reloading replaces Manager.modules["Macros"], which would break a caller looping over the modules (Panic)
+        private static IEnumerator ReloadMacrosNextFrame()
+        {
+            yield return null;
+            LoadMacros();
+        }
+
+        // The "-Macro" suffix also keeps nicknames like CON or NUL from being reserved file names
+        private static string UniqueMacroName(string directory, string baseName)
+        {
+            string name = $"{baseName}-Macro";
+            for (int i = 2; File.Exists(Path.Combine(directory, name + ".json")); i++)
+                name = $"{baseName}-Macro-{i}";
+
+            return name;
+        }
+
+        // Undoes VRMap.MapMine: rig targets carry avatar offsets that the local controller transforms do not
+        private static (Vector3 position, Quaternion rotation) ControllerPose(VRMap map, float scale) =>
+            (map.rigTarget.position - map.rigTarget.rotation * map.trackingPositionOffset * scale,
+             map.rigTarget.rotation * Quaternion.Inverse(Quaternion.Euler(map.trackingRotationOffset)));
+
+        private static PlayerPosition RigPosition(VRRig rig, List<PlayerPosition> previous)
+        {
+            GTPlayer player = References.Player;
+            Transform camera = References.Tagger.mainCamera.transform;
+            float scale = rig.scaleFactor;
+
+            var head = ControllerPose(rig.head, scale);
+            Vector3 headColliderOffset = camera.InverseTransformPoint(References.HeadCollider.transform.position);
+
+            // GTPlayer's body collider placement, using their head: macros store the body collider position
+            Vector3 position = head.position + head.rotation * (headColliderOffset + player.bodyOffset) * scale +
+                               Vector3.down * (player._bodyInitialHeight * scale / 2f);
+
+            return new PlayerPosition
+            {
+                position = position,
+                velocity = previous.Count > 0 ? (position - previous[^1].position) / defaultMacroStep : Vector3.zero,
+
+                leftHand = ControllerPose(rig.leftHand, scale),
+                rightHand = ControllerPose(rig.rightHand, scale),
+
+                leftGrip = rig.leftMiddle.calcT > 0.5f,
+                rightGrip = rig.rightMiddle.calcT > 0.5f,
+
+                leftTrigger = rig.leftIndex.calcT > 0.5f,
+                rightTrigger = rig.rightIndex.calcT > 0.5f
+            };
         }
         public static IEnumerator PlayMacro(Macro macro, int startFromPosition = 0)
         {
