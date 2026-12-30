@@ -192,7 +192,7 @@ namespace iiMenu.Modules.Classes
                 return;
             foreach (Key key in keys)
             {
-                if (!key.area.Contains(spot) || !key.page.activeInHierarchy)
+                if (!key.area.Contains(spot) || !key.back.gameObject.activeInHierarchy)
                     continue;
                 pressAt = Time.unscaledTime + 0.12f;
                 key.flash = Time.unscaledTime + 0.15f;
