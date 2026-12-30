@@ -3800,6 +3800,179 @@ namespace iiMenu.Modules.Categories
                 BombObject = null;
             }
         }
+        private static VRRig cuffTarget;
+        private static LineRenderer cuffLine;
+        private const float CuffLength = 1f;
+
+        public static void HandcuffGun()
+        {
+            GunLibrary.Target(gunTarget => cuffTarget = gunTarget);
+
+            if (cuffTarget == null || !Players.IsActiveRig(cuffTarget))
+            {
+                ReleaseHandcuff();
+                return;
+            }
+
+            if (cuffLine == null)
+            {
+                cuffLine = new GameObject("iiMenu_Handcuff").AddComponent<LineRenderer>();
+                cuffLine.material.shader = GameObj.FindShader("GUI/Text Shader");
+                OwnedAssets.Track(cuffLine.gameObject, cuffLine.material);
+                cuffLine.startWidth = cuffLine.endWidth = 0.02f;
+                cuffLine.startColor = cuffLine.endColor = new Color32(180, 180, 190, 255);
+            }
+
+            Vector3 mine = References.LeftHand.position;
+            Vector3 theirs = cuffTarget.rightHandTransform.position;
+            cuffLine.SetPosition(0, mine);
+            cuffLine.SetPosition(1, theirs);
+
+            Vector3 pull = theirs - mine;
+            float stretch = pull.magnitude - CuffLength;
+            if (stretch > 0f)
+                References.Rigidbody.linearVelocity = Vector3.Lerp(References.Rigidbody.linearVelocity, pull.normalized * Mathf.Min(stretch * 8f, 15f), Time.deltaTime * 10f);
+        }
+
+        public static void ReleaseHandcuff()
+        {
+            cuffTarget = null;
+            if (cuffLine != null)
+                Object.Destroy(cuffLine.gameObject);
+        }
+
+        private static float skateHeight;
+        private static Vector3 skateLeft;
+        private static Vector3 skateRight;
+
+        public static void IceSkate()
+        {
+            Vector3 body = References.Rigidbody.position;
+            Vector3 left = References.LeftHand.position - body;
+            Vector3 right = References.RightHand.position - body;
+            Vector3 push = skateLeft - left + (skateRight - right);
+            skateLeft = left;
+            skateRight = right;
+
+            if (!(leftGrab || rightGrab) || !Physics.Raycast(References.HeadCollider.transform.position, Vector3.down, out RaycastHit ground, 2f * References.Player.scale, References.Player.locomotionEnabledLayers))
+            {
+                skateHeight = 0f;
+                return;
+            }
+
+            if (skateHeight <= 0f)
+                skateHeight = Mathf.Clamp(ground.distance, 0.4f * References.Player.scale, 1.2f * References.Player.scale);
+
+            Vector3 velocity = References.Rigidbody.linearVelocity;
+            Vector3 glide = new Vector3(velocity.x, 0f, velocity.z);
+            push.y = 0f;
+            if (push.magnitude > 1.2f * Time.deltaTime)
+                glide += push * 1.5f;
+
+            Vector3 facing = References.HeadCollider.transform.forward;
+            facing.y = 0f;
+            if (Vector3.Dot(glide, facing) > 0f)
+                glide = Vector3.RotateTowards(glide, facing.normalized * glide.magnitude, 1.5f * Time.deltaTime, 0f);
+
+            glide = Vector3.ClampMagnitude(glide * Mathf.Exp(-0.15f * Time.deltaTime), 12f);
+            References.Rigidbody.linearVelocity = new Vector3(glide.x, Mathf.Clamp((skateHeight - ground.distance) * 8f, -6f, 6f), glide.z);
+        }
+
+        private const float LapRadius = 1.5f;
+        private static GameObject lapGate;
+        private static bool lapLeft;
+        private static float lapStart = -1f;
+        private static float lapBest;
+
+        public static void LapTimer()
+        {
+            Vector3 body = References.BodyCollider.transform.position;
+            if (leftGrab && rightGrab)
+            {
+                if (lapGate == null)
+                {
+                    lapGate = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    Object.Destroy(lapGate.GetComponent<Collider>());
+                    lapGate.transform.localScale = new Vector3(LapRadius * 2f, 0.01f, LapRadius * 2f);
+                    lapGate.GetComponent<Renderer>().material.shader = GameObj.FindShader("GUI/Text Shader");
+                    lapGate.GetComponent<Renderer>().material.color = new Color32(80, 255, 120, 90);
+                    OwnedAssets.TrackPrimitive(lapGate);
+                }
+
+                lapGate.transform.position = body + Vector3.down * 0.3f;
+                lapStart = -1f;
+                lapBest = 0f;
+                lapLeft = false;
+                Notifications.information.Remove("Last Lap");
+                Notifications.information.Remove("Best Lap");
+                Notifications.information["Lap"] = "ready";
+                return;
+            }
+
+            if (lapGate == null) return;
+
+            float distance = Vector3.Distance(body, lapGate.transform.position);
+            if (distance > LapRadius * 1.5f)
+            {
+                if (lapStart < 0f)
+                    lapStart = Time.time;
+
+                lapLeft = true;
+            }
+            else if (lapLeft && distance < LapRadius)
+            {
+                float lap = Time.time - lapStart;
+                lapBest = lapBest <= 0f ? lap : Mathf.Min(lapBest, lap);
+                lapStart = Time.time;
+                lapLeft = false;
+                Notifications.information["Last Lap"] = $"{lap:F2}s";
+                Notifications.information["Best Lap"] = $"{lapBest:F2}s";
+            }
+
+            if (lapStart >= 0f)
+                Notifications.information["Lap"] = $"{Time.time - lapStart:F1}s";
+        }
+
+        public static void DisableLapTimer()
+        {
+            if (lapGate != null)
+                Object.Destroy(lapGate);
+
+            lapStart = -1f;
+            lapBest = 0f;
+            lapLeft = false;
+            Notifications.information.Remove("Lap");
+            Notifications.information.Remove("Last Lap");
+            Notifications.information.Remove("Best Lap");
+        }
+
+        private static Vector3 gForceVelocity;
+        private static float gForceTime;
+        private static float gForcePeak;
+
+        public static void GForceOverlay()
+        {
+            float elapsed = Time.time - gForceTime;
+            if (elapsed < 0.1f) return;
+
+            Vector3 velocity = References.Rigidbody.linearVelocity;
+            if (elapsed < 0.5f)
+            {
+                float force = ((velocity - gForceVelocity) / elapsed - Physics.gravity).magnitude / 9.81f;
+                gForcePeak = Mathf.Max(gForcePeak, force);
+                Notifications.information["G-Force"] = $"{force:F1}g (max {gForcePeak:F1}g)";
+            }
+
+            gForceVelocity = velocity;
+            gForceTime = Time.time;
+        }
+
+        public static void HideGForceOverlay()
+        {
+            gForcePeak = 0f;
+            Notifications.information.Remove("G-Force");
+        }
+
         public static void EnderPearl()
         {
             if (rightGrab || leftGrab)
