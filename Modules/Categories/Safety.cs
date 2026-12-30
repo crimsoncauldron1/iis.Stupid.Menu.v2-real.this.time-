@@ -1540,6 +1540,65 @@ namespace iiMenu.Modules.Categories
             Important.lastSteam = playerOnSteam;
         }
 
+        private static string guardedRoom;
+
+        public static void PublicRoomGuard()
+        {
+            if (!Networking.InRoom || ManagerRegistry.NetworkSystem.SessionIsPrivate)
+            {
+                guardedRoom = null;
+                return;
+            }
+
+            if (guardedRoom == Networking.RoomName)
+                return;
+
+            guardedRoom = Networking.RoomName;
+            string[] risky = Manager.modules.Values.SelectMany(list => list)
+                .Where(module => module.enabled && module.isTogglable && (module.detected || module.warning))
+                .Select(module => module.name).Distinct().ToArray();
+
+            foreach (string name in risky)
+                Manager.Toggle(name);
+
+            if (risky.Length > 0)
+                Notifications.SendFormat("yellow", "ROOM GUARD", $"This room is public. Turned off {string.Join(", ", risky)}.");
+        }
+
+        public static void DisablePublicRoomGuard() => guardedRoom = null;
+
+        private const int ModHistoryLimit = 5000;
+        private static readonly string modHistoryPath = $"{PluginInfo.BaseDirectory}/iiMenu_ModHistory.txt";
+        private static bool modHistory;
+
+        public static void EnableModHistory()
+        {
+            modHistory = true;
+            if (!File.Exists(modHistoryPath)) return;
+
+            string[] lines = File.ReadAllLines(modHistoryPath);
+            if (lines.Length > ModHistoryLimit)
+                File.WriteAllLines(modHistoryPath, lines.Skip(lines.Length - ModHistoryLimit));
+        }
+
+        public static void DisableModHistory() => modHistory = false;
+
+        public static void RecordModUse(string name, string state)
+        {
+            if (!modHistory || iiMenu.Backend.Preferences.IsApplyingPreferences) return;
+
+            try { File.AppendAllText(modHistoryPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} | {state} | {iiMenu.Extensions.Strings.ClearTags(name)}\n"); }
+            catch (Exception e) { Logs.LogError($"Could not write the mod history: {e.Message}"); }
+        }
+
+        public static void OpenModHistory()
+        {
+            if (File.Exists(modHistoryPath))
+                Files.Start(Path.Combine(Files.GetGamePath(), modHistoryPath));
+            else
+                Notifications.SendFormat("red", "ERROR", "There is no mod history yet. Turn on Mod History first.");
+        }
+
         private static readonly string watchlistPath = $"{PluginInfo.BaseDirectory}/iiMenu_Watchlist.txt";
         private static HashSet<string> watchlist;
         private static float watchdogDelay;
