@@ -459,6 +459,7 @@ namespace iiMenu.Modules
                 new Module { name = "Swap Gun Hand", enableMethod =() => SwapGunHand = true, disableMethod =() => SwapGunHand = false, toolTip = "Swaps the hand gun mods work with.", legal = true},
                 new Module { name = "Gripless Guns", enableMethod =() => GriplessGuns = true, disableMethod =() => GriplessGuns = false, toolTip = "Forces your grip to be held for guns.", legal = true},
                 new Module { name = "Triggerless Guns", enableMethod =() => TriggerlessGuns = true, disableMethod =() => TriggerlessGuns = false, toolTip = "Forces your trigger to be held for guns.", legal = true},
+                new Module { name = "Anime Attacks Aim Guns", aliases = new[] { "Anime Gun Target", "Gun Override" }, enableMethod =() => AttacksForceTarget = true, disableMethod =() => AttacksForceTarget = false, toolTip = "When an anime attack hits someone, every gun mod you have on fires at them, even if you are aiming somewhere else.", legal = true},
                 new Module { name = "Hard Gun Lock", enableMethod =() => HardGunLocks = true, disableMethod =() => HardGunLocks = false, toolTip = "Locks the guns even when letting go of grip until you press <color=green>B</color>.", legal = true},
                 ButtonHelper.CreateNumeric("Change Gun Pointer Size", 2, 50, 10, ApplyGunPointerSize, v => (v / 10f).ToString("0.0") + "x", "Changes the size of the ball at the end of every gun mod. 1.0x is the default.", legal: true),
                 new Module { name = "Disable Gun Warning", enableMethod =() => disableGunWarning = true, disableMethod =() => disableGunWarning = false, toolTip = "Stops the warning that shows when more than one gun mod is enabled at once.", legal = true},
@@ -4885,6 +4886,8 @@ namespace iiMenu.Modules
                                             {
                                                 if (fromMenu)
                                                     Notifications.SendFormat("red", "DISABLE", $"{target.toolTip}");
+
+                                                Classes.GunLibrary.Release(target);
 
                                                 if (target.disableMethod != null)
                                                     try { target.disableMethod.Invoke(); }

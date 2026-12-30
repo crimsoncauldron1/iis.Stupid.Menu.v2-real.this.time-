@@ -902,6 +902,7 @@ namespace iiMenu.Modules.Classes
             slash.transform.position = from + step;
             if (slash.guest)
                 return true;
+            GunLibrary.ForceAlong(from, step, slash.size + 0.5f);
             for (int i = ToyWorld.Targets.Count - 1; i >= 0; i--)
             {
                 if (i >= ToyWorld.Targets.Count)

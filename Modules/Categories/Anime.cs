@@ -54,6 +54,7 @@ namespace iiMenu.Modules.Categories
 
         private static void HurtLine(Vector3 from, Vector3 way, float length, float radius, float damage)
         {
+            GunLibrary.ForceAlong(from, way * length, radius);
             for (int i = ToyWorld.Targets.Count - 1; i >= 0; i--)
             {
                 if (i >= ToyWorld.Targets.Count)
@@ -68,7 +69,7 @@ namespace iiMenu.Modules.Categories
         /// <summary>Hits everything around a point. A negative push pulls.</summary>
         private static bool HurtBall(Vector3 center, float radius, float damage, float push = 4f)
         {
-            bool any = false;
+            bool any = GunLibrary.ForceAlong(center, Vector3.zero, radius);
             for (int i = ToyWorld.Targets.Count - 1; i >= 0; i--)
             {
                 if (i >= ToyWorld.Targets.Count)
@@ -81,6 +82,12 @@ namespace iiMenu.Modules.Categories
                 target.Hit(new ToyHit { point = target.Center, push = away.normalized * push, damage = damage, blast = true });
             }
             return any;
+        }
+
+        private static void Explode(Vector3 center, float radius, float damage, bool big = false)
+        {
+            GunLibrary.ForceAlong(center, Vector3.zero, radius);
+            ToyWorld.Explode(center, radius, damage, big);
         }
 
         private static bool HitsMap(Vector3 from, Vector3 to, float radius, out RaycastHit hit)
@@ -232,11 +239,11 @@ namespace iiMenu.Modules.Categories
             if (bombFlies)
             {
                 Vector3 next = bomb.Position + bombWay * (16f * Time.deltaTime);
-                bool ends = Time.time > bombUntil || HitsMap(bomb.Position, next, 0.3f, out _);
+                bool ends = Time.time > bombUntil || HitsMap(bomb.Position, next, 0.3f, out _) || GunLibrary.ForceAlong(bomb.Position, next - bomb.Position, bombSize * 0.5f + 0.5f);
                 bomb.Set(next, bomb.Rotation, bombSize);
                 if (!ends)
                     return;
-                ToyWorld.Explode(next, Mathf.Clamp(bombSize * 3f, 2f, 20f), 120f + bombSize * 120f, bombSize > 3.5f);
+                Explode(next, Mathf.Clamp(bombSize * 3f, 2f, 20f), 120f + bombSize * 120f, bombSize > 3.5f);
                 AnimeFx.Remove(ref bomb);
                 bombFlies = false;
                 return;
@@ -523,7 +530,7 @@ namespace iiMenu.Modules.Categories
             AnimeKind kind = orb.thing.Kind;
             AnimeFx.Remove(ref orb.thing);
             if (kind != AnimeKind.Blue)
-                ToyWorld.Explode(at, kind == AnimeKind.Red ? 5f : 7f, kind == AnimeKind.Red ? 180f : 400f);
+                Explode(at, kind == AnimeKind.Red ? 5f : 7f, kind == AnimeKind.Red ? 180f : 400f);
         }
 
         public static void PurpleDisable()
@@ -564,6 +571,7 @@ namespace iiMenu.Modules.Categories
                 if (!hits)
                     continue;
                 flashAt = Time.time + 0.6f;
+                GunLibrary.ForceAlong(fist, Vector3.zero, 0.75f * Scale);
                 AnimeFx.Play(AnimeMoment.BlackFlash, fist, Quaternion.LookRotation(way), Scale);
                 ToyPlayer.Vibrate(left, 2f, 0.3f);
             }
@@ -647,14 +655,14 @@ namespace iiMenu.Modules.Categories
                         ToyWorld.Sparks(at, Vector3.zero, new Color(0.7f, 0.95f, 1f), 16, 6f);
                     continue;
                 }
-                bool hits = Physics.CheckSphere(at, 0.12f * Scale, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+                bool hits = Physics.CheckSphere(at, 0.12f * Scale, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore) || GunLibrary.ForceAlong(at, Vector3.zero, 0.9f * Scale);
                 for (int target = 0; target < ToyWorld.Targets.Count && !hits; target++)
                     hits = Vector3.Distance(ToyWorld.Targets[target].Center, at) < 0.9f * Scale;
                 if (!hits)
                     continue;
                 ninjaHurtAt[i] = Time.time + 0.5f;
                 AnimeFx.Remove(ref ninja[i]);
-                ToyWorld.Explode(at, 3f, 320f);
+                Explode(at, 3f, 320f);
             }
         }
 
@@ -883,7 +891,7 @@ namespace iiMenu.Modules.Categories
             blastAge += Time.deltaTime;
             bool At(float seconds) => before < seconds && blastAge >= seconds;
             if (At(ExplosionFx.Fuse))
-                ToyWorld.Explode(blastSpot + Vector3.up * (0.5f * Scale), ExplosionFx.Reach * blastPower * Scale, 900f * blastPower, blastPower > 0.6f);
+                Explode(blastSpot + Vector3.up * (0.5f * Scale), ExplosionFx.Reach * blastPower * Scale, 900f * blastPower, blastPower > 0.6f);
             if (At(ExplosionFx.Fuse + 1.7f))
             {
                 AnimeFx.Remove(ref staff);
@@ -999,6 +1007,7 @@ namespace iiMenu.Modules.Categories
                 {
                     Vector3 chest = pair.Key.headMesh.transform.position + Vector3.down * 0.2f;
                     AnimeFx.Play(AnimeMoment.Death, chest, Quaternion.identity, 1f);
+                    GunLibrary.ForceTarget(pair.Key);
                     ToyWorld.Say(chest + Vector3.up * 1.5f, "Heart attack", new Color(0.8f, 0.05f, 0.05f), 1.2f);
                 }
                 else if (left < 5f && left > 0f && Mathf.Repeat(left, 1f) < Time.deltaTime)
