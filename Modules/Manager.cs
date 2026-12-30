@@ -1861,8 +1861,8 @@ namespace iiMenu.Modules
                 new Module { name = "Shutdown Headset Gun", method = Fun.ShutdownHeadsetGun, disableMethod = Fun.DisableTinnitus, toolTip = "Pretends to shut down the headset of whoever your hand desires."},
                 new Module { name = "Shutdown Headset All", enableMethod =() => Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/shutdown.ogg", "Audio/Mods/Fun/shutdown.ogg", clip => Fun.PlayAudio(clip)), method = Fun.ShutdownHeadsetAll, disableMethod = Fun.DisableTinnitus, toolTip = "Pretends to shut down the headset of everyone in the room."},
 
-                new Module { name = "Schizophrenic Gun", method = Fun.SchizophrenicGun, toolTip = "Makes you disappear for whoever your hand desires."},
-                new Module { name = "Reverse Schizophrenic Gun", method = Fun.ReverseSchizophrenicGun, toolTip = "Makes you only appear for whoever your hand desires."},
+                new Module { name = "Schizophrenic Gun", method = Fun.SchizophrenicGun, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Makes you disappear for whoever your hand desires."},
+                new Module { name = "Reverse Schizophrenic Gun", method = Fun.ReverseSchizophrenicGun, disableMethod =() => ViewSerialization.OverrideSerialization = null, toolTip = "Makes you only appear for whoever your hand desires."},
                 new Module { name = "True Invisible", aliases = new[] { "Invisible Body", "Hide Skin" }, method = Fun.HideRigSkinNoMaster, isTogglable = false, settings = "True Invisible Cosmetics", toolTip = "Hides your rig's body mesh while keeping your cosmetics visible."},
                 new Module { name = "True Invisible Cosmetics", enableMethod =() => Fun.trueInvisibleShowCosmetics = true, disableMethod =() => Fun.trueInvisibleShowCosmetics = false, toolTip = "Makes True Invisible show your cosmetics to others again after hiding you."},
 
