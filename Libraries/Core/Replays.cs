@@ -462,6 +462,16 @@ namespace iiMenu.Libraries.Core
             new GameObject("iiMenu_Replay").AddComponent<ReplayPlayer>().Load(replay);
         }
 
+        public static bool Playing => ReplayPlayer.instance != null;
+        public static float PlaybackTime => Playing ? ReplayPlayer.instance.CurrentTime : 0f;
+
+        public static void Restart() => ReplayPlayer.instance?.Restart();
+
+        public static void AddPlaybackRigs(List<VRRig> rigs)
+        {
+            if (Playing) ReplayPlayer.instance.AddRigs(rigs);
+        }
+
         public static void StopPlayback()
         {
             if (ReplayPlayer.instance != null)
@@ -686,6 +696,22 @@ namespace iiMenu.Libraries.Core
                 source.rolloffMode = AudioRolloffMode.Linear;
                 source.maxDistance = 30f;
                 return source;
+            }
+
+            public float CurrentTime => time;
+
+            public void Restart()
+            {
+                time = 0f;
+                direction = 1f;
+                paused = false;
+                SyncVoice();
+            }
+
+            public void AddRigs(List<VRRig> rigs)
+            {
+                foreach (Actor actor in actors.Values)
+                    if (actor.rig != null && !rigs.Contains(actor.rig)) rigs.Add(actor.rig);
             }
 
             public void TogglePause()

@@ -23,6 +23,7 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Controls;
 using iiMenu.Modules;
+using iiMenu.Modules.Classes;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,13 +41,12 @@ namespace iiMenu.Libraries.Core
     /// <summary>Picks who the desktop camera is on and where it sits. The interface only reads and changes what is in here.</summary>
     public static class Casting
     {
-        public enum View { FirstPerson, ThirdPerson, Selfie, FreeCam }
-        public static readonly string[] ViewNames = { "First Person", "Third Person", "Selfie", "Free Cam" };
+        public enum View { FirstPerson, ThirdPerson, Selfie, FreeCam, Tripod, Drone, Path }
+        public static readonly string[] ViewNames = { "First Person", "Third Person", "Selfie", "Free Cam", "Tripod", "Drone", "Path" };
 
         public const int MinFov = 30, MaxFov = 150;
         public const int MinNearClip = 1, MaxNearClip = 100;
         public const int MaxSmoothing = 30;
-        private const float AutoCastTime = 5f;
         private const float Countdown = 10f;
 
         public class Config
@@ -79,6 +79,7 @@ namespace iiMenu.Libraries.Core
         public static Vector3 Position { get; private set; }
         public static Quaternion Rotation { get; private set; } = Quaternion.identity;
         public static float NearClip => config.nearClip * 0.01f;
+        public static float Fov => config.view == View.Path && CameraPaths.Fov > 0f ? CameraPaths.Fov : config.fov;
 
         /// <summary>The camera held in VR, or null when it is put away.</summary>
         public static Transform Device;
@@ -92,8 +93,8 @@ namespace iiMenu.Libraries.Core
         private static NetPlayer targetPlayer;
 
         private static bool placed;
+        public static bool Placed => Active && placed;
         private static float pitch, yaw;
-        private static float nextAutoCast;
         private static float timerStart = -1f;
         private static bool smoothedRigs;
 
@@ -141,6 +142,14 @@ namespace iiMenu.Libraries.Core
             config.nearClip = Mathf.Clamp(config.nearClip, MinNearClip, MaxNearClip);
             config.smoothing = Mathf.Clamp(config.smoothing, 0, MaxSmoothing);
             config.view = (View)Mathf.Clamp((int)config.view, 0, ViewNames.Length - 1);
+            if (config.view == View.Path) config.view = View.ThirdPerson;
+            if (config.autoCast)
+            {
+                // Older versions kept this in here instead of in the menu
+                config.autoCast = false;
+                if (!AutoDirector.enabled) Manager.Toggle("Auto Director");
+            }
+            CameraPaths.RefreshSaved();
 
             placed = false;
             timerStart = -1f;
@@ -155,6 +164,12 @@ namespace iiMenu.Libraries.Core
             RenderPipelineManager.endCameraRendering -= ShowHead;
             RestoreHead();
             StopLooking();
+            DroneCamera.Land();
+            CameraPaths.Stop();
+            CameraPaths.RemoveMarkers();
+            AutoDirector.Forget();
+            blendStart = -BlendTime;
+            cut = false;
             headParts = Array.Empty<Renderer>();
             headOwner = null;
 
@@ -165,7 +180,6 @@ namespace iiMenu.Libraries.Core
             config = null;
             target = null;
             Device = null;
-            Preview = null;
             Model = Array.Empty<Renderer>();
             Roster.Clear();
         }
@@ -181,7 +195,7 @@ namespace iiMenu.Libraries.Core
         {
             UpdateRoster();
             UpdateKeys();
-            UpdateAutoCast();
+            AutoDirector.Tick();
             UpdateRigSmoothing();
             UpdateHead();
 
@@ -189,6 +203,16 @@ namespace iiMenu.Libraries.Core
                 ManagerRegistry.BetterDayNightManager.SetTimeOfDay(HeldTime);
 
             Move();
+            CameraPaths.UpdateMarkers();
+        }
+
+        /// <summary>Turns the casting mod on if it is off, and picks a view if one is given.</summary>
+        public static bool Open(View? view = null)
+        {
+            if (!Active) Manager.Toggle("Casting Mod");
+            if (!Active) return false;
+            if (view != null) config.view = view.Value;
+            return true;
         }
 
         #region Players
@@ -207,6 +231,7 @@ namespace iiMenu.Libraries.Core
 
         public static void Cycle(int step)
         {
+            UpdateRoster();
             if (Roster.Count == 0) return;
             int index = Mathf.Max(0, Roster.IndexOf(Target));
             Target = Roster[(index + step + Roster.Count) % Roster.Count];
@@ -239,35 +264,6 @@ namespace iiMenu.Libraries.Core
             HashSet<NetPlayer> infected = new HashSet<NetPlayer>(Networking.GameModes.InfectedList());
             return Roster.Where(rig => infected.Contains(rig.GetPlayer())).ToList();
         }
-
-        private static void UpdateAutoCast()
-        {
-            if (!config.autoCast || Time.time < nextAutoCast) return;
-            nextAutoCast = Time.time + 0.25f;
-
-            List<VRRig> tagged = TaggedRigs();
-            if (tagged.Count == 0) return;
-            if (!tagged.Contains(Target) && Time.time - lastSwitch < AutoCastTime) return;
-
-            // Whoever is being chased the hardest: close to a tagged player, and moving
-            VRRig best = null;
-            float bestScore = float.PositiveInfinity;
-            foreach (VRRig rig in Roster)
-            {
-                if (tagged.Contains(rig)) continue;
-                float speed = Vector3.ProjectOnPlane(rig.LatestVelocity(), Vector3.up).magnitude;
-                float score = TaggedDistance(rig, tagged) / (1f + speed * 0.4f);
-                if (rig == Target) score *= 0.75f;
-                if (score >= bestScore) continue;
-                bestScore = score;
-                best = rig;
-            }
-
-            if (best == null) return;
-            lastSwitch = Time.time;
-            Target = best;
-        }
-        private static float lastSwitch = -AutoCastTime;
 
         private static void UpdateRigSmoothing()
         {
@@ -308,6 +304,9 @@ namespace iiMenu.Libraries.Core
             }
         }
 
+        /// <summary>True while the camera should not listen to the movement keys.</summary>
+        public static bool KeysTaken => Typing || Manager.GetIndex("WASD Fly")?.enabled == true || Manager.GetIndex("Walk Simulator")?.enabled == true;
+
         private static readonly Key[] NumberKeys = { Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
 
         private static void UpdateKeys()
@@ -319,6 +318,14 @@ namespace iiMenu.Libraries.Core
 
             if (UnityInput.GetKeyDown(Key.V))
                 ToggleTimer();
+
+            if (UnityInput.GetKeyDown(Key.K)) CameraPaths.Drop();
+            if (UnityInput.GetKeyDown(Key.J)) CameraPaths.Replace();
+            if (UnityInput.GetKeyDown(Key.L)) CameraPaths.Toggle();
+            if (UnityInput.GetKeyDown(Key.Delete)) CameraPaths.Delete();
+            if (UnityInput.GetKeyDown(Key.Comma)) CameraPaths.Select(-1);
+            if (UnityInput.GetKeyDown(Key.Period)) CameraPaths.Select(1);
+            if (UnityInput.GetKeyDown(Key.O)) CameraPhotos.Take();
 
             for (int i = 0; i < NumberKeys.Length && i < Roster.Count; i++)
             {
@@ -352,6 +359,20 @@ namespace iiMenu.Libraries.Core
 
         #region Camera
 
+        private const float BlendTime = 0.9f;
+        private const float BlendReach = 14f;
+        private static bool cut;
+        private static float blendStart = -BlendTime;
+        private static Vector3 blendPosition, steadyPosition;
+        private static Quaternion blendRotation, steadyRotation;
+
+        /// <summary>Switches to a player without flying across the map: a short blend when the new spot is close and in sight, a cut otherwise.</summary>
+        public static void CutTo(VRRig rig)
+        {
+            Target = rig;
+            cut = true;
+        }
+
         private static void Move()
         {
             VRRig rig = Target;
@@ -359,6 +380,16 @@ namespace iiMenu.Libraries.Core
 
             if (config.view != View.FreeCam)
                 StopLooking();
+            if (config.view != View.Drone)
+                DroneCamera.Land();
+
+            Vector3 shownPosition = Position;
+            Quaternion shownRotation = Rotation;
+            if (placed)
+            {
+                Position = steadyPosition;
+                Rotation = steadyRotation;
+            }
 
             if (!placed)
             {
@@ -373,7 +404,7 @@ namespace iiMenu.Libraries.Core
             bool local = rig == References.LocalRig;
             Transform head = local ? References.HeadCollider.transform : rig.headMesh.transform;
             float scale = local ? References.Player.scale : rig.scaleFactor;
-            float ease = Ease();
+            float ease = cut ? 1f : Ease();
 
             Vector3 position = Position;
             Quaternion rotation = Rotation;
@@ -424,13 +455,45 @@ namespace iiMenu.Libraries.Core
                     else
                         Fly(ref position, ref rotation, ease);
                     break;
+
+                case View.Tripod:
+                    // The held camera is the tripod while it is out
+                    if (Device != null)
+                        position = Device.position - Device.forward * (0.03f * Device.localScale.x);
+                    Vector3 toPlayer = head.position - position;
+                    if (toPlayer.sqrMagnitude > 0.01f)
+                        rotation = Turn(Quaternion.LookRotation(toPlayer), ease);
+                    break;
+
+                case View.Drone:
+                    DroneCamera.Fly(ref position, ref rotation);
+                    break;
+
+                case View.Path:
+                    CameraPaths.Follow(ref position, ref rotation);
+                    break;
             }
 
-            if (config.rollLock)
+            if (config.rollLock && config.view != View.Drone && config.view != View.Path)
                 rotation = Level(rotation);
 
-            Position = position;
-            Rotation = rotation;
+            Position = steadyPosition = position;
+            Rotation = steadyRotation = rotation;
+
+            if (cut)
+            {
+                cut = false;
+                bool near = Vector3.Distance(shownPosition, position) < BlendReach && !Physics.Linecast(shownPosition, position, References.Player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore);
+                blendStart = near ? Time.unscaledTime : -BlendTime;
+                blendPosition = shownPosition;
+                blendRotation = shownRotation;
+            }
+
+            float blend = (Time.unscaledTime - blendStart) / BlendTime;
+            if (blend >= 1f || config.view == View.Drone || config.view == View.Path || config.view == View.FreeCam) return;
+            blend = Mathf.SmoothStep(0f, 1f, blend);
+            Position = Vector3.Lerp(blendPosition, position, blend);
+            Rotation = Quaternion.Slerp(blendRotation, rotation, blend);
         }
 
         private static Quaternion Level(Quaternion rotation)
@@ -534,7 +597,6 @@ namespace iiMenu.Libraries.Core
         #region Head
 
         // Hats and faces would cover a first person view. They are only hidden while the casting cameras draw.
-        public static Camera Preview;
         public static Renderer[] Model = Array.Empty<Renderer>();
         private static VRRig headOwner;
         private static float nextHeadScan;
@@ -557,11 +619,28 @@ namespace iiMenu.Libraries.Core
             headParts = rig.headMesh.GetComponentsInChildren<Renderer>();
         }
 
+        /// <summary>True for the cameras other people see: the computer screen, the picture on the held camera and photos.</summary>
+        public static bool Records(Camera camera)
+        {
+            Camera held = Modules.Categories.Important.HeldCamera;
+            return camera == TPC || (held != null && camera == held) || (!ReferenceEquals(CameraPhotos.Camera, null) && camera == CameraPhotos.Camera);
+        }
+
         private static void HideHead(ScriptableRenderContext context, Camera camera)
         {
-            if (camera != TPC && (Preview == null || camera != Preview)) return;
             RestoreHead();
-            foreach (Renderer part in headParts.Concat(Model))
+            if (Records(camera))
+            {
+                Hide(headParts);
+                Hide(Model);
+            }
+            if (camera != References.MainCamera && !camera.stereoEnabled && !(camera == TPC && CameraPaths.OnScreen))
+                Hide(CameraPaths.Markers);
+        }
+
+        private static void Hide(Renderer[] parts)
+        {
+            foreach (Renderer part in parts)
             {
                 if (part == null || part.forceRenderingOff) continue;
                 part.forceRenderingOff = true;
@@ -571,8 +650,7 @@ namespace iiMenu.Libraries.Core
 
         private static void ShowHead(ScriptableRenderContext context, Camera camera)
         {
-            if (camera == TPC || (Preview != null && camera == Preview))
-                RestoreHead();
+            RestoreHead();
         }
 
         private static void RestoreHead()

@@ -49,7 +49,7 @@ namespace iiMenu.Libraries.Interface
     public sealed class CastingUI : MonoBehaviour
     {
         private const float Width = 860f;
-        private const float Height = 560f;
+        private const float Height = 650f;
         private const float RailWidth = 170f;
         private const float PageWidth = Width - RailWidth - 48f;
         private const float Row = 42f;
@@ -378,7 +378,7 @@ namespace iiMenu.Libraries.Interface
             RectTransform rect = Box(name, overlay, x, y, width, height, color ?? (() => { Color panel = PanelColor(); panel.a = 0.85f; return panel; }));
             rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
             rect.anchoredPosition = new Vector2(x, y);
-            if (Config.windows.TryGetValue(name, out float[] saved) && saved?.Length == 2)
+            if (Config.windows.TryGetValue(SaveName(name), out float[] saved) && saved?.Length == 2)
                 rect.anchoredPosition = new Vector2(saved[0], saved[1]);
             rect.gameObject.AddComponent<Frontend.Classes.UIDragWindow>();
             widgets.Add((name, rect, visible));
@@ -411,10 +411,12 @@ namespace iiMenu.Libraries.Interface
 
             tagLayer = NewRect("Nametags", holder.transform, 0f, 0f, 0f, 0f);
             Stretch(tagLayer);
+            tagMask = tagLayer.gameObject.AddComponent<RectMask2D>();
             overlay = NewRect("Overlay", holder.transform, 0f, 0f, 0f, 0f);
             Stretch(overlay);
             overlayGroup = overlay.gameObject.AddComponent<CanvasGroup>();
 
+            shownFrame = CameraFrame.mode;
             BuildLeaderboard();
             BuildScoreboard();
             BuildLava();
@@ -427,7 +429,7 @@ namespace iiMenu.Libraries.Interface
 
         #region Window
 
-        private static readonly string[] PageNames = { "Camera", "Players", "Overlays", "Scoreboard", "Room", "Maps", "World", "Player Info" };
+        private static readonly string[] PageNames = { "Camera", "Players", "Overlays", "Scoreboard", "Room", "Maps", "World", "Player Info", "Paths", "Tools" };
 
         private void BuildWindow(Transform parent)
         {
@@ -462,6 +464,8 @@ namespace iiMenu.Libraries.Interface
             BuildMapsPage(pages[5]);
             BuildWorldPage(pages[6]);
             BuildInfoPage(pages[7]);
+            BuildPathsPage(pages[8]);
+            BuildToolsPage(pages[9]);
         }
 
         private const float Half = (PageWidth - Gap) / 2f;
@@ -481,10 +485,19 @@ namespace iiMenu.Libraries.Interface
             {
                 int index = i;
                 float width = (PageWidth - Gap * 3f) / 4f;
-                Button(area, i * (width + Gap), 0f, width, Row, () => Casting.ViewNames[index], () => { Config.view = (Casting.View)index; Casting.Save(); }, () => (int)Config.view == index, 18f);
+                Button(area, i % 4 * (width + Gap), i / 4 * (Row + Gap), width, Row, () => Casting.ViewNames[index], () =>
+                {
+                    if (index == (int)Casting.View.Path)
+                    {
+                        CameraPaths.Play();
+                        return;
+                    }
+                    Config.view = (Casting.View)index;
+                    Casting.Save();
+                }, () => (int)Config.view == index, 18f);
             }
 
-            float y = Row + Gap;
+            float y = 2f * (Row + Gap);
             Slider(area, 0f, y, PageWidth, "Field Of View", Casting.MinFov, Casting.MaxFov, 1f, () => Config.fov, v => Config.fov = Mathf.RoundToInt(v), v => v.ToString("0"));
             y += 58f + Gap;
             Slider(area, 0f, y, Half, "Near Clip", Casting.MinNearClip, Casting.MaxNearClip, 1f, () => Config.nearClip, v => Config.nearClip = Mathf.RoundToInt(v), v => v.ToString("0") + " cm");
@@ -501,10 +514,135 @@ namespace iiMenu.Libraries.Interface
             Switch(area, Half + Gap, y, Half, "Third Person Body Lock", () => Config.bodyLock, () => Change(() => Config.bodyLock ^= true));
             y += Row + Gap;
             Switch(area, 0f, y, Half, "Snappy Smoothing", () => Config.snappySmoothing, () => Change(() => Config.snappySmoothing ^= true));
-            Switch(area, Half + Gap, y, Half, "Auto Casting", () => Config.autoCast, () => Change(() => Config.autoCast ^= true));
+            Switch(area, Half + Gap, y, Half, "Auto Director", () => AutoDirector.enabled, () => Flip("Auto Director"));
             y += Row + Gap + 6f;
             Text(area, 4f, y, PageWidth, 22f, 15f, () => "P swaps First and Third Person. Offsets move the Third Person camera.", FaintColor);
             Text(area, 4f, y + 24f, PageWidth, 22f, 15f, () => "Free Cam: WASD, Space and Ctrl to move, Shift for speed, hold right click to look.", FaintColor);
+            Text(area, 4f, y + 48f, PageWidth, 22f, 15f, () => "Drone: WASD to lean, Space and Ctrl to climb, Left and Right to turn, Shift for speed.", FaintColor);
+        }
+
+        private RectTransform pathContent;
+        private readonly List<GameObject> pathButtons = new List<GameObject>();
+        private int shownPaths = -1;
+        private string pathName = "", replaceName;
+
+        private void BuildPathsPage(Transform area)
+        {
+            float third = (PageWidth - Gap * 2f) / 3f, y = 0f;
+            Button(area, 0f, y, third, Row, "Drop Point", CameraPaths.Drop, null, 18f);
+            Button(area, third + Gap, y, third, Row, "Replace Point", CameraPaths.Replace, null, 18f);
+            Button(area, (third + Gap) * 2f, y, third, Row, "Delete Point", CameraPaths.Delete, null, 18f);
+            y += Row + Gap;
+            Button(area, 0f, y, 60f, Row, "<", () => CameraPaths.Select(-1));
+            Text(area, 60f, y, Half - 120f, Row, 19f, () => CameraPaths.Points.Count == 0 ? "No points" : $"Point {CameraPaths.Selected + 1} of {CameraPaths.Points.Count}", TitleColor, TextAlignmentOptions.Center);
+            Button(area, Half - 60f, y, 60f, Row, ">", () => CameraPaths.Select(1));
+            Button(area, Half + Gap, y, Half, Row, () => CameraPaths.Playing ? "Stop" : "Play", CameraPaths.Toggle, () => CameraPaths.Playing);
+            y += Row + Gap;
+            Slider(area, 0f, y, Half, "Path Length", 1f, 120f, 0.5f, () => CameraCurve.Length(CameraPaths.Points, false, 0f), CameraPaths.SetLength, v => v.ToString("0.0", CultureInfo.InvariantCulture) + " s");
+            Slider(area, Half + Gap, y, Half, "Path Speed", 0f, CameraPaths.Speeds.Length - 1, 1f, () => CameraPaths.speed, v => Set("Change Path Speed", v), v => CameraPaths.Speeds[Mathf.RoundToInt(v)].ToString("0.##", CultureInfo.InvariantCulture) + "x");
+            y += 58f + Gap;
+            Switch(area, 0f, y, Half, "Loop", () => CameraPaths.loop, () => Flip("Loop Path"));
+            Switch(area, Half + Gap, y, Half, "Smooth Start And End", () => CameraPaths.ease, () => Flip("Disable Smooth Path Ends"));
+            y += Row + Gap;
+            Switch(area, 0f, y, Half, "Play With Replay", () => CameraPaths.withReplay, () => Flip("Play Path With Replay"));
+            Switch(area, Half + Gap, y, Half, "Show Points On Screen", () => CameraPaths.showOnScreen, () => Flip("Show Path On Screen"));
+            y += Row + Gap;
+            Button(area, 0f, y, Half, Row, "Even Out Speed", CameraPaths.EvenOut);
+            Button(area, Half + Gap, y, Half, Row, "Clear Points", CameraPaths.Clear);
+            y += Row + Gap;
+            Input(area, 0f, y, Half, "Path name", pathName, text => { pathName = text; replaceName = null; }, 40);
+            Button(area, Half + Gap, y, Half, Row, () => replaceName != null ? "Press Again To Replace" : "Save Path", () =>
+            {
+                if (string.IsNullOrWhiteSpace(pathName) || CameraPaths.Points.Count == 0) return;
+                if (replaceName == null && CameraPaths.Exists(pathName))
+                {
+                    replaceName = pathName;
+                    nextText = 0f;
+                    return;
+                }
+                replaceName = null;
+                CameraPaths.Save(pathName);
+            });
+            y += Row + Gap;
+            Text(area, 4f, y, PageWidth, 20f, 14f, () => "K drops, J replaces, Delete removes, comma and period pick a point, L plays.", FaintColor);
+            y += 26f;
+            pathContent = Scroll(area, 0f, y, PageWidth, Height - 82f - y);
+        }
+
+        private void SyncPaths()
+        {
+            if (shownPaths == CameraPaths.Version) return;
+            shownPaths = CameraPaths.Version;
+
+            foreach (GameObject old in pathButtons)
+                if (old != null) Forget(old.transform);
+            pathButtons.Clear();
+
+            float width = (PageWidth - Gap * 2f) / 3f;
+            for (int i = 0; i < CameraPaths.Saved.Count; i++)
+            {
+                string name = CameraPaths.Saved[i];
+                pathButtons.Add(Button(pathContent, i % 3 * (width + Gap), i / 3 * (Row + Gap), width, Row, () => name, () => CameraPaths.Load(name), () => CameraPaths.Name == name, 17f, translate: false).gameObject);
+            }
+            pathContent.sizeDelta = new Vector2(PageWidth, Mathf.CeilToInt(CameraPaths.Saved.Count / 3f) * (Row + Gap));
+        }
+
+        private static void Set(string module, float value) => Manager.GetIndex(module)?.setSlider(Mathf.RoundToInt(value));
+
+        private void BuildToolsPage(Transform area)
+        {
+            Button(area, 0f, 0f, Half, Row, () => CameraPhotos.Countdown > 0 ? $"Photo in {CameraPhotos.Countdown}" : "Take Photo", CameraPhotos.Take, () => CameraPhotos.Countdown > 0);
+            Button(area, Half + Gap, 0f, Half, Row, "Open Photos Folder", CameraPhotos.OpenFolder);
+            float y = Row + Gap;
+            Slider(area, 0f, y, Half, "Photo Timer", 0f, CameraPhotos.TimerNames.Length - 1, 1f, () => CameraPhotos.timer, v => Set("Change Photo Timer", v), v => CameraPhotos.TimerNames[Mathf.RoundToInt(v)]);
+            Slider(area, Half + Gap, y, Half, "Shortest Shot", 2f, 15f, 1f, () => AutoDirector.shortestShot, v => Set("Change Director Shot Length", v), v => v.ToString("0") + " s");
+            y += 58f + Gap;
+            Slider(area, 0f, y, Half, "Picture Frame", 0f, CameraFrame.Names.Length - 1, 1f, () => CameraFrame.mode, v => Set("Change Camera Frame", v), v => CameraFrame.Names[Mathf.RoundToInt(v)]);
+            Switch(area, Half + Gap, y + 8f, Half, "Resize Window To Frame", () => CameraFrame.resizeWindow, () => Flip("Resize Window To Frame"));
+            y += 58f + Gap;
+            Switch(area, 0f, y, Half, "Green Screen", () => GreenScreen.Active, () => Flip("Green Screen"));
+            Switch(area, Half + Gap, y, Half, "Only Me", () => GreenScreen.who == 1, () => Set("Change Green Screen Players", 1 - GreenScreen.who));
+            y += Row + Gap;
+            Slider(area, 0f, y, PageWidth, "Green Screen Color", 0f, GreenScreen.ColorNames.Length - 1, 1f, () => GreenScreen.color, v => Set("Change Green Screen Color", v), v => GreenScreen.ColorNames[Mathf.RoundToInt(v)]);
+            y += 58f + Gap;
+            Slider(area, 0f, y, Half, "Drone Speed", 3f, 30f, 1f, () => DroneCamera.speed, v => Set("Change Drone Speed", v), v => v.ToString("0") + " m/s");
+            Slider(area, Half + Gap, y, Half, "Drone Camera Tilt", 0f, 9f, 1f, () => DroneCamera.cameraTilt / 5f, v => Set("Change Drone Camera Tilt", v), v => (v * 5f).ToString("0"));
+            y += 58f + Gap;
+            Switch(area, 0f, y, Half, "Fly Drone With VR Joysticks", () => DroneCamera.vrSticks, () => Flip("Drone VR Joysticks"));
+            Text(area, 4f, y + Row + Gap, PageWidth, 22f, 15f, () => "O takes a photo. On a gamepad the left stick climbs and turns, the right stick leans.", FaintColor);
+        }
+
+        private RectMask2D tagMask;
+        private int shownFrame;
+        private string SaveName(string name) => shownFrame == 0 || name == "Window" ? name : $"{name} {CameraFrame.Names[shownFrame]}";
+
+        // The overlays live inside the picture. A narrow picture gets smaller overlays instead of cut off ones.
+        private void FitFrame()
+        {
+            if (shownFrame != CameraFrame.mode)
+            {
+                SavePositions();
+                shownFrame = CameraFrame.mode;
+                foreach ((string name, RectTransform rect, _) in widgets)
+                {
+                    if (name == "Window") continue;
+                    if (Config.windows.TryGetValue(SaveName(name), out float[] saved) && saved?.Length == 2)
+                        rect.anchoredPosition = new Vector2(saved[0], saved[1]);
+                    else if (homes.TryGetValue(name, out Vector2 home))
+                        rect.anchoredPosition = home;
+                }
+            }
+
+            Rect frame = CameraFrame.Area;
+            Vector2 screen = ((RectTransform)canvas.transform).rect.size;
+            Vector2 size = Vector2.Scale(screen, frame.size);
+            float scale = Mathf.Clamp(size.x / 960f, 0.4f, 1f);
+
+            overlay.anchorMin = overlay.anchorMax = frame.center;
+            overlay.anchoredPosition = Vector2.zero;
+            overlay.sizeDelta = size / scale;
+            overlay.localScale = Vector3.one * scale;
+            tagMask.padding = new Vector4(frame.xMin * screen.x, frame.yMin * screen.y, (1f - frame.xMax) * screen.x, (1f - frame.yMax) * screen.y);
         }
 
         private static void Change(Action change)
@@ -553,7 +691,7 @@ namespace iiMenu.Libraries.Interface
         {
             if (Config == null) return;
             foreach ((string name, RectTransform rect, _) in widgets)
-                Config.windows[name] = new[] { rect.anchoredPosition.x, rect.anchoredPosition.y };
+                Config.windows[SaveName(name)] = new[] { rect.anchoredPosition.x, rect.anchoredPosition.y };
         }
 
         private void BuildScoreboardPage(Transform area)
@@ -765,7 +903,7 @@ namespace iiMenu.Libraries.Interface
 
         private void BuildScoreboard()
         {
-            RectTransform board = Widget("Scoreboard", 0f, -24f, 640f, 92f, new Vector2(0.5f, 1f), () => Config.scoreboard);
+            RectTransform board = Widget("Scoreboard", 0f, -24f, 640f, 92f, new Vector2(0.5f, 1f), () => Config.scoreboard && !MatchBoard.Shown);
             for (int i = 0; i < 2; i++)
             {
                 int team = i;
@@ -1025,9 +1163,12 @@ namespace iiMenu.Libraries.Interface
                 lavaDistance = Casting.TaggedDistance(Casting.Target, tagged);
             }
 
+            FitFrame();
             leaderboard.sizeDelta = new Vector2(270f, Casting.Roster.Count * 35f + 15f);
             if (Config.leaderboard)
                 SyncRows(boardRows, leaderboard, 250f, 30f, 10f, 10f, false);
+            if (open && page == 8)
+                SyncPaths();
             if (open && page == 1)
             {
                 SyncRows(playerRows, playerContent, PageWidth, 38f, 0f, 0f, true);
