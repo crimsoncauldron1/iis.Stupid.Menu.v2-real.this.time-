@@ -2599,7 +2599,7 @@ namespace iiMenu.Modules.Categories
             FullTheme("Juul", new Color32(167, 208, 210, 255), new Color32(255, 119, 251, 255), new Color32(87, 87, 87, 153), new Color32(87, 87, 87, 210), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255)),
             FullTheme("Elixir", new Color32(16, 0, 41, 255), null, new Color32(34, 12, 80, 255), new Color32(125, 86, 253, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255)),
             FullTheme("Mango", new Color32(0, 0, 0, 255), null, new Color32(0, 0, 255, 255), new Color32(255, 0, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255)),
-            FullTheme("Quick UI", new Color32(14, 20, 26, 255), null, new Color32(20, 52, 58, 255), new Color32(0, 150, 168, 255), new Color32(92, 214, 230, 255), new Color32(255, 255, 255, 255), new Color32(255, 96, 96, 255)),
+            FullTheme("Quick UI", new Color32(15, 19, 25, 255), null, new Color32(22, 49, 54, 255), new Color32(0, 132, 138, 255), new Color32(106, 227, 249, 255), new Color32(186, 186, 186, 255), new Color32(255, 255, 255, 255)),
             FullTheme("Cats", new Color32(0, 0, 0, 255), null, new Color32(107, 74, 88, 255), new Color32(249, 163, 199, 255), new Color32(255, 255, 255, 255), new Color32(0, 0, 0, 255), new Color32(255, 255, 255, 255)),
             FullTheme("Silliness",new Color32(17, 0, 7, 255), null, new Color32(253, 0, 77, 255), new Color32(255, 80, 120, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255)),
             FullTheme("SPM", new Color32(26, 11, 44, 255), null, new Color32(186, 103, 253, 255), new Color32(225, 160, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255)),
@@ -2790,7 +2790,8 @@ namespace iiMenu.Modules.Categories
         {
             isKeyboardPc = isOnPC || toggleButtonActive && keyboardWithToggleButton;
             inTextInput = true;
-            keyboardInput = "";
+            keyboardInput = CurrentPrompt?.Text ?? "";
+            MoveCaret(keyboardInput.Length);
 
             shift = false;
             lockShift = false;
@@ -4510,7 +4511,7 @@ exit 0";
                 case "Silliness": return new (string, object)[] { ("Change Menu Theme", "Silliness"), ("Change Page Type", 7), ("Change Page Size", 7), ("@TitleGradient", "fd004d"), ("@OutlineBackground", "fd004d"), ("@OutlineButtons", "110007"), ("@Name", "silliness"), ("Change Font Type", 4), ("Change Font Style Type", 1), ("Outline Menu", true), ("Round Menu", true) };
                 case "Cats": return new (string, object)[] { ("Change Menu Theme", "Cats"), ("Change Page Type", 12), ("Change Arrow Type", 0), ("Change Page Size", 10), ("@TitleGradient", "f9a3c7"), ("@OutlineBackground", "f9a3c7"), ("@OutlineButtons", "6b4a58"), ("@Name", "cats | Mods"), ("Change Font Type", 4), ("Change Font Style Type", 0), ("Outline Menu", true), ("Disable FPS Counter", true), ("Disable Page Number", true), ("Home Button", true) };
                 case "Mango": return new (string, object)[] { ("Change Menu Theme", "Mango"), ("Lock Button Size", true), ("Change Page Type", 2), ("Change Page Size", 10), ("Disable FPS Counter", true), ("@Name", "Mango's Mods V4"), ("Change Font Type", 1), ("Change Font Style Type", 0) };
-                case "Quick UI": return new (string, object)[] { ("Change Menu Theme", "Quick UI"), ("Round Menu", true), ("Outline Menu", true), ("@OutlineBackground", "26565f"), ("@OutlineButtons", "26565f"), ("Change Page Type", 8), ("Change Page Size", 8), ("Home Button", false), ("Disable Search Button", true), ("Disable FPS Counter", true), ("@Quirks", 132096), ("@NoHeader", true), ("@TitleGradient", "5ad2e6"), ("@Name", "Quick Menu"), ("Change Font Type", 21), ("Change Font Style Type", 0) };
+                case "Quick UI": return new (string, object)[] { ("Change Menu Theme", "Quick UI"), ("Round Menu", true), ("Outline Menu", true), ("@OutlineBackground", "1b2028"), ("@OutlineButtons", "1f3f45"), ("Change Rounding Amount", 5), ("@MenuWidth", 1.1655f), ("Change Page Type", 8), ("Change Page Size", 8), ("Home Button", false), ("Disable Search Button", true), ("Disable FPS Counter", true), ("@Quirks", 132096), ("@NoHeader", true), ("@TitleGradient", "6ae3f9"), ("@Name", "Quick Menu"), ("Change Character Distance", 5), ("Change Font Type", 2), ("Change Font Style Type", 1) };
                 case "SPM": return new (string, object)[] { ("Change Menu Theme", "SPM"), ("Round Menu", true), ("Change Page Type", 10), ("Change Page Size", 6), ("@Name", "SPMidnight"), ("Change Font Type", 17), ("Change Font Style Type", 0) };
                 case "Hyperion": return new (string, object)[] { ("Change Menu Theme", "Hyperion"), ("Outline Menu", true), ("Change Outline Color", "Grey"), ("Change Page Type", 12), ("Change Arrow Type", 0), ("Change Page Size", 7), ("@Name", "Hyperion"), ("Change Font Type", 20), ("Change Font Style Type", 0), ("@Backdrop", "ThemeShape_CutCorner") };
                 default: return new (string, object)[0];

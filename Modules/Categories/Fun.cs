@@ -588,6 +588,23 @@ namespace iiMenu.Modules.Categories
         public static void OrbitWaterSplash() =>
             WaterSplash(References.HeadCollider.transform.position + new Vector3(MathF.Cos((float)Time.frameCount / 30), 1f, MathF.Sin((float)Time.frameCount / 30)), RandomQuaternion());
 
+        private static float dummyDelay;
+
+        public static void SpawnTestDummyGun() =>
+            GunLibrary.Aim(gunData =>
+            {
+                if (!GunLibrary.GetGunInput(true) || Time.time < dummyDelay || gunData.Ray.collider == null)
+                    return;
+
+                dummyDelay = Time.time + 0.5f;
+                Vector3 position = gunData.Ray.point;
+                Vector3 facing = Vector3.ProjectOnPlane(ToyPlayer.Head - position, Vector3.up);
+                TestDummy.Spawn(position + Vector3.up * 0.02f, facing == Vector3.zero ? Quaternion.identity : Quaternion.LookRotation(facing));
+            });
+
+        public static void RemoveTestDummyGun() =>
+            GunLibrary.Target(gunTarget => TestDummy.Of(gunTarget)?.Remove());
+
         public static void WaterSplashGun()
         {
             GunLibrary.Point(NewPointer =>

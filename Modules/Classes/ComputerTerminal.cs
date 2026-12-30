@@ -363,6 +363,7 @@ namespace iiMenu.Modules.Classes
                 ThemedBox(rowsOn[i].transform, Vector3.zero, size, 0.008f, true, outlineRoom: 0.003f);
 
                 rowTexts[i] = Label(canvas, new Vector2(-inner * 0.12f + 0.012f, position.y), new Vector2(inner * 0.74f, RowHeight - 0.004f), 20f, TextAlignmentOptions.Left);
+                rowTexts[i].spriteAsset = ButtonSpriteSheet;
                 rowValues[i] = Label(canvas, new Vector2(inner * 0.37f - 0.006f, position.y), new Vector2(inner * 0.23f, RowHeight - 0.004f), 16f, TextAlignmentOptions.Right);
             }
 

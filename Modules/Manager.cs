@@ -125,6 +125,7 @@ namespace iiMenu.Modules
                 new Module { name = "Fun Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Opens the fun mods.", legal = true},
                 new Module { name = "Weapon Mods", method =() => CurrentCategoryName = "Weapon Mods", isTogglable = false, toolTip = "Opens the weapon mods. Only you and your friends see the weapons, and they do nothing to other players.", legal = true},
                 new Module { name = "Monster Mods", method =() => CurrentCategoryName = "Monster Mods", isTogglable = false, toolTip = "Opens the nextbots and monsters. Only you and your friends see them.", legal = true},
+                new Module { name = "Anime Mods", method =() => CurrentCategoryName = "Anime Mods", isTogglable = false, toolTip = "Opens the anime mods. Only you and your friends see them.", legal = true},
                 new Module { name = "Seasonal Mods", method =() => CurrentCategoryName = "Seasonal Mods", isTogglable = false, toolTip = "Opens the seasonal mods."},
                 new Module { name = "Regional Mods", method =() => CurrentCategoryName = "Regional Mods", isTogglable = false, toolTip = "Opens the regional mods."},
                 new Module { name = "Holdable Mods", method =() => CurrentCategoryName = "Holdable Mods", isTogglable = false, toolTip = "Opens the holdable mods."},
@@ -591,12 +592,13 @@ namespace iiMenu.Modules
                 ButtonHelper.CreateNumeric("Change First Person FOV", 3, 14, 9, v => Important.cameraFOV = v * 10f, v => (v * 10).ToString(), "Changes the field of view of the first person camera."),
                 ButtonHelper.CreateNumeric("Change First Person Smoothing", 0, 10, 6, v => Important.cameraSmoothing = v, v => v == 0 ? "Off" : v.ToString(), "Changes how much the first person camera smooths your head movement."),
                 new Module { name = "Remove First Person Roll", enableMethod =() => Important.removeCameraRoll = true, disableMethod =() => Important.removeCameraRoll = false, toolTip = "Keeps the first person camera level when you tilt your head."},
+                ButtonHelper.CreateNumeric("Change Action Menu Hold Time", 2, 15, 5, v => Libraries.Interface.ActionMenu.holdTime = v / 10f, v => $"{v / 10f:0.0}s", "Changes how long you hold your right secondary button to open the Action Menu.", legal: true),
                 new Module { name = "Disable Stationary WASD Fly", toolTip = "Disables WASD Fly keeping you in-place when not moving."},
 
                 new Module { name = "Networked Grapple Mods", method = Movement.NetworkedGrappleMods, toolTip = "Makes the spider man and grappling hook mods networked, showing the line for everyone. This requires a balloon."},
 
                 new Module { name = "Elevated Sticky Drive", toolTip = "Makes you float higher in the air whenever you use Sticky Drive."},
-                new Module { name = "High Quality Portals", toolTip = "Makes the view through the portals higher quality." },
+                new Module { name = "High Quality Portals", toolTip = "Makes the view through the portals sharper and shows portals inside portals up to three deep. Costs more frames." },
 
             },
             ["Rig Settings"] = new[]
@@ -738,6 +740,7 @@ namespace iiMenu.Modules
 
                 new Module { name = "Discord RPC", aliases = new[] { "Self Tracker" }, method = Important.DiscordRPC, disableMethod = Important.DisableDiscordRPC, toolTip = "Gives you a indicator on Discord that you are using ii's Stupid Menu.", legal = true},
                 new Module { name = "Utility Ring", aliases = new[] { "Sentinel Client", "Sentinel Ring" }, method = Libraries.Interface.UtilityRing.Run, disableMethod = Libraries.Interface.UtilityRing.Disable, toolTip = "A ring of players, room, music and settings controls on your hand. Click the joystick of the menu hand to open it, and point with the other hand." },
+                new Module { name = "Action Menu", aliases = new[] { "VRChat Action Menu", "Radial Menu", "Expression Menu" }, enableMethod = Libraries.Interface.ActionMenu.Enable, method = Libraries.Interface.ActionMenu.Run, disableMethod = Libraries.Interface.ActionMenu.Disable, toolTip = "Hold your right secondary button to open a wheel on your right hand. Point with the joystick and pull the trigger to pick, press the button again to close it. If that button opens your menu, tap it to open or close the menu." },
                 new Module { name = "Media Integration", aliases = new[] { "Spotify" }, enableMethod =() => Libraries.QuickSongWS.QuickSong.EnsureInstalled("Media Integration"), method = Important.MediaIntegration, disableMethod = Important.DisableMediaIntegration, toolTip = "Shows you what media you are watching/listening to in the top left. To switch media, open the menu and use your left joystick.", legal = true},
 
                 new Module { name = "Anti Hand Tap", enableMethod =() => HandTaps.enabled = true, disableMethod =() => HandTaps.enabled = false, toolTip = "Stops all hand tap sounds from being played."},
@@ -978,7 +981,7 @@ namespace iiMenu.Modules
                 new Module { name = "Iron Man", aliases = new[] { "Iron Monke" }, method = Movement.IronMan, toolTip = "Turns you into iron man, rotate your hands around to change direction."},
                 new Module { name = "Spider Man", aliases = new[] { "Spider Monke" }, method = Movement.SpiderMan, disableMethod = Movement.DisableSpiderMan, toolTip = "Turns you into spider man, use your <color=green>grips</color> to shoot webs.", settings = "Legacy Spider Webs"},
                 new Module { name = "Grappling Hooks", method = Movement.GrapplingHooks, disableMethod = Movement.DisableSpiderMan, toolTip = "Gives you grappling hooks, use your <color=green>grips</color> to shoot them.", settings = "Networked Grapple Mods"},
-                new Module { name = "Portal Gun", aliases = new[] { "Portals" }, method = Movement.PortalGun, disableMethod = Movement.DisablePortalGun, toolTip = "Gives you a gun to spawn portals that can be seen and walked through.", settings = "High Quality Portals"},
+                new Module { name = "Portal Gun", aliases = new[] { "Portals" }, method = Movement.PortalGun, disableMethod = Portals.Disable, toolTip = "Gives you a portal gun. Shoot with <color=green>right trigger</color>, and the other color with <color=green>left trigger</color>. Right <color=green>grip</color> swaps the two, <color=green>A</color> closes them.", settings = "High Quality Portals"},
 
                 new Module { name = $"Drive {Bracket("green", "J")}", aliases = new[] { "Car Monke" }, method = Movement.Drive, toolTip = "Lets you drive around in your invisible car. Use the <color=green>joystick</color> to move.", settings = "cdSpeed"},
                 new Module { name = $"Hard Drive {Bracket("green", "J")}", displayName = $"Sticky Drive {Bracket("green", "J")}", method = Movement.HardDrive, toolTip = "Similar to drive, but locks you to the ground.", settings = "cdSpeed"},
@@ -1006,6 +1009,7 @@ namespace iiMenu.Modules
 
                 new Module { name = $"Rewind {Bracket("green", "T")}", aliases = new[] { "Reverse" }, method = Movement.Rewind, disableMethod = Movement.ClearRewind, toolTip = "Brings you back in time when holding <color=green>trigger</color>."},
                 new Module { name = "Macros", method =() => CurrentCategoryName = "Macros", isTogglable = false, toolTip = "Opens a category to manage your macros."},
+                new Module { name = "Target Macro Record Gun", method = Movement.TargetMacroRecordGun, disableMethod = Movement.DisableTargetMacroRecordGun, toolTip = "Hold <color=green>grip</color> and pull <color=green>trigger</color> on a player to record their movement as a macro. Let go of <color=green>grip</color> to stop and save."},
 
                 new Module { name = $"Wall Walk {Bracket("green", "G")}", postMethod = Movement.WallWalk, toolTip = "Makes you get brought towards any wall you touch when holding <color=green>grip</color>.", settings = "Change Wall Walk Strength"},
                 new Module { name = $"Legitimate Wall Walk {Bracket("green", "G")}", method = Movement.LegitimateWallWalk, toolTip = "Makes you get brought towards any wall you touch when holding <color=green>grip</color>, but less noticable.", settings = "Change Wall Walk Strength"},
@@ -1629,6 +1633,9 @@ namespace iiMenu.Modules
                 new Module { name = "Bring Mirror Here", method = PlaceableMirror.BringHere, isTogglable = false, toolTip = "Moves the mirror you added last in front of you.", legal = true},
 
                 new Module { name = "Handprints In Snow", aliases = new[] { "Snow Prints", "Footprints" }, enableMethod = SnowPrints.Enable, method = SnowPrints.Update, disableMethod = SnowPrints.Disable, toolTip = "Hands leave prints in snow that fade over time, and faster while it snows.", legal = true, settings = "Change Handprint Fade Time"},
+                new Module { name = "Show Controllers", aliases = new[] { "SteamVR Controllers", "Controller Models" }, enableMethod = ControllerModels.Enable, method = ControllerModels.Update, disableMethod = ControllerModels.Disable, toolTip = "Shows your real controllers in game with their SteamVR models. SteamVR only, and only you see them.", legal = true},
+                new Module { name = "Hide Controllers Behind Hands", enableMethod =() => ControllerModels.HideBehindHands = true, disableMethod =() => ControllerModels.HideBehindHands = false, toolTip = "Stops Show Controllers from drawing your controllers through your gorilla hands.", legal = true},
+                new Module { name = "Networked Controllers", aliases = new[] { "Show Controllers To Others", "Controller Props" }, enableMethod = NetworkedControllers.Enable, method = NetworkedControllers.Update, disableMethod = NetworkedControllers.Disable, toolTip = "Shows your controllers in game, and on the hands of others with this mod on. Others with the menu can see which controllers you use.", legal = true, settings = "Change Controller Model"},
 
                 new Module { name = "Debug HUD", aliases = new[] { "Developer HUD", "Debug UI", "Developer UI" }, enableMethod = Visual.EnableDebugHUD, disableMethod = Visual.DisableDebugHUD, toolTip = "Displays the developer debug HUD."},
                 new Module { name = "Skeet HUD", aliases = new[] { "GameSense HUD", "Cheat HUD" }, enableMethod = Libraries.Interface.SkeetHud.Enable, disableMethod = Libraries.Interface.SkeetHud.Disable, toolTip = "Shows a compact Skeet style HUD overlay with live telemetry and a list of active modules.", legal = true},
@@ -2027,6 +2034,11 @@ namespace iiMenu.Modules
                 new Module { name = "Spawn Shooting Range", method =() => ToyHolder.Place(ToyProp.SpawnRange), isTogglable = false, toolTip = "Puts targets, dummies and bottles in front of you. The targets give points.", legal = true},
                 new Module { name = "Spawn Target", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Target)), isTogglable = false, toolTip = "Puts a target in front of you that gives points.", legal = true},
                 new Module { name = "Spawn Dummy", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Dummy)), isTogglable = false, toolTip = "Puts a training dummy in front of you.", legal = true},
+                new Module { name = "Spawn Test Dummy", method =() => ToyHolder.Place(TestDummy.SpawnAhead), isTogglable = false, toolTip = "Puts a gorilla on a stick in front of you. Hit it, or aim any gun mod at it as if it was a player. Only you see it.", settings = "Change Test Dummy Limit", legal = true},
+                new Module { name = "Spawn Test Dummy Gun", method = Fun.SpawnTestDummyGun, toolTip = "Puts a test dummy wherever your hand desires.", legal = true},
+                new Module { name = "Remove Test Dummy Gun", method = Fun.RemoveTestDummyGun, toolTip = "Removes whichever test dummy your hand desires.", legal = true},
+                new Module { name = "Remove Test Dummies", method =() => TestDummy.ClearAll(true), isTogglable = false, toolTip = "Removes every test dummy.", legal = true},
+                new Module { name = "Reset Test Dummies", method =() => TestDummy.ClearAll(false), isTogglable = false, toolTip = "Makes every test dummy untagged and gives it all its lives back.", legal = true},
                 new Module { name = "Spawn Crate", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Crate)), isTogglable = false, toolTip = "Puts a wooden crate in front of you.", legal = true},
                 new Module { name = "Spawn Barrel", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Barrel)), isTogglable = false, toolTip = "Puts an explosive barrel in front of you.", legal = true},
                 new Module { name = "Spawn Bottle", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Bottle)), isTogglable = false, toolTip = "Puts a glass bottle in front of you.", legal = true},
@@ -2053,6 +2065,38 @@ namespace iiMenu.Modules
                 new Module { name = "Spawn Brute", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Brute), isTogglable = false, toolTip = "Spawns a giant gorilla that charges at you. Only you and your friends see it.", legal = true},
                 new Module { name = "Spawn Statue", method =() => ToyMonster.SpawnOrTell(ToyMonsterKind.Statue), isTogglable = false, toolTip = "Spawns a statue that only moves while you are not looking at it. Only you and your friends see it.", legal = true},
                 new Module { name = "Remove Monsters", method = ToyHunters.RemoveAll<ToyMonster>, isTogglable = false, toolTip = "Removes every monster.", legal = true}
+            },
+
+            ["Anime Mods"] = new[]
+            {
+                new Module { name = "Exit Anime Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+
+                new Module { name = "Domain Expansion", displayName = $"Domain Expansion {Bracket("green", "A+X")}", aliases = new[] { "Jujutsu Kaisen", "JJK", "Infinite Void", "Malevolent Shrine", "Gojo", "Sukuna", "Mahito" }, enableMethod = Anime.DomainEnable, method = Anime.Domain, disableMethod = Anime.DomainDisable, toolTip = "Put your hands together and hold <color=green>A</color> and <color=green>X</color> to open a domain around you. Do it again to close it. The domain hits weapon targets and monsters.", settings = "Change Domain", legal = true},
+                ButtonHelper.Create("Change Domain", () => Anime.DomainNames, 0, index => Anime.domainIndex = index, "Changes which domain you open.", legal: true),
+                new Module { name = "Black Flash", displayName = $"Black Flash {Bracket("green", "G")}", aliases = new[] { "Jujutsu Kaisen", "JJK", "Black Slash", "Yuji" }, enableMethod = Anime.FlashEnable, method = Anime.BlackFlash, disableMethod = Anime.FlashDisable, toolTip = "Hold <color=green>grip</color> and punch a wall, a player, a target or a monster to set off a black flash.", legal = true},
+                new Module { name = "Hollow Purple", displayName = $"Hollow Purple {Bracket("green", "T")}", aliases = new[] { "Jujutsu Kaisen", "JJK", "Gojo", "Blue", "Red" }, enableMethod = Anime.PurpleEnable, method = Anime.HollowPurple, disableMethod = Anime.PurpleDisable, toolTip = "Hold <color=green>left trigger</color> for blue and <color=green>right trigger</color> for red. Let go to throw one, or push them together to make purple and let go to shoot it.", legal = true},
+                new Module { name = "Dismantle", displayName = $"Dismantle {Bracket("green", "T")}", aliases = new[] { "Jujutsu Kaisen", "JJK", "Sukuna", "Cleave", "Slash" }, enableMethod = Anime.SlashEnable, method = Anime.Slashes, disableMethod = Anime.SlashDisable, toolTip = "Hold <color=green>trigger</color> and swing your hand to send out a slash.", legal = true},
+
+                new Module { name = "DBZ Aura", aliases = new[] { "Dragon Ball", "Super Saiyan", "Goku" }, enableMethod = Anime.AuraEnable, method = Anime.Aura, disableMethod = Anime.AuraDisable, toolTip = "Puts a Dragon Ball aura around you.", settings = "Change DBZ Aura", legal = true},
+                ButtonHelper.Create("Change DBZ Aura", () => Anime.AuraNames, 0, Anime.ChangeAura, "Changes which form your aura is.", legal: true),
+                new Module { name = "DBZ Attacks", displayName = $"DBZ Attacks {Bracket("green", "G")}", aliases = new[] { "Dragon Ball", "Kamehameha", "Special Beam Cannon", "Goku", "Piccolo" }, enableMethod = Anime.AttackEnable, method = Anime.Attack, disableMethod = Anime.AttackDisable, toolTip = "Put your hands together and hold both <color=green>grips</color> to charge, then let go to shoot where you look.", settings = "Change DBZ Attack", legal = true},
+                ButtonHelper.Create("Change DBZ Attack", () => Anime.AttackNames, 0, index => Anime.attackIndex = index, "Changes which attack you use.", legal: true),
+                new Module { name = "Spirit Bomb", displayName = $"Spirit Bomb {Bracket("green", "G")}", aliases = new[] { "Dragon Ball", "DBZ", "Goku" }, enableMethod = Anime.BombEnable, method = Anime.SpiritBomb, disableMethod = Anime.BombDisable, toolTip = "Hold both <color=green>grips</color> with your hands over your head to grow a spirit bomb, then let go to throw it where you look.", legal = true},
+                new Module { name = "Instant Transmission", displayName = $"Instant Transmission {Bracket("green", "RT")}", aliases = new[] { "Dragon Ball", "DBZ", "Goku", "Teleport" }, enableMethod = Anime.JumpEnable, method = Anime.InstantTransmission, disableMethod = Anime.JumpDisable, toolTip = "Put your right hand on your forehead, hold <color=green>right trigger</color> and look somewhere, then let go to teleport there."},
+
+                new Module { name = "Rasengan and Chidori", displayName = $"Rasengan and Chidori {Bracket("green", "G")}", aliases = new[] { "Naruto", "Sasuke", "Kakashi" }, enableMethod = Anime.NinjaEnable, method = Anime.Ninja, disableMethod = Anime.NinjaDisable, toolTip = "Hold <color=green>right grip</color> for a Rasengan that blows up on what it touches, and <color=green>left grip</color> for a Chidori.", legal = true},
+                new Module { name = "Gum-Gum Arms", displayName = $"Gum-Gum Arms {Bracket("green", "T")}", aliases = new[] { "One Piece", "Luffy", "Rubber Arms", "Gum-Gum Pistol", "Gomu Gomu" }, enableMethod = Anime.RubberEnable, method = Anime.Rubber, disableMethod = Anime.RubberDisable, toolTip = "Hold <color=green>trigger</color> and punch to stretch your arm. Hold <color=green>grip</color> when it hits a wall to hang on, then let go to launch yourself."},
+                new Module { name = "Conquerors Haki", displayName = $"Conquerors Haki {Bracket("green", "G+T")}", aliases = new[] { "One Piece", "Luffy", "Haoshoku" }, enableMethod = Anime.HakiEnable, method = Anime.Haki, disableMethod = Anime.HakiDisable, toolTip = "Hold both <color=green>grips</color> and <color=green>triggers</color> with your hands apart to let out a burst that throws monsters away.", legal = true},
+                new Module { name = "Explosion Magic", displayName = $"Explosion Magic {Bracket("green", "A")}", aliases = new[] { "Konosuba", "Megumin", "Explosion" }, enableMethod = Anime.ExplosionEnable, method = Anime.Explosion, disableMethod = Anime.ExplosionDisable, toolTip = "Hold <color=green>A</color> to aim and build up the magic circles, then let go to blow it up. At full power you fall over after.", legal = true},
+                new Module { name = "Death Note", aliases = new[] { "Kira", "Light Yagami", "Ryuk" }, enableMethod = Anime.NoteEnable, method = Anime.DeathNote, disableMethod = Anime.NoteDisable, toolTip = "Puts the Death Note in your left hand. Touch a name with your right finger, and 40 seconds later they have a heart attack. It is only an effect and does nothing to them.", legal = true},
+                new Module { name = "Shinigami Eyes", aliases = new[] { "Death Note", "Ryuk" }, enableMethod = Anime.EyesEnable, method = Anime.ShinigamiEyes, disableMethod = Anime.EyesDisable, toolTip = "Shows names and lifespans over everyone. The numbers are made up.", legal = true},
+                new Module { name = "Menacing", aliases = new[] { "JoJo", "Gogogo", "Jotaro", "Dio" }, enableMethod = Anime.MenacingEnable, method = Anime.Menacing, disableMethod = Anime.MenacingDisable, toolTip = "Puts the floating JoJo letters behind you.", legal = true},
+                new Module { name = "Water Breathing", displayName = $"Water Breathing {Bracket("green", "T")}", aliases = new[] { "Demon Slayer", "Tanjiro" }, enableMethod = Anime.WaterEnable, method = Anime.WaterBreathing, disableMethod = Anime.WaterDisable, toolTip = "Hold <color=green>trigger</color> and swing your hands to leave water behind them.", legal = true},
+                new Module { name = "Anime Pet", displayName = $"Anime Pet {Bracket("green", "B")}", aliases = new[] { "Fabulous Beasts", "You Shou Yan", "Tianlu", "Bixie", "Pixiu Pet", "Chomusuke", "KonoSuba", "Megumin", "Cat" }, enableMethod = Anime.PetEnable, method = Anime.Pet, disableMethod = Anime.PetDisable, toolTip = "Tianlu or Bixie from Fabulous Beasts, or Megumin's cat Chomusuke, follows you around. Rub it to pet it. Hold both <color=green>grips</color> under its front legs to pick it up. Hold <color=green>B</color> and let go to throw the beasts some gold, or the cat a fish.", settings = "Change Anime Pet", legal = true},
+                ButtonHelper.Create("Change Anime Pet", () => Anime.PetNames, 0, Anime.ChangePet, "Changes which pet follows you.", legal: true),
+
+                new Module { name = "No Anime Music", enableMethod =() => Anime.ToggleMusic(false), disableMethod =() => Anime.ToggleMusic(true), toolTip = "Turns off the music of the auras and domains. Works on the next one you make.", legal = true},
+                new Module { name = "No Explosion Collapse", enableMethod =() => Anime.CollapseAfter = false, disableMethod =() => Anime.CollapseAfter = true, toolTip = "Stops you from falling over after a full Explosion Magic.", legal = true}
             },
 
             ["Legacy Mods"] = new[]
@@ -3393,6 +3437,7 @@ namespace iiMenu.Modules
 
                 ButtonHelper.Create("Change Handprint Fade Time", () => new[] { "10 Seconds", "30 Seconds", "1 Minute", "3 Minutes", "10 Minutes", "Never" }, 2, v => SnowPrints.FadeTime = SnowPrints.FadeTimes[v], "Changes how long handprints stay in the snow. Falling snow always fills them.", legal: true),
                 ButtonHelper.Create("Change Handprint Amount", () => System.Array.ConvertAll(SnowPrints.Amounts, v => v.ToString()), 2, v => SnowPrints.SetAmount(SnowPrints.Amounts[v]), "Changes how many handprints there can be. The oldest one goes first.", legal: true),
+                ButtonHelper.Create("Change Controller Model", () => NetworkedControllerData.Names, 0, v => NetworkedControllers.Override = v, "Picks which controllers Networked Controllers shows. Automatic asks your headset, but many headsets give the wrong answer.", legal: true),
                 new Module { name = "Handprints From Other Players", enabled = true, enableMethod =() => SnowPrints.OtherPlayers = true, disableMethod =() => SnowPrints.OtherPlayers = false, toolTip = "Shows the handprints of other players too.", legal = true},
 
                 ButtonHelper.CreateNumeric("Change Low Battery Level", 1, 10, 4, v => HeadsetBattery.LowLevel = v * 5, v => (v * 5) + "%", "Changes how low a battery has to be before Low Battery Notification tells you.", legal: true),
@@ -3898,7 +3943,7 @@ namespace iiMenu.Modules
                 new Module { name = "Disable Rig Networking", enableMethod =() => Friends.RigNetworking = false, disableMethod =() => Friends.RigNetworking = true, toolTip = "Disables the networking between friends when your rig is disabled.", legal = true},
                 new Module { name = "Disable Platform Networking", enableMethod =() => Friends.PlatformNetworking = false, disableMethod =() => Friends.PlatformNetworking = true, toolTip = "Disables the platform networking between friends.", legal = true},
                 new Module { name = "Gun Networking", enableMethod =() => Friends.GunNetworking = true, disableMethod =() => Friends.GunNetworking = false, toolTip = "Shows your gun mods to your friends and shows you theirs, with their hand, theme, gun variation and pointer. Both of you need this on.", legal = true},
-                new Module { name = "Disable Toy Networking", enableMethod =() => ToyNet.Enabled = false, disableMethod =() => ToyNet.Enabled = true, toolTip = "Stops sharing weapons, explosions, props, tanks and monsters between friends.", legal = true},
+                new Module { name = "Disable Toy Networking", enableMethod =() => ToyNet.Enabled = false, disableMethod =() => ToyNet.Enabled = true, toolTip = "Stops sharing weapons, explosions, props, tanks, monsters and anime mods between friends.", legal = true},
                 new Module { name = "Disable Friend Monsters", enableMethod =() => ToyNet.HuntMe = false, disableMethod =() => ToyNet.HuntMe = true, toolTip = "Stops the nextbots and monsters of your friends from hunting and catching you. You still see them.", legal = true},
                 new Module { name = "Disable Pinging", enableMethod =() => Friends.Pinging = false, disableMethod =() => Friends.Pinging = true, toolTip = "Disables the pinging feature between friends.", legal = true},
                 new Module { name = "Disable Messaging", enableMethod =() => Friends.Messaging = false, disableMethod =() => Friends.Messaging = true, toolTip = "Disables the message feature between friends.", legal = true},
@@ -3917,6 +3962,8 @@ namespace iiMenu.Modules
                 ButtonHelper.CreateNumeric("Change Toy Volume", 0, 10, 6, v => ToyWorld.Volume = v / 10f, v => v * 10 + "%", "Changes how loud the weapons, monsters and the phone are.", legal: true),
                 new Module { name = "No Explosion Shake", enableMethod =() => ToyWorld.CameraShake = false, disableMethod =() => ToyWorld.CameraShake = true, toolTip = "Stops explosions and hits from shaking your view.", legal = true},
                 new Module { name = "Explosions Push You", enableMethod =() => ToyWorld.PushPlayer = true, disableMethod =() => ToyWorld.PushPlayer = false, toolTip = "Makes explosions from the Weapon Sandbox throw you around. Others see you move."},
+                ButtonHelper.CreateNumeric("Change Test Dummy Limit", 1, TestDummy.MostEver, 5, v => TestDummy.Limit = v, v => v.ToString(), "Changes how many test dummies can be there at once. The oldest one makes room.", legal: true),
+                new Module { name = "Test Dummies Never Tag Back", enableMethod =() => TestDummy.TagsBack = false, disableMethod =() => TestDummy.TagsBack = true, toolTip = "Stops tagged test dummies from pretending to tag you when you touch them.", legal = true},
                 ButtonHelper.CreateNumeric("Change Nextbot Speed", 3, 20, 8, v => ToyNextbot.Speed = v, v => v + " m/s", "Changes how fast nextbots run.", legal: true),
                 ButtonHelper.CreateNumeric("Change Monster Limit", 1, 20, 12, v => ToyHunters.MostHunters = v, v => v.ToString(), "Changes how many nextbots and monsters can be there at once.", legal: true),
                 new Module { name = "Ragdoll When Caught", enableMethod =() => { ToyHunters.CatchRagdoll = true; Ragdoll.PrepareFall(); }, disableMethod =() => ToyHunters.CatchRagdoll = false, toolTip = "Makes you fall over when a nextbot or monster catches you. Others see your gorilla fall. Downloads the files of the Ragdoll Rig mod."},
@@ -5541,6 +5588,9 @@ public class UpdateButtonText : MonoBehaviour
         tmp.fontStyle = activeFontStyle;
         tmp.enableAutoSizing = true;
         tmp.fontSizeMin = 0;
+
+        if (iiMenu.Frontend.Menu.QuickActive && buttonIndex > -1)
+            iiMenu.Frontend.Menu.PlaceQuickTileText(tmp, button, buttonIndex);
     }
 
     public void UpdateText()

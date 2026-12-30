@@ -472,7 +472,7 @@ namespace iiMenu.Modules.Classes
 
                 Module module = modules[index];
                 string value = module.label ? "" : module.incremental ? "<  >" : module.isTogglable ? module.enabled ? "On" : "Off" : "";
-                return new ComputerView.Row(module.RenderName, value, module.isTogglable && module.enabled);
+                return new ComputerView.Row(module.RenderName.Replace("\n", "  "), value, module.isTogglable && module.enabled);
             }
 
             protected override void Choose(int index)

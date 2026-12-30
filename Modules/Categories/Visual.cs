@@ -6017,7 +6017,7 @@ namespace iiMenu.Modules.Categories
 
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var boness in boneESP.Where(boness => !Players.ActiveRigs.Contains(boness.Key)))
+            foreach (var boness in boneESP.Where(boness => !Players.SeenRigs.Contains(boness.Key)))
             {
                 toRemove.Add(boness.Key);
 
@@ -6028,7 +6028,7 @@ namespace iiMenu.Modules.Categories
             foreach (VRRig rig in toRemove)
                 boneESP.Remove(rig);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6105,7 +6105,7 @@ namespace iiMenu.Modules.Categories
 
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var boness in boneESP.Where(boness => !Players.ActiveRigs.Contains(boness.Key)))
+            foreach (var boness in boneESP.Where(boness => !Players.SeenRigs.Contains(boness.Key)))
             {
                 toRemove.Add(boness.Key);
 
@@ -6116,7 +6116,7 @@ namespace iiMenu.Modules.Categories
             foreach (VRRig rig in toRemove)
                 boneESP.Remove(rig);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6301,7 +6301,7 @@ namespace iiMenu.Modules.Categories
 
         public static void CasualSkeletonESP()
         {
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6317,7 +6317,7 @@ namespace iiMenu.Modules.Categories
         public static void InfectionSkeletonESP()
         {
             bool isInfectedPlayers = false;
-            foreach (VRRig vrrig in Players.ActiveRigs)
+            foreach (VRRig vrrig in Players.SeenRigs)
             {
                 if (vrrig.IsTagged())
                 {
@@ -6329,7 +6329,7 @@ namespace iiMenu.Modules.Categories
             {
                 if (!References.LocalRig.IsTagged())
                 {
-                    foreach (VRRig vrrig in Players.ActiveRigs)
+                    foreach (VRRig vrrig in Players.SeenRigs)
                     {
                         if (vrrig.IsTagged() && !vrrig.isLocal)
                         {
@@ -6350,7 +6350,7 @@ namespace iiMenu.Modules.Categories
                 }
                 else
                 {
-                    foreach (var vrrig in Players.ActiveRigs)
+                    foreach (var vrrig in Players.SeenRigs)
                     {
                         if (!(!vrrig.IsTagged() && !vrrig.isLocal))
                             continue;
@@ -6365,7 +6365,7 @@ namespace iiMenu.Modules.Categories
             }
             else
             {
-                foreach (var vrrig in Players.ActiveRigs)
+                foreach (var vrrig in Players.SeenRigs)
                 {
                     if (!(!vrrig.isLocal))
                         continue;
@@ -6418,7 +6418,7 @@ namespace iiMenu.Modules.Categories
 
         public static void DisableSkeletonESP()
         {
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6433,7 +6433,7 @@ namespace iiMenu.Modules.Categories
         {
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var lines in wireframes.Where(lines => !Players.ActiveRigs.Contains(lines.Key)))
+            foreach (var lines in wireframes.Where(lines => !Players.SeenRigs.Contains(lines.Key)))
             {
                 toRemove.Add(lines.Key);
                 Object.Destroy(lines.Value);
@@ -6444,7 +6444,7 @@ namespace iiMenu.Modules.Categories
 
             bool hoc = Manager.GetIndex("Hidden on Camera").enabled;
 
-            foreach (var rig in Players.ActiveRigs)
+            foreach (var rig in Players.SeenRigs)
             {
                 if (!(!rig.isLocal))
                     continue;
@@ -6495,7 +6495,7 @@ namespace iiMenu.Modules.Categories
         {
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var lines in wireframes.Where(lines => !Players.ActiveRigs.Contains(lines.Key)))
+            foreach (var lines in wireframes.Where(lines => !Players.SeenRigs.Contains(lines.Key)))
             {
                 toRemove.Add(lines.Key);
                 Object.Destroy(lines.Value);
@@ -6507,7 +6507,7 @@ namespace iiMenu.Modules.Categories
             bool hoc = Manager.GetIndex("Hidden on Camera").enabled;
             bool selfTagged = References.LocalRig.IsTagged();
 
-            foreach (var rig in Players.ActiveRigs)
+            foreach (var rig in Players.SeenRigs)
             {
                 if (!(!rig.isLocal))
                     continue;
@@ -6754,7 +6754,7 @@ namespace iiMenu.Modules.Categories
 
         public static void Chams()
         {
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal && vrrig.colorInitialized && vrrig.initializedCosmetics && vrrig.mainSkin.material.shader.name != "Custom/UberChams"))
                     continue;
@@ -6815,7 +6815,7 @@ namespace iiMenu.Modules.Categories
 
         public static void DisableShaderChams()
         {
-            foreach (VRRig vrrig in Players.ActiveRigs)
+            foreach (VRRig vrrig in Players.SeenRigs)
             {
                 if (!vrrig.isLocal)
                 {
@@ -6857,7 +6857,7 @@ namespace iiMenu.Modules.Categories
 
         public static void CasualChams()
         {
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6874,7 +6874,7 @@ namespace iiMenu.Modules.Categories
         public static void InfectionChams()
         {
             bool isInfectedPlayers = false;
-            foreach (VRRig vrrig in Players.ActiveRigs)
+            foreach (VRRig vrrig in Players.SeenRigs)
             {
                 if (vrrig.IsTagged())
                 {
@@ -6886,7 +6886,7 @@ namespace iiMenu.Modules.Categories
             {
                 if (!References.LocalRig.IsTagged())
                 {
-                    foreach (VRRig vrrig in Players.ActiveRigs)
+                    foreach (VRRig vrrig in Players.SeenRigs)
                     {
                         if (vrrig.IsTagged() && !vrrig.isLocal)
                         {
@@ -6907,7 +6907,7 @@ namespace iiMenu.Modules.Categories
                 }
                 else
                 {
-                    foreach (var vrrig in Players.ActiveRigs)
+                    foreach (var vrrig in Players.SeenRigs)
                     {
                         if (!(!vrrig.IsTagged() && !vrrig.isLocal))
                             continue;
@@ -6923,7 +6923,7 @@ namespace iiMenu.Modules.Categories
             }
             else
             {
-                foreach (var vrrig in Players.ActiveRigs)
+                foreach (var vrrig in Players.SeenRigs)
                 {
                     if (!(!vrrig.isLocal))
                         continue;
@@ -6976,7 +6976,7 @@ namespace iiMenu.Modules.Categories
 
         public static void DisableChams()
         {
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -6993,7 +6993,7 @@ namespace iiMenu.Modules.Categories
 
             PruneRigObjects(boxESP);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -7024,7 +7024,7 @@ namespace iiMenu.Modules.Categories
 
             PruneRigObjects(boxESP);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -7106,7 +7106,7 @@ namespace iiMenu.Modules.Categories
 
             public static void Update()
             {
-                foreach (VRRig rig in outlines.Keys.Where(rig => rig == null || !Players.ActiveRigs.Contains(rig)).ToArray())
+                foreach (VRRig rig in outlines.Keys.Where(rig => rig == null || !Players.SeenRigs.Contains(rig)).ToArray())
                 {
                     if (outlines[rig] != null)
                     {
@@ -7116,7 +7116,7 @@ namespace iiMenu.Modules.Categories
                     outlines.Remove(rig);
                 }
 
-                foreach (VRRig rig in Players.ActiveRigs)
+                foreach (VRRig rig in Players.SeenRigs)
                 {
                     if (rig == null || rig.isLocal || rig.mainSkin == null)
                         continue;
@@ -7334,7 +7334,7 @@ namespace iiMenu.Modules.Categories
                 if (material == null)
                     material = new Material(GameObj.FindShader("GUI/Text Shader"));
 
-                foreach (VRRig rig in Players.ActiveRigs)
+                foreach (VRRig rig in Players.SeenRigs)
                 {
                     if (rig == null || rig.isLocal) continue;
                     if (!stars.TryGetValue(rig, out GameObject star) || star == null)
@@ -7393,7 +7393,7 @@ namespace iiMenu.Modules.Categories
 
             PruneRigObjects(hollowBoxESP);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -7424,7 +7424,7 @@ namespace iiMenu.Modules.Categories
 
             PruneRigObjects(hollowBoxESP);
 
-            foreach (var vrrig in Players.ActiveRigs)
+            foreach (var vrrig in Players.SeenRigs)
             {
                 if (!(!vrrig.isLocal))
                     continue;
@@ -7502,7 +7502,7 @@ namespace iiMenu.Modules.Categories
         {
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var lines in breadcrumbs.Where(lines => !Players.ActiveRigs.Contains(lines.Key)))
+            foreach (var lines in breadcrumbs.Where(lines => !Players.SeenRigs.Contains(lines.Key)))
             {
                 toRemove.Add(lines.Key);
                 Object.Destroy(lines.Value);
@@ -7513,7 +7513,7 @@ namespace iiMenu.Modules.Categories
 
             bool hoc = Manager.GetIndex("Hidden on Camera").enabled;
 
-            foreach (var rig in Players.ActiveRigs)
+            foreach (var rig in Players.SeenRigs)
             {
                 if (!(!rig.isLocal))
                     continue;
@@ -7555,7 +7555,7 @@ namespace iiMenu.Modules.Categories
         {
             List<VRRig> toRemove = new List<VRRig>();
 
-            foreach (var lines in breadcrumbs.Where(lines => !Players.ActiveRigs.Contains(lines.Key)))
+            foreach (var lines in breadcrumbs.Where(lines => !Players.SeenRigs.Contains(lines.Key)))
             {
                 toRemove.Add(lines.Key);
                 Object.Destroy(lines.Value);
@@ -7570,7 +7570,7 @@ namespace iiMenu.Modules.Categories
             bool hoc = Manager.GetIndex("Hidden on Camera").enabled;
             bool selfTagged = References.LocalRig.IsTagged();
 
-            foreach (var rig in Players.ActiveRigs)
+            foreach (var rig in Players.SeenRigs)
             {
                 if (rig == null || rig.head == null || !(!rig.isLocal))
                     continue;
@@ -7772,7 +7772,7 @@ namespace iiMenu.Modules.Categories
 
             float lineWidth = tracerWidth * (scaleWithPlayer ? References.Player.scale : 1f);
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
@@ -7801,7 +7801,7 @@ namespace iiMenu.Modules.Categories
 
             float distance = float.MaxValue;
             VRRig playerRig = References.LocalRig;
-            foreach (var rig in Players.ActiveRigs)
+            foreach (var rig in Players.SeenRigs)
             {
                 if (!(distance > Vector3.Distance(rig.transform.position, References.LocalRig.transform.position) && !rig.isLocal))
                     continue;
@@ -7838,7 +7838,7 @@ namespace iiMenu.Modules.Categories
             bool LocalTagged = References.LocalRig.IsTagged();
             bool NoInfected = InfectedList().Count == 0;
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
@@ -7943,7 +7943,7 @@ namespace iiMenu.Modules.Categories
 
             _ = Manager.GetIndex("Hidden on Camera").enabled;
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
@@ -7974,7 +7974,7 @@ namespace iiMenu.Modules.Categories
             bool LocalTagged = References.LocalRig.IsTagged();
             bool NoInfected = InfectedList().Count == 0;
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
@@ -8080,7 +8080,7 @@ namespace iiMenu.Modules.Categories
 
             Color menuColor = backgroundColor.GetCurrentColor();
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
@@ -8129,7 +8129,7 @@ namespace iiMenu.Modules.Categories
 
             Color menuColor = backgroundColor.GetCurrentColor();
 
-            foreach (VRRig playerRig in Players.ActiveRigs)
+            foreach (VRRig playerRig in Players.SeenRigs)
             {
                 if (playerRig.isLocal)
                     continue;
