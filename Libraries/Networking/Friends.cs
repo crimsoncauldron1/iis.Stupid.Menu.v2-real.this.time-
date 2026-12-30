@@ -1219,15 +1219,18 @@ namespace iiMenu.Libraries.Networking
             Console.SendNotification($"{Strings.Bracket("green", "SUCCESS")} Successfully shared macro.", 5000);
         }
 
-        public static void SendFriendMessage(string uid, string message)
+        // Returns the ID that marks this message as ours in the server's history
+        public static string SendFriendMessage(string uid, string message)
         {
             Backend.Telemetry.RecordFeature("friends_interacted");
+            string cid = Guid.NewGuid().ToString("N");
             _ = FriendWebSocket.Instance.Send(JsonConvert.SerializeObject(new
             {
                 command = "message",
                 target = uid,
                 color = ColorToHex(References.LocalRig.playerColor),
                 message,
+                cid,
             }));
 
             if (SoundEffects)
@@ -1236,24 +1239,72 @@ namespace iiMenu.Libraries.Networking
             }
 
             Console.SendNotification($"{Strings.Bracket("green", "SUCCESS")} Successfully sent message.", 5000);
+            return cid;
         }
 
-        public static void UpdateFriendMessage(string friendTarget, string message)
+        public static void UpdateFriendMessage(string friendTarget, string message, string cid = null, long id = 0, long time = 0) =>
+            ChatHistory.Add($"{PluginInfo.BaseDirectory}/Friends/Messages/{friendTarget}.json", message, cid, id, time);
+
+        // Every message from the server goes through here, live or from the history
+        private static (string Color, string Message) CleanChatMessage(JToken data)
         {
-            string messageDataPath = $"{PluginInfo.BaseDirectory}/Friends/Messages/{friendTarget}.json";
-            if (!File.Exists(messageDataPath))
-                File.WriteAllText(messageDataPath, @"{""messages"":[]}");
-            else
+            string message = (string)data["message"];
+            if (message != null && message.Length > MaxMessage)
+                message = message.Substring(0, MaxMessage);
+            string color = (string)data["color"];
+            if (color == null || color.Length != 6 || !color.All(Uri.IsHexDigit))
+                color = "FFFFFF";
+
+            return (color, message);
+        }
+
+        private static string ChatLine(bool own, string name, string color, string message) =>
+            own ? $"        {Strings.Bracket($"#{color}", name.ToUpper())} {message}" : $"{Strings.Bracket($"#{color}", name.ToUpper())} {message}        ";
+
+        // Only redraws the chat the user is looking at. A prompt draws it again when it closes, so a message being typed is left alone
+        private static void RefreshChat(string friendTarget)
+        {
+            if (Manager.CurrentCategoryName != "Chat Messages" || chatFriend != friendTarget)
+                return;
+
+            ShowChatMessages(friendTarget);
+            if (CurrentPrompt == null)
+                ReloadMenu();
+        }
+
+        public static IEnumerator LoadChatHistory(string friendTarget)
+        {
+            if (!Messaging)
+                yield break;
+
+            using UnityWebRequest request = new UnityWebRequest($"{PluginInfo.ServerAPI}/friendmessages?uid={friendTarget}", "GET");
+            request.downloadHandler = new DownloadHandlerBuffer();
+            request.SetRequestHeader("X-Iis-Key", FriendKey);
+            request.timeout = 15;
+
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityWebRequest.Result.Success)
             {
-                JObject json = JObject.Parse(File.ReadAllText(messageDataPath));
-                List<string> messages = json["messages"]?.ToObject<List<string>>() ?? new List<string>();
+                Logs.Log($"Chat history could not be loaded ({request.responseCode} {request.error})");
+                yield break;
+            }
 
-                messages.Add(message);
-                if (messages.Count > 200)
-                    messages.RemoveRange(0, messages.Count - 200);
+            if (!instance.List.friends.TryGetValue(friendTarget, out FriendData.Friend friend))
+                yield break;
 
-                json["messages"] = JArray.FromObject(messages);
-                File.WriteAllText(messageDataPath, json.ToString());
+            try
+            {
+                bool changed = ChatHistory.Merge($"{PluginInfo.BaseDirectory}/Friends/Messages/{friendTarget}.json",
+                    JObject.Parse(request.downloadHandler.text)["messages"] as JArray, CleanChatMessage,
+                    (own, color, message) => ChatLine(own, own ? PhotonNetwork.NickName : friend.currentName, color, message));
+
+                if (changed)
+                    RefreshChat(friendTarget);
+            }
+            catch (Exception e)
+            {
+                Logs.Log($"Chat history could not be read: {e.Message}");
             }
         }
 
@@ -1603,17 +1654,18 @@ namespace iiMenu.Libraries.Networking
                         toolTip = $"Sends a macro to {friend.currentName}.",
                         legal = true
                     },
-                    new Module
-                    {
-                        name = $"MessageLogs{friendTarget}",
-                        displayName = "Message",
-                        method = () => ShowChatMessages(friendTarget),
-                        isTogglable = false,
-                        toolTip = $"Opens the chat menu for {friend.currentName}.",
-                        legal = true
-                    },
                 });
             }
+
+            buttons.Add(new Module
+            {
+                name = $"MessageLogs{friendTarget}",
+                displayName = "Message",
+                method = () => { ShowChatMessages(friendTarget); instance.StartCoroutine(LoadChatHistory(friendTarget)); },
+                isTogglable = false,
+                toolTip = $"Opens the chat menu for {friend.currentName}.",
+                legal = true
+            });
 
             buttons.Add(new Module
             {
@@ -1703,7 +1755,10 @@ namespace iiMenu.Libraries.Networking
             };
 
             List<string> messages = new List<string>();
-            int messageCount = PageSize - 2;
+            int messageCount = PageSize - 3;
+
+            chatFriend = friendTarget;
+            ForumEmojis.Load(RefreshChat);
 
             string messageDataPath = $"{PluginInfo.BaseDirectory}/Friends/Messages/{friendTarget}.json";
             if (!File.Exists(messageDataPath))
@@ -1724,7 +1779,7 @@ namespace iiMenu.Libraries.Networking
             {
                 string message = messages[i];
                 string link = ExtractPromptImage(message);
-                string text = link != null ? message.Replace($"<{link}>", "[Media]") : message;
+                string text = DrawChat(link != null ? message.Replace($"<{link}>", "[Media]") : message);
 
                 buttons.Add(link != null
                     ? new Module
@@ -1743,14 +1798,187 @@ namespace iiMenu.Libraries.Networking
             {
                 name = $"Message{friendTarget}",
                 displayName = "Message",
-                method = () => Prompt("What would you like to send?", true, ("Done", () => { SendFriendMessage(friendTarget, keyboardInput); UpdateFriendMessage(friendTarget, $"        {Strings.Bracket($"#{ColorToHex(References.LocalRig.playerColor)}", PhotonNetwork.NickName.ToUpper())} {keyboardInput}"); ShowChatMessages(friendTarget); ReloadMenu(); }), ("Cancel", null)),
+                method = () => WriteMessage(friendTarget),
                 isTogglable = false,
                 toolTip = $"Sends a message to {friend.currentName}.",
                 legal = true
             });
 
+            buttons.Add(new Module
+            {
+                name = $"Emojis{friendTarget}",
+                displayName = "Emojis",
+                method = () => ShowEmojiPacks(friendTarget),
+                isTogglable = false,
+                toolTip = $"Picks emojis for a message to {friend.currentName}.",
+                legal = true
+            });
+
             Manager.modules["Chat Messages"] = buttons.ToArray();
             Manager.CurrentCategoryName = "Chat Messages";
+        }
+
+        public const string EmojiPrefix = "ChatEmoji";
+        private const string EmojiPackCategory = "Emoji Packs";
+        private const int MaxMessage = 500;
+
+        private static string chatFriend;
+        private static string chatDraft = "";
+        private static string chatDraftFriend;
+        private static int chatDraftCaret;
+        private static readonly Module chatDraftLabel = new Module { name = "ChatDraft", label = true, legal = true, excludeFromSearch = true };
+
+        // The name at the start of a chat line, the way Strings.Bracket writes it
+        private static readonly Regex chatName = new Regex(@"^ *(?:<color=grey>\[</color>.*?<color=grey>\]</color>|(?:<color=#[0-9A-Fa-f]+>.</color>)+) ", RegexOptions.Compiled);
+
+        // These menus drop every tag, so the code itself is more useful there
+        private static bool DrawsEmojis => !clickGUI || !(imGuiMenu || xboxGuideMenu || dropdownMenu || lmaoboxMenu || gamesenseMenu);
+
+        private static string DrawChat(string line) =>
+            DrawsEmojis ? ForumEmojis.Draw(line, chatName.Match(line).Length) : line;
+
+        private static void RefreshChat()
+        {
+            if (chatFriend == null || !instance.List.friends.ContainsKey(chatFriend))
+                return;
+
+            if (Manager.CurrentCategoryName == EmojiPackCategory)
+                ShowEmojiPacks(chatFriend);
+            else if (Manager.CurrentCategoryName == "Chat Messages" && ForumEmojis.Loaded)
+                ShowChatMessages(chatFriend);
+            else
+                return;
+
+            ReloadMenu();
+        }
+
+        private static void SendChat(string friendTarget, string message)
+        {
+            chatDraft = "";
+            string cid = SendFriendMessage(friendTarget, message);
+            UpdateFriendMessage(friendTarget, ChatLine(true, PhotonNetwork.NickName, ColorToHex(References.LocalRig.playerColor), message), cid);
+            ShowChatMessages(friendTarget);
+            ReloadMenu();
+        }
+
+        private static void OpenDraft(string friendTarget)
+        {
+            if (chatDraftFriend == friendTarget)
+                return;
+
+            chatDraftFriend = friendTarget;
+            chatDraft = "";
+        }
+
+        private static void WriteMessage(string friendTarget)
+        {
+            OpenDraft(friendTarget);
+            Prompt("What would you like to send?", chatDraft,
+                ("Done", () => SendChat(friendTarget, keyboardInput)),
+                ("Emojis", () => { chatDraft = keyboardInput; chatDraftCaret = Caret; ShowEmojiPacks(friendTarget); }),
+                ("Cancel", () => chatDraft = ""));
+        }
+
+        private static void UpdateDraftLabel()
+        {
+            string shown = chatDraft.Length > 60 ? "..." + chatDraft[^60..] : chatDraft;
+            chatDraftLabel.displayName = shown.Length == 0 ? "Pick an emoji" : DrawsEmojis ? ForumEmojis.Draw(shown) : shown;
+
+            if (clickGUI)
+                Settings.RefreshClickGUIButtons(chatDraftLabel);
+        }
+
+        private static List<Module> EmojiHeader(string friendTarget, string returnText, string returnName, Action back)
+        {
+            OpenDraft(friendTarget);
+            chatFriend = friendTarget;
+            chatDraftCaret = Mathf.Clamp(chatDraftCaret, 0, chatDraft.Length);
+            UpdateDraftLabel();
+
+            return new List<Module> {
+                new Module { name = returnName, displayName = returnText, method = back, isTogglable = false, toolTip = "Returns you back to the previous page. What you typed is kept.", legal = true, excludeFromSearch = true },
+                new Module { name = $"KeepTyping{friendTarget}", displayName = "Type", method = () => WriteMessage(friendTarget), isTogglable = false, toolTip = "Opens the keyboard with your message.", legal = true, excludeFromSearch = true },
+                new Module { name = $"SendDraft{friendTarget}", displayName = "Send", method = () => { if (chatDraft.Trim().Length > 0) SendChat(friendTarget, chatDraft); }, isTogglable = false, toolTip = "Sends your message.", legal = true, excludeFromSearch = true },
+                chatDraftLabel
+            };
+        }
+
+        private static void ShowEmojiPacks(string friendTarget)
+        {
+            ForumEmojis.Load(RefreshChat);
+            List<Module> buttons = EmojiHeader(friendTarget, "Return to Chat", "Return to Chat", () => ShowChatMessages(friendTarget));
+
+            void AddPack(string title, List<ForumEmojis.Emoji> emojis) =>
+                buttons.Add(new Module
+                {
+                    name = $"EmojiPack{title}",
+                    displayName = DrawsEmojis ? $"{title}  {string.Concat(emojis.Take(3).Select(emoji => emoji.Tag))}" : title,
+                    method = () => ShowEmojis(friendTarget, emojis),
+                    isTogglable = false,
+                    toolTip = $"Shows {emojis.Count} emojis.",
+                    legal = true,
+                    excludeFromSearch = true
+                });
+
+            if (!ForumEmojis.Loaded)
+                buttons.Add(new Module { name = "EmojiStatus", displayName = ForumEmojis.Loading ? "Loading emojis..." : "The emojis could not be loaded", label = true, legal = true, excludeFromSearch = true });
+
+            List<ForumEmojis.Emoji> recent = ForumEmojis.Recent();
+            if (recent.Count > 0)
+                AddPack("Recently Used", recent);
+
+            foreach (ForumEmojis.Pack pack in ForumEmojis.Packs)
+                AddPack(pack.Name, pack.Emojis);
+
+            Manager.modules[EmojiPackCategory] = buttons.ToArray();
+            Manager.CurrentCategoryName = EmojiPackCategory;
+        }
+
+        private static void ShowEmojis(string friendTarget, List<ForumEmojis.Emoji> emojis)
+        {
+            List<Module> buttons = EmojiHeader(friendTarget, "Packs", "Return to Emoji Packs", () => ShowEmojiPacks(friendTarget));
+            buttons.AddRange(emojis.Select(emoji => new Module
+            {
+                name = EmojiPrefix + emoji.Name,
+                displayName = !DrawsEmojis ? emoji.Code : TilesFit ? emoji.Tile : $"{emoji.Tag}  <noparse>{emoji.Code}</noparse>",
+                method = () => AddEmoji(emoji),
+                isTogglable = false,
+                toolTip = $"Adds <noparse>{emoji.Code}</noparse> to your message.",
+                legal = true,
+                excludeFromSearch = true
+            }));
+
+            Manager.modules[TileCategory] = buttons.ToArray();
+            Manager.CurrentCategoryName = TileCategory;
+        }
+
+        private static void AddEmoji(ForumEmojis.Emoji emoji)
+        {
+            string added = (chatDraftCaret == 0 || char.IsWhiteSpace(chatDraft[chatDraftCaret - 1]) ? "" : " ") + emoji.Code + " ";
+            if (chatDraft.Length + added.Length > MaxMessage)
+            {
+                Console.SendNotification($"{Strings.Bracket("red", "ERROR")} Your message is full.", 5000);
+                return;
+            }
+
+            chatDraft = chatDraft.Insert(chatDraftCaret, added);
+            chatDraftCaret += added.Length;
+            ForumEmojis.Use(emoji);
+            UpdateDraftLabel();
+        }
+
+        private static IEnumerator NotifyMessage(string sender, string message)
+        {
+            if (!Interface.Notifications.noRichText && ForumEmojis.MayHaveCode(message))
+            {
+                ForumEmojis.Load();
+                for (float giveUp = Time.time + 3f; ForumEmojis.Loading && Time.time < giveUp;)
+                    yield return null;
+
+                message = ForumEmojis.Draw(message);
+            }
+
+            Console.SendNotification($"{sender} {message}", 5000);
         }
 
         public class FriendWebSocket : MonoBehaviour
@@ -2040,21 +2268,12 @@ namespace iiMenu.Libraries.Networking
                             if (SoundEffects)
                                 Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Friends/receive.ogg", "Audio/Friends/receive.ogg", clip => Play2DAudio(clip, buttonClickVolume / 10f));
 
-                            string message = (string)obj["message"];
-                            if (message != null && message.Length > 500)
-                                message = message.Substring(0, 500);
-                            string color = (string)obj["color"];
-                            if (color == null || color.Length != 6 || !color.All(Uri.IsHexDigit))
-                                color = "FFFFFF";
+                            (string color, string message) = CleanChatMessage(obj);
+                            message ??= "";
 
-                            Console.SendNotification($"{Strings.Bracket($"#{color}", friendName.ToUpper())} {Regex.Replace(message, @"<\s*https?://[^\s>]+\s*>", "[Media]")}", 5000);
-                            UpdateFriendMessage(from, $"{Strings.Bracket($"#{color}", friendName.ToUpper())} {message}        ");
-
-                            if (Manager.CurrentCategoryName == "Chat Messages")
-                            {
-                                ShowChatMessages(from);
-                                ReloadMenu();
-                            }
+                            instance.StartCoroutine(NotifyMessage(Strings.Bracket($"#{color}", friendName.ToUpper()), Regex.Replace(message, @"<\s*https?://[^\s>]+\s*>", "[Media]")));
+                            UpdateFriendMessage(from, ChatLine(false, friendName, color, message), null, (long?)obj["id"] ?? 0, (long?)obj["time"] ?? 0);
+                            RefreshChat(from);
 
                             break;
                         }

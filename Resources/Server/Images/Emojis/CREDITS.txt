@@ -1,0 +1,54 @@
+MyBB: 24 emojis, https://github.com/mybb/mybb/tree/mybb_1618/images/smilies, license: LGPL-3.0
+MyBB 1.8: 24 emojis, https://github.com/mybb/mybb/tree/mybb_1829/images/smilies, license: LGPL-3.0
+phpBB2: 22 emojis, https://github.com/phpbb/phpbb/tree/release-2.0.23/phpBB/images/smiles, license: GPL-2.0
+phpBB3: 24 emojis, https://github.com/phpbb/phpbb/tree/release-3.0.12/phpBB/images/smilies, license: GPL-2.0
+docomo i-mode: 252 emojis, https://github.com/openpne/OpenPNE3/tree/master/web/images/emoji/i, license: Apache-2.0 (OpenPNE)
+SoftBank (J-Phone): 271 emojis, https://github.com/ohmrefresh/Emoji-TextView/tree/master/softbank, license: not stated
+au by KDDI: 189 emojis, https://github.com/ohmrefresh/Emoji-TextView/tree/master/kddi, license: not stated
+TypePad emoji (docomo set, 16x16): 252 emojis, https://wordpress.org/plugins/typepad-emoji-for-tinymce/, license: GPL (stated in README)
+MSN Messenger: 79 emojis, https://github.com/bernzrdo/msn-emoticons, license: not stated (Microsoft)
+MSN Messenger 4 (retro): 78 emojis, https://github.com/bernzrdo/msn-emoticons, license: not stated (Microsoft)
+Yahoo! Messenger: 120 emojis, https://wordpress.org/plugins/yahoo-messenger-emoticons/, license: not stated (Yahoo)
+Skype classic: 81 emojis, https://github.com/GreenManSK/SkypeEmoticonsForTrillian, license: not stated (Skype)
+Invision Power Board 1.3: 26 emojis, https://github.com/ernestbuffington/IPB-1.3.1-LegacyArchive, license: not stated (Invision Power Services)
+SMF default: 23 emojis, https://github.com/alexvasilyev/smf/tree/master/Smileys/default, license: BSD-3-Clause (SMF 2.0)
+SMF Aaron: 23 emojis, https://github.com/alexvasilyev/smf/tree/master/Smileys/aaron, license: BSD-3-Clause (SMF 2.0)
+SMF Akyhne: 23 emojis, https://github.com/alexvasilyev/smf/tree/master/Smileys/akyhne, license: BSD-3-Clause (SMF 2.0)
+YaBB SE smilies: 204 emojis, https://github.com/macterra/meridion/tree/master/smilies, license: not stated
+UBB Graemlins: 27 emojis, https://wordpress.org/plugins/more-smilies/, license: not stated
+YaBB 2: 34 emojis, https://github.com/rc5hack/yabb, license: not stated
+PunBB: 12 emojis, https://github.com/punbb/punbb/tree/master/img/smilies, license: GPL-2.0
+FluxBB: 12 emojis, https://github.com/fluxbb/fluxbb/tree/master/img/smilies, license: GPL-2.0
+Kolobok: 92 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+Kolobok QIP dark: 47 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+QIP / ICQ animated: 114 emojis, https://github.com/xbeowolf/smiles4qip, license: not stated
+Onion Head: 74 emojis, https://github.com/Discuz-X/DiscuzX/tree/master/static/image/smiley/Yct, license: not stated
+Pidgin default: 326 emojis, https://github.com/Sommerregen/grav-data-smileys-pidgin-smileys, license: GPL-2.0 (Pidgin)
+Adium: 45 emojis, https://github.com/adium/adium/tree/master/Resources/Emoticons, license: GPL-2.0
+Kopete classic: 38 emojis, https://wordpress.org/plugins/more-smilies/, license: not stated in plugin (KDE artwork)
+SMF Alienine: 23 emojis, https://github.com/SimpleMachines/SMF/tree/v2.1.4/Smileys/alienine, license: BSD-3-Clause (SMF 2.1)
+SMF Fugue: 23 emojis, https://github.com/SimpleMachines/SMF/tree/v2.1.4/Smileys/fugue, license: BSD-3-Clause (SMF 2.1)
+XOOPS: 11 emojis, https://github.com/XOOPS/XoopsCore25/tree/master/htdocs/uploads/smilies, license: GPL-2.0
+e107: 24 emojis, https://github.com/e107inc/e107/tree/master/e107_images/emotes/default, license: GPL-3.0
+Phorum: 41 emojis, https://github.com/Phorum/Core/tree/master/mods/smileys/images, license: Phorum License 2.0 (BSD style)
+JForum: 2 emojis, https://github.com/rafaelsteil/jforum2/tree/master/images/smilies, license: BSD (JForum 2)
+Kunena: 31 emojis, https://github.com/Kunena/Kunena-Forum/tree/2.0.4, license: GPL-3.0
+Moodle 1.9: 25 emojis, https://github.com/moodle/moodle/tree/v1.9.19/pix/s, license: GPL-3.0
+DokuWiki: 5 emojis, https://github.com/dokuwiki/dokuwiki/tree/release-2005-07-01/lib/images/smileys, license: GPL-2.0
+Tiki Wiki: 1 emojis, https://github.com/tikiorg/tiki/tree/master/img/smiles, license: LGPL-2.1
+b2evolution: 27 emojis, https://github.com/b2evolution/b2evolution/tree/master/rsc/smilies, license: GPL-2.0
+TinyMCE 3 emotions: 16 emojis, https://github.com/tinymce/tinymce/tree/3.5.8, license: LGPL-2.1
+FCKeditor / CKEditor smileys: 21 emojis, https://github.com/ckeditor/ckeditor4-releases/tree/master/plugins/smiley/images, license: GPL-2.0 / LGPL-2.1 / MPL-1.1
+SCEditor emoticons: 35 emojis, https://github.com/ernestbuffington/PHP-Nuke.Titanium.Dev.4, license: MIT (SCEditor)
+Drupal Smileys example pack: 12 emojis, https://www.drupal.org/project/smileys, license: GPL-2.0-or-later
+Discuz!: 94 emojis, https://github.com/Discuz-X/DiscuzX/tree/master/static/image/smiley, license: not stated (Comsenz)
+KDE 4 Oxygen: 3 emojis, https://github.com/KDE/kde-runtime/tree/master/pics/emoticons, license: LGPL (KDE)
+Phoenity: 23 emojis, https://wordpress.org/plugins/more-smilies/, license: not stated
+Mail.Ru Agent: 134 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+Bombus: 29 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+Shiny icons: 94 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+Yaemomidget: 45 emojis, https://github.com/psi-plus/resources/tree/master/iconsets/emoticons, license: not stated in the iconset
+Nerdcore: 59 emojis, https://github.com/eiskaltdcpp/eiskaltdcpp/tree/master/data/emoticons/nerdcore, license: GPL-2.0 (READ_ME)
+RadoX: 114 emojis, https://github.com/eiskaltdcpp/eiskaltdcpp/tree/master/data/emoticons/radox, license: GPL-2.0 (EiskaltDC++)
+Kaskus: 138 emojis, https://wordpress.org/plugins/kaskus-emoticons/, license: not stated
+phpBB2 Ezarena extras: 133 emojis, https://github.com/vendethiel/ezarena/tree/master/images/smiles, license: MIT (repo), smilies not stated

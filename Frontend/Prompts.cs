@@ -258,6 +258,7 @@ namespace iiMenu.Frontend
         {
             public bool IsText;
             public string Message;
+            public string Text;
 
             public (string Text, Action Action)[] Options;
 
@@ -301,6 +302,15 @@ namespace iiMenu.Frontend
         {
             EndSearchForPrompt();
             prompts.Add(new PromptData { Message = title, IsText = textInput, Options = options.Length > 0 ? options : new (string, Action)[] { ("Ok", null) } });
+
+            if (menu != null && prompts.Count <= 1)
+                ReloadMenu();
+        }
+
+        public static void Prompt(string title, string text, params (string Text, Action Action)[] options)
+        {
+            EndSearchForPrompt();
+            prompts.Add(new PromptData { Message = title, IsText = true, Text = text, Options = options });
 
             if (menu != null && prompts.Count <= 1)
                 ReloadMenu();

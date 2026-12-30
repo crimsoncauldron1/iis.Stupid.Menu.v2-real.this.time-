@@ -182,7 +182,7 @@ namespace iiMenu.Backend
 
         public static void RecordModule(string name, bool legacy = false, bool detected = false)
         {
-            if (Disabled || string.IsNullOrEmpty(name)) return;
+            if (Disabled || string.IsNullOrEmpty(name) || name.StartsWith(Libraries.Networking.Friends.EmojiPrefix)) return;
 
             if (legacy) RecordFeature("legacy_used");
             if (detected) RecordFeature("detected_used");

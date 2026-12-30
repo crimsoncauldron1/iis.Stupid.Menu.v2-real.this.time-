@@ -87,7 +87,10 @@ namespace iiMenu.Libraries.Language
 
             if (!File.Exists(filePath))
             {
-                string cleanText = Regex.Replace(text, @"([""'$`\\])", "\\$1");
+                // Tags of pictures do not survive a translation, so they are sent as {0}, {1} and put back afterwards
+                List<string> sprites = new List<string>();
+                string cleanText = Regex.Replace(text, @"<sprite[^>]*>", match => { sprites.Add(match.Value); return $"{{{sprites.Count - 1}}}"; }, RegexOptions.IgnoreCase);
+                cleanText = Regex.Replace(cleanText, @"([""'$`\\])", "\\$1");
                 cleanText = cleanText[..Mathf.Min(cleanText.Length, 4096)];
 
                 string cleanLang = Regex.Replace(language, @"[^a-zA-Z0-9]", "");
@@ -118,6 +121,16 @@ namespace iiMenu.Libraries.Language
                             sb.Append(sentence[0]);
 
                         translation = sb.ToString();
+                        for (int i = 0; i < sprites.Count; i++)
+                        {
+                            if (!translation.Contains($"{{{i}}}"))
+                            {
+                                translation = text;
+                                break;
+                            }
+
+                            translation = translation.Replace($"{{{i}}}", sprites[i]);
+                        }
 
                         File.WriteAllText(filePath, translation);
                     }
