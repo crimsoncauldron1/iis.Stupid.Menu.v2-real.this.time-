@@ -201,6 +201,7 @@ namespace iiMenu.Modules
                 new Module { name = "Gamepad Support", toolTip = "Lets you use a controller (Xbox, PlayStation, Steam Deck and others) with the menu and mods. The menu works like Joystick Menu: click the right stick to open, use the left stick or d-pad to move, click the left stick to toggle, and hold the left trigger while toggling to decrease. Face buttons, triggers, bumpers and stick clicks act as the matching VR controller buttons.", legal = true},
                 new Module { name = "Physical Menu", enableMethod = Modules.Categories.Settings.PhysicalMenuOn, disableMethod = Modules.Categories.Settings.PhysicalMenuOff, toolTip = "Freezes the menu in world space.", legal = true},
                 new Module { name = "Bark Menu", enableMethod =() => barkMenu = true, disableMethod =() => barkMenu = false, toolTip = "Allows you to spawn the menu similar to bark by banging on your chest.", legal = true},
+                new Module { name = "Throwable Ring Menu", aliases = new[] { "Ring Menu" }, enableMethod =() => ringMenu = true, disableMethod =() => { ringMenu = false; Frontend.VR.CloseRingMenu(); }, toolTip = "Hold your menu button to get a ring, then throw it. The menu opens where it lands. Press the button again to close it.", legal = true},
                 new Module { name = "Wrist Menu", enableMethod =() => wristMenu = true, disableMethod =() => wristMenu = false, toolTip = "Turns the menu into a weird wrist watch, click your hand to open it.", legal = true},
                 new Module { name = "Watch Menu", enableMethod = Modules.Categories.Settings.WatchMenuOn, method = Modules.Categories.Settings.CheckWatchMenu, disableMethod = Modules.Categories.Settings.WatchMenuOff, toolTip = "Turns the menu into a watch, click your joystick to toggle, and move your joystick to select a mod."},
                 new Module { name = "Flip Menu", enableMethod =() => flipMenu = true, disableMethod =() => flipMenu = false, toolTip = "Flips the menu to the back of your hand.", legal = true},
@@ -674,6 +675,7 @@ namespace iiMenu.Modules
                 new Module { name = "Cancel Reconnect", method = Room.CancelReconnect, isTogglable = false, toolTip = "Cancels the reconnection loop.", legal = true},
 
                 new Module { name = "Join Last Room", method =() => JoinRoom(lastRoom), isTogglable = false, toolTip = "Joins the last room you left.", legal = true},
+                new Module { name = "Room History", aliases = new[] { "Recent Rooms" }, method = Room.ShowRoomHistory, isTogglable = false, toolTip = "Shows the last 30 rooms you were in. Click one to join it.", legal = true},
                 new Module { name = "Join Random", method = JoinRandom, isTogglable = false, toolTip = "Joins a random public room.", legal = true},
                 new Module { name = "Lobby Hopper", enableMethod = Room.EnableLobbyHopper, method = Room.LobbyHopper, toolTip = "Joins a random public room every 30 seconds.", legal = true},
 
@@ -837,6 +839,9 @@ namespace iiMenu.Modules
                 new Module { name = "Watchdog Auto-Leave", method = Safety.WatchdogAutoLeave, toolTip = "Automatically leaves the room whenever a player on your watchlist joins or is already in it." },
                 new Module { name = "Watchdog Mark All", aliases = new[] { "Mark All Players" }, method = Safety.WatchdogMarkAll, isTogglable = false, toolTip = "Adds everyone currently in the room to your watchlist." },
                 new Module { name = "Watchdog Clear", method = Safety.WatchdogClear, isTogglable = false, toolTip = "Clears your watchlist." },
+                new Module { name = "Public Room Guard", method = Safety.PublicRoomGuard, disableMethod = Safety.DisablePublicRoomGuard, toolTip = "Turns off your detected and risky mods when you join a public room.", legal = true},
+                new Module { name = "Mod History", aliases = new[] { "Module History Log" }, enableMethod = Safety.EnableModHistory, disableMethod = Safety.DisableModHistory, toolTip = "Writes down which mods you use and when to a file on your computer.", legal = true},
+                new Module { name = "Open Mod History", method = Safety.OpenModHistory, isTogglable = false, toolTip = "Opens the file made by Mod History.", legal = true},
                 new Module { name = "Microphone Safety Gate", aliases = new[] { "Mic Safety Gate" }, method = Safety.MicSafetyGate, disableMethod = Safety.DisableMicSafetyGate, toolTip = "Mutes your microphone whenever someone can reach your report button, unmutes once they can't." },
                 new Module { name = "Anti Microphone Spam", method = Safety.AntiMicrophoneSpam, disableMethod = Safety.DisableAntiMicrophoneSpam, toolTip = "Mutes anyone whose microphone stays far louder than their usual for a few seconds, using the normal mute button so the mute still counts." },
 
@@ -1025,6 +1030,9 @@ namespace iiMenu.Modules
                 new Module { name = $"Checkpoint {Bracket("green", "G")}", method = Movement.Checkpoint, disableMethod = Movement.DisableCheckpoint, toolTip = "Place a checkpoint with <color=green>grip</color> and teleport to it with <color=green>A</color>."},
                 new Module { name = $"Advanced Checkpoints {Bracket("green", "G")}", method = Movement.AdvancedCheckpoints, disableMethod = Movement.DisableAdvancedCheckpoints, toolTip = "Place checkpoints with <color=green>grip</color>, use your joystick to swap between checkpoints, and teleport to your selected checkpoint with <color=green>A</color>."},
                 new Module { name = $"Ender Pearl {Bracket("green", "G")}", method = Movement.EnderPearl, disableMethod = Movement.DestroyEnderPearl, toolTip = "Gives you a throwable ender pearl when holding <color=green>grip</color>."},
+                new Module { name = $"Ice Skate {Bracket("green", "G")}", method = Movement.IceSkate, toolTip = "Hold <color=green>grip</color> near the ground to glide. Push your hands backwards to speed up and look to steer."},
+                new Module { name = "Handcuff Gun", method = Movement.HandcuffGun, disableMethod = Movement.ReleaseHandcuff, toolTip = "Cuffs you to whoever your hand desires, so you get dragged along with them. Turn it off to let go."},
+                new Module { name = $"Lap Timer {Bracket("green", "G")}", method = Movement.LapTimer, disableMethod = Movement.DisableLapTimer, toolTip = "Hold both <color=green>grips</color> to place the start line. Your laps are timed on your screen.", legal = true},
                 new Module { name = $"C4 {Bracket("green", "G")}", aliases = new[] { "Bomb" }, method = Movement.Bomb, disableMethod = Movement.DisableBomb, toolTip = "Place a C4 with <color=green>grip</color> and detonate it with <color=green>A</color>."},
 
                 new Module { name = "Punch Mod", method = Movement.PunchMod, toolTip = "Lets people punch you across the map."},
@@ -1584,6 +1592,7 @@ namespace iiMenu.Modules
                 new Module { name = "Networking Overlay", method =() => { Notifications.information["Ping"] = PhotonNetwork.GetPing().ToString(); Notifications.information["Region"] = ManagerRegistry.NetworkSystem.regionNames[ManagerRegistry.NetworkSystem.currentRegionIndex].ToUpper(); }, disableMethod =() => { Notifications.information.Remove("Ping"); Notifications.information.Remove("Region"); }, toolTip = "Displays information about networking on your screen.", legal = true},
                 new Module { name = "Clipboard Overlay", method =() => Notifications.information["Clip"] = GUIUtility.systemCopyBuffer.Length > 20 ? GUIUtility.systemCopyBuffer[..20] : GUIUtility.systemCopyBuffer, disableMethod =() => Notifications.information.Remove("Clip"), toolTip = "Displays your current clipboard on your screen.", legal = true},
                 new Module { name = "Velocity Overlay", method =() => Notifications.information["Velocity"] = $"{References.Rigidbody.linearVelocity.magnitude:F1}m/s", disableMethod =() => Notifications.information.Remove("Velocity"), toolTip = "Displays your velocity on your screen.", legal = true},
+                new Module { name = "G-Force Overlay", method = Movement.GForceOverlay, disableMethod = Movement.HideGForceOverlay, toolTip = "Displays the G-force you are feeling on your screen.", legal = true},
                 new Module { name = "Nearby Overlay", method = Visual.NearbyTaggerOverlay, disableMethod =() => Notifications.information.Remove("Nearby"), toolTip = "Displays the distance to the nearest tagger/target on your screen."},
                 new Module { name = "Coordinate Overlay", method = Fun.CoordinateOverlay, disableMethod = Fun.HideCoordinateOverlay, toolTip = "Displays your current XYZ position on your screen.", legal = true},
                 new Module { name = "Heading Overlay", method = Fun.HeadingOverlay, disableMethod = Fun.HideHeadingOverlay, toolTip = "Displays your current yaw angle on your screen.", legal = true},
@@ -1604,6 +1613,8 @@ namespace iiMenu.Modules
 
                 new Module { name = "Disable VIM Gift Watch", aliases = new[] { "Hide VIM Gift Watch" }, enableMethod =() => Patches.Rigs.VIMGiftWatch.SetHidden(true), disableMethod =() => Patches.Rigs.VIMGiftWatch.SetHidden(false), toolTip = "Hides the VIM gifting watch on your hand.", subscription = true },
                 new Module { name = "Info Watch", enableMethod = Visual.WatchOn, method = Visual.WatchStep, disableMethod = Visual.WatchOff, toolTip = "Puts a watch on your hand that tells you the time and your FPS."},
+                new Module { name = "Proximity Alert", method = Visual.ProximityAlert, disableMethod = Visual.DisableProximityAlert, toolTip = "Turns the edges of your screen red when someone is close behind you.", settings = "Change Proximity Alert Range"},
+                new Module { name = "Movement Heatmap", method = Visual.MovementHeatmap, disableMethod = Visual.DisableMovementHeatmap, toolTip = "Colors the ground where you spend the most time."},
                 new Module { name = "Leaderboard Info", enableMethod =() => ScoreboardLines.enabled = true, method = Visual.LeaderboardInfo, disableMethod =() => ScoreboardLines.enabled = false, toolTip = "Shows info next to players' names on the leaderboard."},
 
                 new Module { name = "Low Quality", enableMethod =() => QualitySettings.globalTextureMipmapLimit = int.MaxValue, disableMethod =() => QualitySettings.globalTextureMipmapLimit = 1, toolTip = "Makes everything low quality in an attempt to boost your FPS.", },
@@ -1637,6 +1648,10 @@ namespace iiMenu.Modules
                 new Module { name = "Quest Score Name Tags", method = Visual.QuestScoreTags, disableMethod = Visual.DisableQuestScoreTags, toolTip = "Gives players name tags above their heads that show their quest score."},
                 new Module { name = "ID Name Tags", method = Visual.IDTags, disableMethod = Visual.DisableIDTags, toolTip = "Gives players name tags above their heads that show their ID."},
                 new Module { name = "Shiny Rock Nametags", method = Visual.ShinyRockTags, disableMethod = Visual.DisableShinyRockTags, toolTip = "Gives players name tags above their heads that show how many shiny rocks their cosmetics are worth."},
+                new Module { name = "Miniprofile", method = Visual.Miniprofile, disableMethod = Visual.DisableMiniprofile, toolTip = "Shows the name, color, platform, FPS, ping and creation date of whoever you look at."},
+                new Module { name = "Last Seen Name Tags", method = Visual.LastSeenTags, disableMethod = Visual.DisableLastSeenTags, toolTip = "Gives players name tags above their heads that show when you last played with them."},
+                new Module { name = "Player Note Gun", method = Visual.PlayerNoteGun, toolTip = "Lets you write a note about whoever your hand desires."},
+                new Module { name = "Player Note Name Tags", method = Visual.PlayerNoteTags, disableMethod = Visual.DisablePlayerNoteTags, toolTip = "Gives players name tags above their heads that show the note you wrote about them."},
                 new Module { name = "Platform Name Tags", method = Visual.PlatformTags, disableMethod = Visual.DisablePlatformTags, toolTip = "Gives players name tags above their heads that show what platform they're playing on.", legal = true},
                 new Module { name = "k-ID Name Tags", method = Visual.KIDNameTags, disableMethod = Visual.DisableKIDNameTags, toolTip = "Gives players name tags above their heads that show if they have k-ID restrictions."},
                 new Module { name = "Subscriber Name Tags", method = Visual.SubscriberNameTags, disableMethod = Visual.DisableSubscriberNameTags, toolTip = "Gives players name tags above their heads that show if they're subscribed to the fan club."},
@@ -1757,6 +1772,7 @@ namespace iiMenu.Modules
                 new Module { name = "Info Watch Time", enableMethod =() => Visual.infoWatchTime = true, disableMethod =() => Visual.infoWatchTime = false, toolTip = "Shows the current time on the Info Watch mod."},
                 new Module { name = "Info Watch Clipboard", enableMethod =() => Visual.infoWatchClip = true, disableMethod =() => Visual.infoWatchClip = false, toolTip = "Shows your clipboard on the Info Watch mod."},
                 new Module { name = "Info Watch Code", enableMethod =() => Visual.infoWatchCode = true, disableMethod =() => Visual.infoWatchCode = false, toolTip = "Shows the lobby code on the Info Watch mod."},
+                new Module { name = "Info Watch Speed", aliases = new[] { "Wrist Speedometer" }, enableMethod =() => Visual.infoWatchSpeed = true, disableMethod =() => Visual.infoWatchSpeed = false, toolTip = "Shows your speed on the Info Watch mod."},
             },
 
             ["Fun Mods"] = new[]
@@ -1837,6 +1853,11 @@ namespace iiMenu.Modules
                 new Module { name = "Prioritize Voice Gun", method = Fun.PrioritizeVoiceGun, toolTip = "Prioritizes whoever your hand desires' voice.", legal = true},
                 new Module { name = "Deprioritize Voice Gun", method = Fun.DeprioritizeVoiceGun, toolTip = "Deprioritizes whoever your hand desires' voice.", legal = true},
                 new Module { name = "Reset Voice", isTogglable = false, method = Fun.ResetVoiceAll, toolTip = "Resets everyones voice back to normal.", legal = true},
+                new Module { name = "Proximity Chat", aliases = new[] { "Realistic Proximity Chat" }, method = Fun.ProximityChat, disableMethod = Fun.DisableProximityChat, toolTip = "Makes voices fade out the further away people are.", legal = true, settings = "Change Proximity Chat Range"},
+                new Module { name = $"Fidget Spinner {Bracket("green", "G")}", method = Fun.FidgetSpinner, disableMethod = Fun.DisableFidgetSpinner, toolTip = "Hold <color=green>grip</color> to hold a fidget spinner and <color=green>trigger</color> to spin it."},
+                new Module { name = "Magic 8 Ball", method = Fun.MagicEightBall, isTogglable = false, toolTip = "Answers your question.", legal = true},
+                new Module { name = "Roll Dice", method = Fun.RollDice, isTogglable = false, toolTip = "Rolls two dice.", legal = true},
+                new Module { name = "Flip Coin", method = Fun.FlipCoin, isTogglable = false, toolTip = "Flips a coin.", legal = true},
 
                 new Module { name = "Mute Gun", method = Fun.MuteGun, toolTip = "Mutes or unmutes whoever your hand desires.", legal = true},
                 new Module { name = "Mute All", method = Fun.MuteAll, disableMethod = Fun.UnmuteAll, toolTip = "Mutes everyone in the room.", legal = true},
@@ -3183,6 +3204,9 @@ namespace iiMenu.Modules
             ["Menu Presets"] = new[]
             {
                 new Module { name = "Exit Menu Presets", method =() => CurrentCategoryName = "Menu Settings", isTogglable = false, toolTip = "Returns to the settings for the menu.", legal = true},
+                
+                new Module { name = "Copy Config", method = Presets.CopyConfig, isTogglable = false, toolTip = "Copies your mods and settings to your clipboard, so you can share them."},
+                new Module { name = "Paste Config", method = Presets.PasteConfig, isTogglable = false, toolTip = "Loads the config in your clipboard."},
 
                 new Module { name = "Legitimate Preset", method = Presets.LegitimatePreset, isTogglable = false, toolTip = "Enables a bunch of mods that make it impossible to mod check you."},
                 new Module { name = "Performance Preset", method = Presets.PerformancePreset, isTogglable = false, toolTip = "Enables some mods that attempt to maximize your FPS as much as possible."},
@@ -3248,6 +3272,7 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Visual Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
                 new Module { name = "Shader Settings", aliases = new[] { "Lighting Settings", "Gorilla Lighting Settings" }, method =() => CurrentCategoryName = "Shader Settings", isTogglable = false, toolTip = "Opens the settings for Shaders.", legal = true},
                 new Module { name = "Realistic Texture Settings", method =() => CurrentCategoryName = "Realistic Texture Settings", isTogglable = false, toolTip = "Opens the settings for Realistic Textures.", legal = true},
+                ButtonHelper.CreateNumeric("Change Proximity Alert Range", 1, 10, 3, v => Visual.proximityAlertRange = v, v => v + "m", "Changes how close someone has to be for Proximity Alert."),
 
                 new Module { name = "Global Scale", enableMethod =() => GlobalScale.Enabled = true, disableMethod =() => GlobalScale.Enabled = false, toolTip = "Scales visual mods up the further away they are, so they always stay the same size to you.", legal = true},
                 ButtonHelper.Create("Change FPS Boost Power", () => Visual.FPSBoostPowers, Visual.FPSBoostPower, Visual.SetFPSBoostPower, "Changes how far FPS Boost goes. Low only changes things you can't see, apart from anti-aliasing. High hides tiny decorations. Extreme blurs everything and hides everyone's cosmetics. Potato also paints every object in one flat color and halves the resolution."),
@@ -3689,6 +3714,7 @@ namespace iiMenu.Modules
                 new Module { name = "Exit Fun Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
 
                 ButtonHelper.Create("Change Echolocation Mode", () => Echolocation.ModeNames, Echolocation.modeIndex, Echolocation.ApplyMode, "Sound reacts to talking and hand taps. Movement only reacts to players moving."),
+                ButtonHelper.CreateNumeric("Change Proximity Chat Range", 5, 50, 15, v => Fun.proximityChatRange = v, v => v + "m", "Changes how far away you can hear people with Proximity Chat."),
                 ButtonHelper.Create("Change Head Spin Speed", () => Fun.HeadSpinSpeedNames, Fun.headSpinIndex, Fun.ApplyHeadSpinSpeed, "Changes the speed of the head spin mods."),
                 ButtonHelper.CreateNumeric("Change Tinnitus Hertz", 0, 7, (Movement.targetHz - 4000) / 500, Movement.ApplyTinnitusHz, v => (4000 + v * 500).ToString(), "Changes the target hertz for the tinnitus mods."),
 
@@ -4099,7 +4125,7 @@ namespace iiMenu.Modules
         private static int categoryChanges;
 
         // These change how the menu opens in VR, the PC menu still opens normally
-        private static readonly HashSet<string> stuckMenuModes = new HashSet<string> { "Joystick Menu", "Watch Menu", "Physical Menu", "Bark Menu", "Wrist Menu" };
+        private static readonly HashSet<string> stuckMenuModes = new HashSet<string> { "Joystick Menu", "Watch Menu", "Physical Menu", "Bark Menu", "Wrist Menu", "Throwable Ring Menu" };
 
         public static string CurrentCategoryName
         {
@@ -4578,6 +4604,7 @@ namespace iiMenu.Modules
                                         if (target.isTogglable)
                                         {
                                             target.enabled = !target.enabled;
+                                            Safety.RecordModUse(target.name, target.enabled ? "on" : "off");
                                             if (target.enabled)
                                             {
                                                 if (fromMenu)
@@ -4648,6 +4675,9 @@ namespace iiMenu.Modules
                                                     Logs.LogError(
                                                     $"Error with mod {target.name} at {exc.StackTrace}: {exc.Message}");
                                                 }
+
+                                            if (categoryChanges == categoryChangesBefore)
+                                                Safety.RecordModUse(target.name, "used");
 
                                             if (fromMenu && isSearching && !clickGUI && !target.excludeFromSearch && categoryChanges != categoryChangesBefore)
                                                 Notifications.SendTip("If you're trying to search for a category, you must exit searching to view its mods.");
