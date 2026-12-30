@@ -26,7 +26,6 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Networking;
-using iiMenu.Modules.Categories;
 using Photon.Pun;
 using System;
 using System.Collections.Generic;

@@ -24,7 +24,6 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
 namespace iiMenu.Modules.Classes

@@ -20,8 +20,6 @@
  */
 
 using System.Collections.Generic;
-using iiMenu.Core;
-using iiMenu.Extensions;
 using iiMenu.Libraries.Core;
 using UnityEngine;
 

@@ -65,7 +65,6 @@ using static iiMenu.Frontend.Keyboard;
 using static iiMenu.Frontend.Prompts;
 using static iiMenu.Frontend.Resources.Fonts;
 using static iiMenu.Frontend.Settings;
-using static iiMenu.Libraries.Audio.Sounds;
 using static iiMenu.Libraries.Controls.Controllers;
 using static iiMenu.Libraries.Core.Assets;
 using static iiMenu.Libraries.Networking.LocalPlayer;

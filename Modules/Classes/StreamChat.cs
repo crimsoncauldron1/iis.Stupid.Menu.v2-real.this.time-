@@ -28,7 +28,6 @@ using TMPro;
 using UnityEngine;
 using static iiMenu.Frontend.Keyboard;
 using static iiMenu.Frontend.Prompts;
-using static iiMenu.Frontend.Settings;
 
 namespace iiMenu.Modules.Classes
 {
