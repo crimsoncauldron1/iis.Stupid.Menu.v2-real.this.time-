@@ -163,6 +163,7 @@ namespace iiMenu.Frontend.Classes
         public float bottom;
 
         private bool held;
+        private int shownPage = -1;
 
         protected override void Update()
         {
@@ -201,6 +202,10 @@ namespace iiMenu.Frontend.Classes
             float z = Mathf.Lerp(top, bottom, position);
             handle.localPosition = new Vector3(handle.localPosition.x, handle.localPosition.y, z);
             label.localPosition = new Vector3(label.localPosition.x, label.localPosition.y, z * transform.parent.localScale.z);
+            if (page == shownPage)
+                return;
+
+            shownPage = page;
             text.text = (page + 1).ToString();
         }
     }

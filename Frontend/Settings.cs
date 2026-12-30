@@ -112,7 +112,16 @@ namespace iiMenu.Frontend
         // Half the width of one column when Double Menu splits the menu into two side-by-side pages
         public static float DoubleMenuColumnY => DoubleMenuActive ? (thinMenu ? 0.5f : 0.75f) * templateMenuWidth : 0f;
         // Buttons shown per page, doubled when two pages sit side by side
-        public static int MenuPageSpan => (templateQuirks & QuirkQuickUI) != 0 ? 12 : PageSize * (DoubleMenuActive ? 2 : 1);
+        public static int MenuPageSpan => TilesActive ? TileRows * TileColumns : (templateQuirks & QuirkQuickUI) != 0 ? DoubleMenuActive ? 24 : 12 : PageSize * (DoubleMenuActive ? 2 : 1);
+        // The emoji page: a row of buttons and a label that stay on every page, then a grid of tiles
+        public const string TileCategory = "Chat Emojis";
+        public const int TileColumns = 5, TileHeaderButtons = 3, TileHeader = TileHeaderButtons + 1, TileHeaderRows = 2;
+        public static int TileRows => Mathf.Max(1, Mathf.RoundToInt((PageSize - TileHeaderRows) * ButtonDistance / 0.15f));
+        // Layouts that place the rows themselves show the same buttons as a normal list
+        public static bool TilesFit => !longMenu && !clickGUI && (templateQuirks & QuirkQuickUI) == 0 &&
+            iiMenu.Frontend.Classes.MenuRetroTheme.Active == iiMenu.Frontend.Classes.RetroStyle.None &&
+            !iiMenu.Frontend.Classes.MenuCircleLayout.Active;
+        public static bool TilesActive => iiMenu.Modules.Manager.CurrentCategoryName == TileCategory && !Keyboard.isSearching && TilesFit;
         public static bool stretchMenuSize;
         public static bool lockButtonSize;
         public static bool settingsButton;
