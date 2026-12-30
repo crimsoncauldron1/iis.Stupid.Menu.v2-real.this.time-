@@ -218,7 +218,7 @@ namespace iiMenu.Modules.Categories
                 }
                 else
                     References.LocalRig.enabled = true;
-            });
+            }, new GunLibrary.GunSettings { onRelease = () => References.LocalRig.enabled = true });
         }
         public static void JerkOffAnimation()
         {

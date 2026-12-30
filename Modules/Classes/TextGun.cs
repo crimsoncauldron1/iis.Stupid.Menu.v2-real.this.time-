@@ -297,11 +297,14 @@ namespace iiMenu.Modules.Classes
                     }
                 }
                 else
-                {
-                    characterIndex = 0;
-                    basePosition = null;
-                }
-            });
+                    Restart();
+            }, new GunLibrary.GunSettings { onRelease = Restart });
+        }
+
+        private static void Restart()
+        {
+            characterIndex = 0;
+            basePosition = null;
         }
     }
 }

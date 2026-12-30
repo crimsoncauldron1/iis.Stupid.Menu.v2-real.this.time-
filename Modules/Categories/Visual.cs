@@ -2329,7 +2329,7 @@ namespace iiMenu.Modules.Categories
 
                 trailRenderer.emitting = GetGunInput(true);
                 trailRenderer.gameObject.transform.position = NewPointer.transform.position;
-            }, new GunLibrary.GunSettings { layerMask = References.Player.locomotionEnabledLayers });
+            }, new GunLibrary.GunSettings { onRelease = () => { if (trailRenderer != null) trailRenderer.emitting = false; }, layerMask = References.Player.locomotionEnabledLayers });
         }
 
         public static void DisableDrawGun()

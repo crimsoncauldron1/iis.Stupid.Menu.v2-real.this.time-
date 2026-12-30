@@ -47,6 +47,9 @@ namespace iiMenu.Modules.Classes
 
             public Action onIdle;
 
+            /// <summary>Runs once when the gun is let go or its mod is turned off while held.</summary>
+            public Action onRelease;
+
             public int? layerMask;
         }
 
@@ -88,6 +91,38 @@ namespace iiMenu.Modules.Classes
             iiMenu.Libraries.Interface.Notifications.SendFormat("yellow", "WARNING", $"You have {gunModsThisFrame.Count} gun mods enabled: {list}. These mods may collide.");
         }
 
+        private static readonly Dictionary<Module, (GunSettings settings, bool locked)> heldGuns = new Dictionary<Module, (GunSettings settings, bool locked)>();
+
+        private static void Hold(GunSettings settings)
+        {
+            if (RunningModule == null)
+                return;
+
+            heldGuns.TryGetValue(RunningModule, out var held);
+            heldGuns[RunningModule] = (settings, held.locked || gunLocked);
+        }
+
+        public static bool Release(Module module)
+        {
+            if (module == null || !heldGuns.TryGetValue(module, out var held))
+                return false;
+
+            heldGuns.Remove(module);
+
+            // Another gun may have let go of the shared lock already, and this one still has to clean up after it
+            bool wasLocked = gunLocked;
+            gunLocked |= held.locked && lockTarget != null;
+            try
+            {
+                held.settings?.onIdle?.Invoke();
+                held.settings?.onRelease?.Invoke();
+            }
+            catch (Exception exception) { Logs.Debug(exception); }
+            finally { gunLocked &= wasLocked; }
+
+            return true;
+        }
+
         public static void Aim(Action<(RaycastHit Ray, GameObject NewPointer)> action, GunSettings settings = null)
         {
             if (GetGunInput(false))
@@ -95,12 +130,16 @@ namespace iiMenu.Modules.Classes
                 TrackGunMod();
                 (RaycastHit Ray, GameObject NewPointer) gun = RenderGun(settings?.layerMask);
                 VRRig aimed = TestDummy.Standing.Count == 0 ? null : gunLocked && lockTarget != null ? lockTarget : gun.Ray.collider?.GetComponentInParent<VRRig>();
-                if (DummyRig.Is(aimed))
-                    DummyRig.Practice(aimed, action, gun);
-                else
-                    action(gun);
+                try
+                {
+                    if (DummyRig.Is(aimed))
+                        DummyRig.Practice(aimed, action, gun);
+                    else
+                        action(gun);
+                }
+                finally { Hold(settings); }
             }
-            else
+            else if (!Release(RunningModule))
                 settings?.onIdle?.Invoke();
         }
 
@@ -134,6 +173,7 @@ namespace iiMenu.Modules.Classes
                 {
                     if (locks)
                     {
+                        settings?.onIdle?.Invoke();
                         if (gunLocked)
                             gunLocked = false;
                     }
@@ -141,6 +181,7 @@ namespace iiMenu.Modules.Classes
                         settings?.onIdle?.Invoke();
 
                 },
+                onRelease = settings?.onRelease,
                 layerMask = settings?.layerMask
             });
         }
@@ -152,7 +193,63 @@ namespace iiMenu.Modules.Classes
                 if (GetGunInput(true) && (settings?.when == null || settings.when()))
                     action(gunData.NewPointer);
 
-            }, new GunLibrary.GunSettings { onIdle = () => { settings?.onIdle?.Invoke(); }, layerMask = settings?.layerMask });
+            }, new GunLibrary.GunSettings { onIdle = () => { settings?.onIdle?.Invoke(); }, onRelease = settings?.onRelease, layerMask = settings?.layerMask });
+        }
+
+        public static bool AttacksForceTarget;
+        private static Collider forcedCollider;
+        private static float forcedUntil;
+
+        private static bool Forced => AttacksForceTarget && Time.time < forcedUntil && forcedCollider != null && forcedCollider.enabled && forcedCollider.gameObject.activeInHierarchy;
+
+        public static void ForceTarget(VRRig rig)
+        {
+            if (!AttacksForceTarget || rig == null)
+                return;
+
+            int mask = NoInvisLayerMask();
+            Collider body = Array.Find(rig.GetComponentsInChildren<Collider>(), part => part.enabled && (mask & 1 << part.gameObject.layer) != 0);
+            if (body == null)
+                return;
+
+            forcedCollider = body;
+            forcedUntil = Time.time + 0.5f;
+            renderedFrame = -1;
+        }
+
+        /// <summary>Forces every gun onto the first player within the radius of a line. An empty line checks around a point.</summary>
+        public static bool ForceAlong(Vector3 from, Vector3 line, float radius)
+        {
+            if (!AttacksForceTarget)
+                return false;
+
+            VRRig first = null;
+            float closest = float.MaxValue;
+            foreach (VRRig rig in Players.SeenRigs)
+            {
+                if (rig == null || rig.IsLocal() || rig.headMesh == null)
+                    continue;
+
+                Vector3 away = rig.headMesh.transform.position - Vector3.up * 0.2f * rig.scaleFactor - from;
+                float along = line == Vector3.zero ? 0f : Mathf.Clamp01(Vector3.Dot(away, line) / line.sqrMagnitude);
+                if ((away - line * along).magnitude > radius || away.magnitude >= closest)
+                    continue;
+
+                closest = away.magnitude;
+                first = rig;
+            }
+
+            ForceTarget(first);
+            return first != null;
+        }
+
+        private static RaycastHit ForcedRay(Vector3 start)
+        {
+            Bounds bounds = forcedCollider.bounds;
+            Vector3 way = (bounds.center - start).normalized;
+            float reach = bounds.extents.magnitude + 0.1f;
+            forcedCollider.Raycast(new Ray(bounds.center - way * reach, way), out RaycastHit hit, reach * 2f);
+            return hit;
         }
 
         private static Vector3 GunPositionSmoothed = Vector3.zero;
@@ -235,7 +332,9 @@ namespace iiMenu.Modules.Classes
 
             Physics.Raycast(muzzle != null ? StartPosition : StartPosition + Direction / 4f * (scaleWithPlayer ? References.Player.scale : 1f), Direction, out var Ray, 512f, overrideLayerMask ?? NoInvisLayerMask());
 
-            if (shouldBePC)
+            if (Forced)
+                Ray = ForcedRay(StartPosition);
+            else if (shouldBePC)
                 UI.AimGunAtMouse(out Ray, ref Direction, overrideLayerMask);
             Vector3 EndPosition = gunLocked ? lockTarget.transform.position : Ray.point;
 
@@ -244,7 +343,7 @@ namespace iiMenu.Modules.Classes
 
             if (SmoothGunPointer)
             {
-                GunPositionSmoothed = Vector3.Lerp(GunPositionSmoothed, EndPosition, Time.deltaTime * 6f);
+                GunPositionSmoothed = Forced ? EndPosition : Vector3.Lerp(GunPositionSmoothed, EndPosition, Time.deltaTime * 6f);
                 EndPosition = GunPositionSmoothed;
             }
 
@@ -601,6 +700,9 @@ namespace iiMenu.Modules.Classes
 
         public static bool GetGunInput(bool isShooting)
         {
+            if (Forced)
+                return true;
+
             return GiveGunTarget != null
                 ? isShooting
                     ? TriggerlessGuns || (SwapGunHand ? GiveGunTarget.leftIndex.calcT > 0.5f : GiveGunTarget.rightIndex.calcT > 0.5f)

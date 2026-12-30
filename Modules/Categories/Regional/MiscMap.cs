@@ -100,7 +100,7 @@ namespace iiMenu.Modules.Categories.Regional
                 }
                 else
                     References.LocalRig.enabled = true;
-            });
+            }, new GunLibrary.GunSettings { onRelease = () => References.LocalRig.enabled = true });
         }
         public static void ActivateAllDoors()
         {
