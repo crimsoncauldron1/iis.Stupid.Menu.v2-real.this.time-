@@ -75,6 +75,8 @@ namespace iiMenu.Libraries.Interface
 
         private static readonly List<(Graphic graphic, Func<Color> color)> tints = new List<(Graphic, Func<Color>)>();
 
+        private static readonly List<(NetPlayer player, RawImage picture, Image fur, Image face)> faces = new List<(NetPlayer, RawImage, Image, Image)>();
+
         private static GameObject root;
         private static RectTransform content;
         private static RectTransform orb;
@@ -119,6 +121,13 @@ namespace iiMenu.Libraries.Interface
             foreach ((TextMeshProUGUI label, Func<string> text) in texts)
                 label.text = text();
 
+            foreach (var (player, picture, fur, face) in faces)
+            {
+                picture.texture = ProfilePicture.PlayerPortrait(GetVRRigFromPlayer(player));
+                picture.enabled = picture.texture != null;
+                fur.enabled = face.enabled = !picture.enabled;
+            }
+
             if (page == Page.Spotify)
                 UpdateSong();
 
@@ -133,6 +142,7 @@ namespace iiMenu.Libraries.Interface
                 Object.Destroy(root);
             root = null;
             built = null;
+            ProfilePicture.ReleasePortraits();
         }
 
         private static void HandleOpen()
@@ -160,6 +170,9 @@ namespace iiMenu.Libraries.Interface
                 Place(true);
                 Click();
             }
+
+            if (was && !open)
+                ProfilePicture.ReleasePortraits();
 
             if (root != null)
                 root.SetActive(open);
@@ -309,6 +322,7 @@ namespace iiMenu.Libraries.Interface
             buttons.Clear();
             texts.Clear();
             tints.Clear();
+            faces.Clear();
 
             if (page == Page.Player && (selected == null || !selected.InRoom))
                 page = Page.Players;
@@ -347,6 +361,7 @@ namespace iiMenu.Libraries.Interface
             Draw(NewRect("Outer", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(493f, 500f), () => Rim);
 
             NetPlayer[] players = iiMenu.Core.Networking.InRoom ? ManagerRegistry.NetworkSystem.PlayerListOthers : new NetPlayer[0];
+            ProfilePicture.ReleasePortraits(rig => players.Any(player => GetVRRigFromPlayer(player) == rig));
             float step = players.Length > 1 ? Mathf.Min(25f, 270f / (players.Length - 1)) : 0f;
 
             for (int i = 0; i < players.Length; i++)
@@ -362,7 +377,12 @@ namespace iiMenu.Libraries.Interface
                 VRRig rig = GetVRRigFromPlayer(player);
                 Image fur = Draw(NewRect("Fur", button.rect, Vector2.zero, new Vector2(78f, 78f)), Icon("fur"));
                 fur.color = rig != null ? rig.playerColor : Color.gray;
-                Draw(NewRect("Face", button.rect, Vector2.zero, new Vector2(78f, 78f)), Icon("face")).color = new Color32(70, 56, 56, 255);
+                Image face = Draw(NewRect("Face", button.rect, Vector2.zero, new Vector2(78f, 78f)), Icon("face"));
+                face.color = new Color32(70, 56, 56, 255);
+                RawImage picture = NewRect("Picture", button.rect, Vector2.zero, new Vector2(90f, 90f)).gameObject.AddComponent<RawImage>();
+                picture.material = material;
+                picture.enabled = false;
+                faces.Add((player, picture, fur, face));
 
                 Label(content, position + new Vector2(0f, -62f), new Vector2(Mathf.Clamp(step == 0f ? 170f : step * 7f, 105f, 170f), 30f), 22f, () => BodyText, () => CleanPlayerName(player.NickName).ToUpperInvariant());
             }
