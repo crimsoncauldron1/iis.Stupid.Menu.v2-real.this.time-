@@ -2152,7 +2152,7 @@ result = result.Where(b => b.legal || b.label);
             bool[] flags =
             {
                 thinMenu, longMenu, doubleMenu, stretchMenuSize, lockButtonSize, settingsButton, favoriteButton, hideTitle, flipMenu, shinyMenu,
-                crystallizeMenu, outlineMenu, particleNetwork, menuSnow, outlineText, underlineText, strikethroughText, smallCapsText,
+                crystallizeMenu, outlineMenu, particleNetwork, menuSnow, topographic, outlineText, underlineText, strikethroughText, smallCapsText,
                 innerOutline, smoothLines, roundMenu, noPageNumber, disablePageButtons, swapButtonColors, hideBrackets,
                 rockWatermark, disableWatermark, noAutoSizeText, customMenuBackground, scaleWithPlayer, dynamicGradients,
                 horizontalGradients, scrollingGradients, loopGradients, animatedTitle, gradientTitle, gradientText, rainbowText, searchBarMode, pageScrolling,

@@ -55,6 +55,7 @@ using MenuSeasonalDecor = iiMenu.Frontend.Classes.MenuSeasonalDecor;
 using MenuScrollbar = iiMenu.Frontend.Classes.MenuScrollbar;
 using MenuSlider = iiMenu.Frontend.Classes.MenuSlider;
 using MenuSnow = iiMenu.Frontend.Classes.MenuSnow;
+using MenuTopographic = iiMenu.Frontend.Classes.MenuTopographic;
 using Season = iiMenu.Frontend.Classes.Season;
 using Random = UnityEngine.Random;
 using TextMeshPro = TMPro.TextMeshPro;
@@ -1005,6 +1006,10 @@ namespace iiMenu.Frontend
             menuLayout.localScale = Vector3.Scale(menuLayout.localScale, new Vector3(1f, menuWidth, menuHeight));
             menu.transform.localScale *= scaleWithPlayer && XRSettings.isDeviceActive ? References.Player.scale * menuScale : menuScale;
             seasonalDecor?.Refresh();
+
+            if (topographic)
+                MenuTopographic.Attach(menuBackground);
+
             SortTransparentMenu();
             return menu;
         }

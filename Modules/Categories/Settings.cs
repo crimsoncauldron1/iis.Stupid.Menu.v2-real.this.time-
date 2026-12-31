@@ -6944,6 +6944,12 @@ exit 0";
 
         private static void DrawThroughWalls(Renderer renderer, int queue)
         {
+            if (renderer.TryGetComponent(out MenuTopographic lines))
+            {
+                lines.DrawThroughWalls(queue);
+                return;
+            }
+
             Material material = renderer.material;
             if (material.shader != wallShader)
             {
