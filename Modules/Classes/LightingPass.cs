@@ -738,7 +738,7 @@ namespace iiMenu.Modules.Classes
                 block.SetVector(Ids.BlitScaleBias, new Vector4(1f, 1f, 0f, 0f));
                 targets[0] = new RenderTargetIdentifier(first.nameID, 0, CubemapFace.Unknown, -1);
                 targets[1] = new RenderTargetIdentifier(second.nameID, 0, CubemapFace.Unknown, -1);
-                cmd.SetRenderTarget(targets, BuiltinRenderTextureType.None, 0, CubemapFace.Unknown, -1);
+                cmd.SetRenderTarget(targets, targets[0], 0, CubemapFace.Unknown, -1);
                 cmd.DrawProcedural(Matrix4x4.identity, material, pass + (stereo ? 1 : 0), MeshTopology.Triangles, 3, 1, block);
             }
 
