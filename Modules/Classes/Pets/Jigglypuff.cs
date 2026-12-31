@@ -87,7 +87,7 @@ namespace iiMenu.Modules.Classes.Pets
         protected override void Pose(float delta)
         {
             base.Pose(delta);
-            float bounce = Mathf.Abs(Mathf.Sin(stride * 0.5f)) * run, squash = (Mathf.Cos(stride) * run + (happy ? Mathf.Sin(age * 18f) : 0f)) * 0.07f + breath * 0.012f + sleep * 0.1f;
+            float bounce = Mathf.Abs(Mathf.Sin(stride * 0.5f)) * walk, squash = (Mathf.Cos(stride) * walk + (happy ? Mathf.Sin(age * 18f) : 0f)) * 0.07f + breath * 0.012f + sleep * 0.1f;
             Vector3 lift = V(0f, bounce * 0.055f, 0f);
             body.localPosition += lift;
             body.localRotation *= Quaternion.Slerp(Quaternion.identity, head.localRotation, 0.5f);
@@ -99,6 +99,22 @@ namespace iiMenu.Modules.Classes.Pets
                 legs[i].localPosition += lift;
                 ears[i].localRotation = Quaternion.Euler(-6f - run * 14f, 0f, side * (-34f - sleep * 16f + Mathf.Sin(age * 1.8f + i) * 2f));
             }
+        }
+
+        // She takes a deep breath and comes down like a balloon
+        protected override void Fall()
+        {
+            float full = 1f + air * (0.08f + drop * 0.22f + Mathf.Sin(age * 5f) * 0.02f), sway = Mathf.Sin(age * 2.2f);
+            body.localScale *= full;
+            Tumble(Quaternion.Euler(-10f, 0f, 0f), Quaternion.Euler(-8f + Mathf.Sin(age * 1.7f) * 7f, sway * 10f, sway * 12f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 50f), Quaternion.Euler(0f, 0f, side * (104f + Mathf.Sin(age * 6f + i) * 12f)));
+                Dangle(i, Quaternion.Euler(16f, 0f, 0f), Quaternion.Euler(Mathf.Sin(age * 6f + i * 3f) * 16f, 0f, side * 10f));
+                Blow(ears[i], Quaternion.Euler(-16f, 0f, side * -54f), Quaternion.Euler(-4f, 0f, side * (-16f + Flutter(i) * 6f)));
+            }
+            Land();
         }
     }
 }

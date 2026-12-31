@@ -94,6 +94,7 @@ namespace iiMenu.Modules.Categories
         {
             GunLibrary.ForceAlong(center, Vector3.zero, radius);
             ToyWorld.Explode(center, radius, damage, big, share: SharedSounds.Anime);
+            AnimeNet.Blast(center, radius, big);
         }
 
         private static bool HitsMap(Vector3 from, Vector3 to, float radius, out RaycastHit hit)
@@ -103,7 +104,7 @@ namespace iiMenu.Modules.Categories
         }
 
         // How fast the hands move compared to the head, so running does not count as a punch
-        private sealed class Swing
+        internal sealed class Swing
         {
             private readonly bool left;
             private Vector3 last;
@@ -280,7 +281,7 @@ namespace iiMenu.Modules.Categories
             bombFlies = true;
             bombWay = ToyPlayer.Forward;
             bombUntil = Time.time + 8f;
-            ToyWorld.Play("launcher", bomb.Position, 1f, 0.5f, share: SharedSounds.Anime);
+            AnimeNet.Share(AnimeSight.Throw, bomb.Position);
         }
 
         public static void BombDisable()
@@ -404,7 +405,12 @@ namespace iiMenu.Modules.Categories
             AnimeFx.Prepare(AnimeKind.Void + (byte)domainIndex);
             AnimeFx.Play(AnimeMoment.DomainOpen, domainSpot, domainTurn, 1f);
             ToyWorld.Say(head + ToyPlayer.Forward * 1.5f, "Domain Expansion", Color.white);
-            ToyWorld.Later(0.5f, () => ToyWorld.Say(ToyPlayer.Head + ToyPlayer.Forward * 1.5f, DomainNames[domainIndex], Color.white));
+            AnimeNet.Say(DomainLine);
+            ToyWorld.Later(0.5f, () =>
+            {
+                ToyWorld.Say(ToyPlayer.Head + ToyPlayer.Forward * 1.5f, DomainNames[domainIndex], Color.white);
+                AnimeNet.Say(DomainLine + 1 + domainIndex);
+            });
         }
 
         private static void CloseDomain()
@@ -720,12 +726,7 @@ namespace iiMenu.Modules.Categories
                     arm.way = Vector3.Slerp(armSwings[i].Velocity.normalized, ToyPlayer.Forward, 0.5f);
                     arm.length = 0.1f;
                     arm.state = 1;
-                    ToyWorld.Play("stretch", hand, 0.8f, 1f, share: SharedSounds.Anime);
-                    for (int line = 0; line < 9; line++)
-                    {
-                        Vector3 start = hand + Random.insideUnitSphere * (0.28f * Scale);
-                        ToyWorld.Trace(start, start + arm.way * (Random.Range(1.5f, 4f) * Scale), new Color(1f, 1f, 1f, 0.6f), 0.01f, 0.22f);
-                    }
+                    AnimeNet.Share(AnimeSight.Stretch, hand, arm.way, Scale);
                 }
 
                 Vector3 fist = hand + arm.way * arm.length;
@@ -739,9 +740,7 @@ namespace iiMenu.Modules.Categories
                         bool body = HurtBall(fist, 0.8f * Scale, 130f, 13f);
                         if (wall || body)
                         {
-                            ToyWorld.Play("thud", fist, 1f, 0.8f, share: SharedSounds.Anime);
-                            ToyWorld.Sparks(fist, -arm.way, new Color(0.85f, 0.8f, 0.7f), 12, 4f);
-                            ToyWorld.Shake(fist, 0.5f, 12f);
+                            AnimeNet.Share(AnimeSight.Punch, fist, arm.way);
                             ToyPlayer.Vibrate(left, 1f, 0.12f);
                         }
                         arm.anchor = fist;
@@ -755,7 +754,7 @@ namespace iiMenu.Modules.Categories
                         if (ToyPlayer.Grip(left) && arm.length < 30f * Scale)
                             break;
                         ToyPlayer.Push(arm.way * Mathf.Clamp(arm.length * 1.6f, 4f, 18f) + Vector3.up * 2f);
-                        ToyWorld.Play("twang", hand, 1f, 0.6f, share: SharedSounds.Anime);
+                        AnimeNet.Share(AnimeSight.Launch, hand);
                         arm.state = 3;
                         break;
                     case 3:
@@ -765,8 +764,7 @@ namespace iiMenu.Modules.Categories
                             break;
                         arm.state = 0;
                         AnimeFx.Remove(ref arm.thing);
-                        ToyWorld.Play("twang", hand, 0.6f, 1.2f, share: SharedSounds.Anime);
-                        ToyWorld.Puff(hand, Vector3.up * 0.3f, new Color(0.95f, 0.95f, 0.95f, 0.5f), 0.22f * Scale, 0.4f);
+                        AnimeNet.Share(AnimeSight.Snap, hand, size: Scale);
                         continue;
                 }
 
@@ -824,6 +822,9 @@ namespace iiMenu.Modules.Categories
         #region Konosuba
 
         private static readonly string[] chant = { "Darkness blacker than black", "Answer my call", "The hour has come", "EXPLOSION!" };
+        private const int DomainLine = 4;
+        /// <summary>What others can see you say: the chant, and what is said when a domain opens. Only the number is sent.</summary>
+        internal static readonly string[] Spoken = chant.Append("Domain Expansion").Concat(DomainNames).ToArray();
         public static bool CollapseAfter = true;
         private static AnimeThing circles, staff;
         private static Vector3 blastSpot;
@@ -872,6 +873,7 @@ namespace iiMenu.Modules.Categories
                 Buzz(blastCharge * 0.8f);
                 if (blastCharge * 3f >= chantLine && chantLine < 3)
                 {
+                    AnimeNet.Say(chantLine);
                     ToyWorld.Say(ToyPlayer.Head + ToyPlayer.Forward * 1.6f + Vector3.down * 0.1f, chant[chantLine++], new Color(1f, 0.55f, 0.25f));
                 }
                 return;
@@ -885,6 +887,7 @@ namespace iiMenu.Modules.Categories
                 return;
             }
             ToyWorld.Say(ToyPlayer.Head + ToyPlayer.Forward * 1.6f, chant[3], new Color(1f, 0.3f, 0.1f), 1.6f);
+            AnimeNet.Say(3);
             AnimeFx.Play(AnimeMoment.Explosion, blastSpot, ExplosionFx.Pack(Scale), power);
             blastPower = power;
             blastAge = 0f;
@@ -931,6 +934,7 @@ namespace iiMenu.Modules.Categories
         private static readonly string[] written = new string[Rows];
         private const float RowTall = 0.0238f;
         private static GameObject book;
+        private static AnimeThing note, glare;
         private static Transform sheet;
         private static float bookAt, wroteAt;
         private static bool eyes;
@@ -970,6 +974,9 @@ namespace iiMenu.Modules.Categories
             Vector3 at = hand + Vector3.up * (0.16f * Scale);
             book.transform.SetPositionAndRotation(at, Quaternion.LookRotation(at - ToyPlayer.Camera.position));
             book.transform.localScale = Vector3.one * Scale;
+            if (note == null || !note.Alive)
+                note = AnimeFx.Spawn(AnimeKind.Note, at, book.transform.rotation, Scale);
+            note.Set(at, book.transform.rotation, Scale);
 
             List<(VRRig rig, string name)> others = ToyPlayer.Others();
             if (Time.time > bookAt)
@@ -1000,7 +1007,7 @@ namespace iiMenu.Modules.Categories
                 victims[listed[touched]] = Time.time + DeathSeconds;
                 wroteAt = Time.time + 0.8f;
                 bookAt = 0f;
-                ToyWorld.Play("scribble", ToyPlayer.Finger(false), 0.5f, 1f, share: SharedSounds.Anime);
+                AnimeNet.Share(AnimeSight.Write, ToyPlayer.Finger(false));
                 ToyPlayer.Vibrate(false, 0.6f, 0.15f);
             }
 
@@ -1016,10 +1023,10 @@ namespace iiMenu.Modules.Categories
                     Vector3 chest = pair.Key.headMesh.transform.position + Vector3.down * 0.2f;
                     AnimeFx.Play(AnimeMoment.Death, chest, Quaternion.identity, 1f);
                     GunLibrary.ForceTarget(pair.Key);
-                    ToyWorld.Say(chest + Vector3.up * 1.5f, "Heart attack", new Color(0.8f, 0.05f, 0.05f), 1.2f);
+                    AnimeNet.Share(AnimeSight.HeartAttack, chest + Vector3.up * 1.5f);
                 }
                 else if (left < 5f && left > 0f && Mathf.Repeat(left, 1f) < Time.deltaTime)
-                    ToyWorld.Play("heartbeat", pair.Key.headMesh.transform.position, 0.8f, 1f, share: SharedSounds.Anime);
+                    AnimeNet.Share(AnimeSight.Heartbeat, pair.Key.headMesh.transform.position);
             }
             foreach (VRRig rig in done)
                 victims.Remove(rig);
@@ -1039,24 +1046,10 @@ namespace iiMenu.Modules.Categories
         // Open like a notebook: the black inside of the cover on the left, a lined page on the right and the title on the outside
         private static void MakeBook()
         {
-            Color32 cover = ToyKit.Rgb(16, 16, 18), paper = ToyKit.Rgb(240, 240, 236), rule = ToyKit.Rgb(166, 170, 180);
             book = new GameObject("iiMenu_DeathNote");
             book.transform.SetParent(ToyWorld.Root, false);
-            Transform left = new GameObject("Cover").transform;
-            left.SetParent(book.transform, false);
-            left.localPosition = new Vector3(-page.x * 0.52f, 0f, -0.012f);
-            left.localRotation = Quaternion.Euler(0f, -12f, 0f);
-            new ToyMesh().Box(new Vector3(0f, 0f, 0.004f), new Vector3(page.x + 0.014f, page.y + 0.016f, 0.004f), cover).Make("Leather", left);
-
-            sheet = new GameObject("Page").transform;
-            sheet.SetParent(book.transform, false);
-            sheet.localPosition = new Vector3(page.x * 0.52f, 0f, -0.012f);
-            sheet.localRotation = Quaternion.Euler(0f, 12f, 0f);
+            sheet = MakeCover(book.transform);
             float top = page.y * 0.5f - 0.032f;
-            ToyMesh lined = new ToyMesh().Box(new Vector3(0f, 0f, 0.01f), new Vector3(page.x + 0.014f, page.y + 0.016f, 0.004f), cover).Box(new Vector3(0f, 0f, 0.0035f), new Vector3(page.x, page.y, 0.009f), paper);
-            for (int i = 0; i < Rows; i++)
-                lined.Box(new Vector3(0f, top - i * RowTall - RowTall * 0.42f, -0.0012f), new Vector3(page.x * 0.94f, 0.0007f, 0.0004f), rule, glow: true);
-            lined.Make("Paper", sheet);
             for (int i = 0; i < Rows; i++)
             {
                 rows[i] = Text("Row", sheet, 0.17f, new Vector2(page.x * 0.88f, RowTall));
@@ -1064,6 +1057,28 @@ namespace iiMenu.Modules.Categories
                 rows[i].transform.localPosition = new Vector3(0f, top - i * RowTall, -0.0022f);
                 written[i] = null;
             }
+            bookAt = 0f;
+        }
+
+        /// <summary>The book without any names in it, which is what others see too. Gives back the page.</summary>
+        internal static Transform MakeCover(Transform holder)
+        {
+            Color32 cover = ToyKit.Rgb(16, 16, 18), paper = ToyKit.Rgb(240, 240, 236), rule = ToyKit.Rgb(166, 170, 180);
+            Transform left = new GameObject("Cover").transform;
+            left.SetParent(holder, false);
+            left.localPosition = new Vector3(-page.x * 0.52f, 0f, -0.012f);
+            left.localRotation = Quaternion.Euler(0f, -12f, 0f);
+            new ToyMesh().Box(new Vector3(0f, 0f, 0.004f), new Vector3(page.x + 0.014f, page.y + 0.016f, 0.004f), cover).Make("Leather", left);
+
+            Transform lines = new GameObject("Page").transform;
+            lines.SetParent(holder, false);
+            lines.localPosition = new Vector3(page.x * 0.52f, 0f, -0.012f);
+            lines.localRotation = Quaternion.Euler(0f, 12f, 0f);
+            float top = page.y * 0.5f - 0.032f;
+            ToyMesh lined = new ToyMesh().Box(new Vector3(0f, 0f, 0.01f), new Vector3(page.x + 0.014f, page.y + 0.016f, 0.004f), cover).Box(new Vector3(0f, 0f, 0.0035f), new Vector3(page.x, page.y, 0.009f), paper);
+            for (int i = 0; i < Rows; i++)
+                lined.Box(new Vector3(0f, top - i * RowTall - RowTall * 0.42f, -0.0012f), new Vector3(page.x * 0.94f, 0.0007f, 0.0004f), rule, glow: true);
+            lined.Make("Paper", lines);
 
             TextMeshPro how = Text("Rules", left, 0.12f, page * 0.88f);
             how.transform.localPosition = new Vector3(0f, 0f, 0.0012f);
@@ -1074,11 +1089,12 @@ namespace iiMenu.Modules.Categories
             title.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             title.alignment = TextAlignmentOptions.Top;
             Write(title, "\nDEATH\nNOTE", AnimeArt.Rgb(236, 236, 240), 1f);
-            bookAt = 0f;
+            return lines;
         }
 
         public static void NoteDisable()
         {
+            AnimeFx.Remove(ref note);
             if (book != null)
                 Object.Destroy(book);
             victims.Clear();
@@ -1098,12 +1114,17 @@ namespace iiMenu.Modules.Categories
             if (!Ready)
                 return;
             AnimeArt.Tint(AnimeArt.Rgb(205, 78, 82));
+            Quaternion look = Quaternion.LookRotation(ToyPlayer.Forward);
+            if (glare == null || !glare.Alive)
+                glare = AnimeFx.Spawn(AnimeKind.Eyes, ToyPlayer.Head, look, Scale);
+            glare.Set(ToyPlayer.Head, look, Scale);
             Labels(ToyPlayer.Others());
         }
 
         public static void EyesDisable()
         {
             eyes = false;
+            AnimeFx.Remove(ref glare);
             AnimeArt.NoTint();
             ClearLabels();
             ToyWorld.Drop("ShinigamiEyes");
@@ -1189,12 +1210,13 @@ namespace iiMenu.Modules.Categories
             "Blocky", "Noob", "Pichu", "Pikachu", "Cubone", "Vulpix", "Minccino", "Emolga", "Poipole", "Squirtle", "Cubchoo",
             "Dedenne", "Buneary", "Sprigatito", "Riolu", "Mimikyu", "Eevee", "Jigglypuff", "Garfield", "Perry the Platypus", "Jake the Dog", "Gary",
             "Luna", "Jiji", "Happy", "Kirara", "Pochita", "Akamaru", "Appa", "Totoro", "Chopper", "Ranga", "Ryo-Ohki", "Ein" };
-        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore,
+        internal static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore,
             AnimeKind.Blocky, AnimeKind.Noob, AnimeKind.Pichu, AnimeKind.Pikachu, AnimeKind.Cubone, AnimeKind.Vulpix, AnimeKind.Minccino, AnimeKind.Emolga,
             AnimeKind.Poipole, AnimeKind.Squirtle, AnimeKind.Cubchoo, AnimeKind.Dedenne, AnimeKind.Buneary, AnimeKind.Sprigatito, AnimeKind.Riolu, AnimeKind.Mimikyu,
             AnimeKind.Eevee, AnimeKind.Jigglypuff, AnimeKind.Garfield, AnimeKind.Perry, AnimeKind.Jake, AnimeKind.Gary,
             AnimeKind.Luna, AnimeKind.Jiji, AnimeKind.Happy, AnimeKind.Kirara, AnimeKind.Pochita, AnimeKind.Akamaru, AnimeKind.Appa, AnimeKind.Totoro,
             AnimeKind.Chopper, AnimeKind.Ranga, AnimeKind.RyoOhki, AnimeKind.Ein };
+        public static string PetName(AnimeKind kind) => PetNames[System.Array.IndexOf(petKinds, kind)];
         private static AnimeThing pet, gold;
         private static int petIndex;
         private static float petStuck, petLoveAt, petFacing, petGrip;
@@ -1210,7 +1232,8 @@ namespace iiMenu.Modules.Categories
         public static float PetScale = 1f, PetSpeed = 1f, PetDistance = 1f;
         public static int PetHabit, PetColor;
         public static bool PetNaps = true;
-        private static float PetSize => Scale * PetScale;
+        private static float PetSize => Scale * petGrown;
+        private static float petGrown = 1f;
         private static float petRoamAt;
         private static Vector3 petRoam;
         private static int petScruff;
@@ -1228,6 +1251,14 @@ namespace iiMenu.Modules.Categories
         {
             ToyWorld.Use("Pixiu");
             ToyKit.Warm("purr", "step", "clang", "click");
+            PetPerch.Spot = PetPerch.Wanted;
+        }
+
+        public static void ChangePetSpot(int spot)
+        {
+            if (pet != null && spot == 0 && PetPerch.Spot != 0)
+                PetLetGo(Vector3.zero);
+            PetPerch.Wanted = PetPerch.Spot = spot;
         }
 
         private static bool Ground(Vector3 from, float depth, out Vector3 floor)
@@ -1242,13 +1273,18 @@ namespace iiMenu.Modules.Categories
             if (!Ready)
                 return;
             Vector3 head = ToyPlayer.Head, way = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up).normalized;
+            petGrown = pet == null || !pet.Alive ? PetPerch.Fit(PetPerch.Spot, PetScale) : PetPerch.Grow(petGrown, PetScale);
             float size = PetSize, near = Mathf.Max(Scale, size);
             Vector3 beside = head + (way * 0.8f + Vector3.Cross(Vector3.up, way) * 0.6f) * (PetDistance * Scale + near - Scale);
-            if (pet == null || !pet.Alive || !petHeld && PetHabit != 2 && PetAway(head) > (10f + 2f * PetDistance) * near || petStuck > 1.5f)
+            if (pet == null || !pet.Alive || !petHeld && !AnimeNet.Lent && PetPerch.Spot == 0 && PetHabit != 2 && PetAway(head) > (10f + 2f * PetDistance) * near || petStuck > 1.5f)
             {
                 petStuck = 0f;
                 if (!Ground(beside, 8f * Scale, out Vector3 spot) && !Ground(head, 8f * Scale, out spot))
-                    return;
+                {
+                    if (PetPerch.Spot == 0)
+                        return;
+                    spot = head;
+                }
                 if (pet == null || !pet.Alive)
                     pet = AnimeFx.Spawn(petKinds[petIndex], spot, Quaternion.LookRotation(-way + Vector3.forward * 0.001f), size);
                 pet.Set(spot, pet.Rotation, size);
@@ -1258,14 +1294,10 @@ namespace iiMenu.Modules.Categories
             if (pet.Pet != null)
             {
                 pet.Pet.Naps = PetNaps;
-                pet.Pet.Paint(PetColors[PetColor].name switch
-                {
-                    "Rainbow" => Color.HSVToRGB(Mathf.Repeat(Time.time * 0.15f, 1f), 0.6f, 1f),
-                    "Menu Theme" => ToyPlayer.PanelColor,
-                    _ => PetColors[PetColor].color
-                });
+                pet.Pet.Paint(PetTint);
             }
 
+            PetPerch.Keep(pet);
             petHands[0].Track();
             petHands[1].Track();
             ThrowGold();
@@ -1274,7 +1306,32 @@ namespace iiMenu.Modules.Categories
                 return;
             CallFromAbove(head);
             CallAfter(head);
-            if (CarryPet() || DropPet())
+            bool wasHeld = petHeld, carried = CarryPet();
+            if (AnimeNet.Lent)
+            {
+                if (!carried)
+                {
+                    PetPerch.Spot = 0;
+                    petStuck = 0f;
+                    AnimeNet.FollowHolder(pet, size);
+                    return;
+                }
+                AnimeNet.TakeBack();
+            }
+            Vector3 hold = petScruff == 0 ? (HandAt(true) + HandAt(false)) * 0.5f : HandAt(petScruff == 1);
+            if (carried)
+                PetPerch.Carry(pet, hold, petScruff);
+            else if (wasHeld && PetPerch.Release(pet, hold, petHands[petScruff == 2 ? 1 : 0].Speed))
+                ToyWorld.Play("step", pet.Position, 0.25f * AnimeFx.PetVolume, 2f, share: SharedSounds.Anime);
+            if (PetPerch.Spot != 0)
+            {
+                petFalls = petMoves = petTossed = false;
+                petStuck = 0f;
+                PetPerch.Put(pet, References.LocalRig, PetPerch.Spot, size);
+                RubPet(size);
+                return;
+            }
+            if (carried || DropPet())
                 return;
 
             bool hungry = gold != null && goldWay == Vector3.zero;
@@ -1321,7 +1378,14 @@ namespace iiMenu.Modules.Categories
 
             Quaternion turn = look.sqrMagnitude > 0.001f ? Quaternion.Slerp(pet.Rotation, Quaternion.LookRotation(look), 1f - Mathf.Exp(-8f * Time.deltaTime)) : pet.Rotation;
             pet.Set(at, turn, size);
+            RubPet(size);
+        }
 
+        private static void RubPet(float size)
+        {
+            float near = Mathf.Max(Scale, size);
+            Vector3 at = pet.Position;
+            Quaternion turn = pet.Rotation;
             Vector3 top = at + turn * new Vector3(0f, 0.32f, 0.1f) * size, rump = at + turn * new Vector3(0f, 0.17f, -0.13f) * size;
             for (int i = 0; i < 2; i++)
             {
@@ -1331,6 +1395,7 @@ namespace iiMenu.Modules.Categories
                 if (Vector3.Distance(hand, fur) > Mathf.Max(0.22f * size, 0.1f * Scale) || petHands[i].Speed < 0.12f)
                     continue;
                 pet.Pet?.Touch(hand);
+                AnimeNet.Touched(pet, hand);
                 ToyPlayer.Vibrate(left, 0.15f, 0.05f);
                 if (Time.time < petLoveAt)
                     continue;
@@ -1338,6 +1403,54 @@ namespace iiMenu.Modules.Categories
                 AnimeFx.Play(AnimeMoment.Love, top + Vector3.up * (0.2f * size), Quaternion.identity, near);
             }
         }
+
+        #region Shared pets
+
+        internal static AnimeThing OwnPet => pet;
+        internal static bool PetHeld => petHeld;
+        internal static bool PetBusy => petHeld || Time.time < petWakeAt;
+        internal static Color PetTint => PetColors[PetColor].name switch
+        {
+            "Rainbow" => Color.HSVToRGB(Mathf.Repeat(Time.time * 0.15f, 1f), 0.6f, 1f),
+            "Menu Theme" => ToyPlayer.PanelColor,
+            _ => PetColors[PetColor].color
+        };
+
+        /// <summary>Somebody else rubbed your pet.</summary>
+        internal static void PetStroked(Vector3 hand)
+        {
+            pet.Pet?.Touch(hand);
+            AnimeNet.Touched(pet, hand);
+            if (Time.time < petLoveAt)
+                return;
+            petLoveAt = Time.time + 1.2f;
+            AnimeFx.Play(AnimeMoment.Love, pet.Position + pet.Rotation * new Vector3(0f, 0.32f, 0.1f) * pet.Size + Vector3.up * (0.2f * pet.Size), Quaternion.identity, Mathf.Max(Scale, pet.Size));
+        }
+
+        /// <summary>Somebody else picked your pet up.</summary>
+        internal static void PetLent()
+        {
+            petFalls = petMoves = petTossed = false;
+            petStuck = 0f;
+            if (pet.Pet == null || !pet.Pet.HasHandles)
+                return;
+            petCallAt = Time.time + 5f;
+            AnimeFx.Play(AnimeMoment.CoreHello, pet.Position, pet.Rotation, pet.Size);
+        }
+
+        /// <summary>Whoever carried your pet let go of it, so it falls and walks back to you.</summary>
+        internal static void PetLetGo(Vector3 way)
+        {
+            petFalls = true;
+            petStuck = 0f;
+            petWay = Vector3.ClampMagnitude(way, 6f * Scale);
+            petTossed = pet.Pet != null && pet.Pet.HasHandles && petWay.y > 1.5f * Scale;
+            petScreams = false;
+            if (petTossed && pet.Kind == AnimeKind.SpaceCore)
+                AnimeFx.Play(AnimeMoment.CoreThrown, pet.Position, pet.Rotation, pet.Size);
+        }
+
+        #endregion
 
         private static float PetAway(Vector3 head)
         {
@@ -1620,7 +1733,7 @@ namespace iiMenu.Modules.Categories
                     continue;
                 ToyPlayer.Hand(isLeft, out Vector3 hand, out Quaternion turned);
                 Vector3 scruff = pet.Pet.Scruff;
-                if (Vector3.Distance(hand, scruff) > Mathf.Max(0.16f * size, 0.13f * Scale) || hand.y < scruff.y - 0.03f * size)
+                if (Vector3.Distance(hand, scruff) > Mathf.Max(0.16f * size, 0.13f * Scale) || PetPerch.Spot == 0 && hand.y < scruff.y - 0.03f * size)
                     continue;
                 Vector3 facing = Vector3.ProjectOnPlane(pet.Rotation * Vector3.forward, Vector3.up);
                 petTurn = facing.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(facing) : Quaternion.identity;
@@ -1758,6 +1871,7 @@ namespace iiMenu.Modules.Categories
         {
             AnimeFx.Remove(ref pet);
             AnimeFx.Remove(ref gold);
+            PetPerch.Spot = 0;
             goldHeld = petMoves = petHeld = petFalls = petHolding[0] = petHolding[1] = petTossed = false;
             petWakeAt = petHidden = petSearched = petDrop = petChased = 0f;
             petFellAt = float.MaxValue;

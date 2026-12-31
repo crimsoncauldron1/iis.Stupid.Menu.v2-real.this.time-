@@ -129,5 +129,22 @@ namespace iiMenu.Modules.Classes.Pets
                 pods[i].localRotation = Quaternion.Euler(0f, 0f, side * (-14f - sleep * 16f + (happy ? Mathf.Sin(age * 14f) * 6f : 0f)));
             }
         }
+
+        // It can fly, so it only hovers down
+        protected override void Fall()
+        {
+            float bob = Mathf.Sin(age * 4.2f);
+            Tumble(Quaternion.Euler(-14f, 0f, 0f), Quaternion.Euler(10f + bob * 4f, 0f, Mathf.Sin(age * 2.6f) * 10f));
+            Blow(head, Quaternion.Euler(-10f, 0f, 0f), Quaternion.Euler(-4f, 0f, Mathf.Sin(age * 2.6f) * -6f));
+            Blow(stem, Quaternion.Euler(-24f, 0f, 0f), Quaternion.Euler(26f + bob * 10f, 0f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 22f), Quaternion.Euler(0f, 0f, side * (82f + Mathf.Sin(age * 9f) * 16f)));
+                Dangle(i, Quaternion.Euler(20f, 0f, side * 5f), Quaternion.Euler(12f + bob * 8f, 0f, side * 14f));
+                Blow(pods[i], Quaternion.Euler(0f, 0f, side * -24f), Quaternion.Euler(0f, 0f, side * (-4f + Flutter(i) * 3f)));
+            }
+            Land();
+        }
     }
 }

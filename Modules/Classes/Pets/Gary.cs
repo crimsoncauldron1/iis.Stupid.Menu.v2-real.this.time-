@@ -139,9 +139,9 @@ namespace iiMenu.Modules.Classes.Pets
 
         protected override void Pose(float delta)
         {
-            float push = Mathf.Sin(stride) * run, low = Mathf.Max(sleep, scruffed * 0.4f);
+            float push = Mathf.Sin(stride) * walk, low = Mathf.Max(sleep, scruffed * 0.4f);
             foot.localScale = V(1f - push * 0.05f, 1f + push * 0.06f, 1f + push * 0.08f);
-            shell.localRotation = Quaternion.Euler(push * -4f + (happy ? Mathf.Sin(age * 14f) * 3f : 0f), 0f, Mathf.Sin(stride * 0.5f) * 3f * run + touched * 0.4f);
+            shell.localRotation = Quaternion.Euler(push * -4f + (happy ? Mathf.Sin(age * 14f) * 3f : 0f), 0f, Mathf.Sin(stride * 0.5f) * 3f * walk + touched * 0.4f);
             shell.localScale = V(1f + breath * 0.008f, 1f + breath * 0.01f, 1f);
             for (int i = 0; i < 2; i++)
             {

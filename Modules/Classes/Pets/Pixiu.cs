@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/Pixiu.cs
+ * ii's Stupid Menu  Modules/Classes/Pets/Pixiu.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -31,6 +31,12 @@ namespace iiMenu.Modules.Classes
     public abstract class AnimePet
     {
         public bool Naps = true;
+        /// <summary>The spot of PetPerch it is on, or 0. The rig moves it there, so nothing it does then counts as walking, falling or being held.</summary>
+        public int Perch;
+        /// <summary>From 0 to 1, how much it is in the pose for that.</summary>
+        protected float perched;
+        private bool wakes;
+        public bool Asleep { get; private set; }
         public virtual Vector3 Scruff => Vector3.zero;
         public virtual Vector3 Ribs => new Vector3(0f, 0.104f, -0.001f);
         public virtual Vector3 ScruffPoint => new Vector3(0f, 0.206f, 0.012f);
@@ -49,6 +55,15 @@ namespace iiMenu.Modules.Classes
         public abstract void Happy();
         public abstract void Touch(Vector3 hand);
         public abstract void Animate(float delta, float size);
+
+        /// <summary>On a player it wakes up by itself now and then, because nothing else would.</summary>
+        protected float Settle(float rest, float delta)
+        {
+            perched = Mathf.MoveTowards(perched, Perch == 0 ? 0f : 1f, delta * 4f);
+            wakes = Perch != 0 && (rest > 45f || wakes && rest > 3f);
+            Asleep = rest > 27f;
+            return wakes ? rest - delta * 3f : rest;
+        }
     }
 
     /// <summary>Tianlu and Bixie from Fabulous Beasts, and Chomusuke from KonoSuba. Every part is a smooth shape that gets painted, with a drawn line around it.</summary>
@@ -195,6 +210,36 @@ namespace iiMenu.Modules.Classes
         }
 
         internal static Color Over(Color under, Color over, float amount) => Color.Lerp(under, over, amount);
+
+        internal enum Paw { Cat, Dog, PixiuFront, PixiuBack }
+
+        /// <summary>The pads under a paw. The middle and half the width are those of the foot, and -x is the outside.</summary>
+        internal static Color Beans(Color fur, Color pad, Vector3 p, Vector3 n, float middle, float wide, Paw paw = Paw.Cat)
+        {
+            if (n.y > -0.3f)
+                return fur;
+            float x = p.x / wide, y = (p.z - middle) / wide, side = Mathf.Abs(x), palm, toes;
+            switch (paw)
+            {
+                case Paw.PixiuFront:
+                    palm = Join(Join(Ring(x, y, 0.08f, -0.2f, 0.21f, 0.21f), Ring(x, y, -0.05f, -0.47f, 0.2f, 0.2f), 0.25f), Ring(x, y, 0.3f, -0.29f, 0.18f, 0.18f), 0.25f);
+                    toes = Mathf.Min(Mathf.Min(Ring(x, y, 0.06f, 0.44f, 0.22f, 0.23f), Ring(x, y, -0.53f, 0.13f, 0.21f, 0.22f)), Mathf.Min(Ring(x, y, 0.62f, 0.23f, 0.21f, 0.22f), Ring(x, y, -0.6f, -0.46f, 0.2f, 0.21f)));
+                    break;
+                case Paw.PixiuBack:
+                    palm = Join(Stroke(x, y, -0.44f, -0.5f, 0f, -0.28f, 0.16f, 0.2f), Stroke(x, y, 0f, -0.28f, 0.6f, -0.36f, 0.2f, 0.16f), 0.05f);
+                    toes = Mathf.Min(Mathf.Min(Ring(x, y, -0.64f, 0.12f, 0.19f, 0.27f), Ring(x, y, -0.13f, 0.42f, 0.25f, 0.32f)), Ring(x, y, 0.53f, 0.32f, 0.25f, 0.3f));
+                    break;
+                case Paw.Dog:
+                    palm = Join(Ring(side, y, 0f, -0.1f, 0.2f, 0.22f), Ring(side, y, 0.28f, -0.4f, 0.19f, 0.17f), 0.3f);
+                    toes = Mathf.Min(Ring(side, y, 0.23f, 0.62f, 0.18f, 0.25f), Ring(side, y, 0.61f, 0.17f, 0.165f, 0.24f));
+                    break;
+                default:
+                    palm = Join(Ring(side, y, 0f, -0.14f, 0.4f, 0.33f), Ring(side, y, 0.27f, -0.34f, 0.24f, 0.21f), 0.1f);
+                    toes = Mathf.Min(Ring(side, y, 0.22f, 0.63f, 0.165f, 0.215f), Ring(side, y, 0.61f, 0.3f, 0.155f, 0.205f));
+                    break;
+            }
+            return Over(fur, pad, Fill(Mathf.Min(palm, toes) * wide));
+        }
 
         #endregion
 
@@ -352,7 +397,7 @@ namespace iiMenu.Modules.Classes
                 };
                 leg.paint = (p, n) =>
                 {
-                    Color color = Over(Fur(n, p.y + 0.11f), pink, Mathf.Clamp01(-n.y * 3f - 1.6f));
+                    Color color = Beans(Fur(n, p.y + 0.11f), pink, p, n, 0.01f, 0.0315f, front ? Paw.PixiuFront : Paw.PixiuBack);
                     if (front)
                         for (int i = 0; i < 2; i++)
                         {
@@ -503,9 +548,9 @@ namespace iiMenu.Modules.Classes
 
             Part Leg(bool front)
             {
-                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 40, rows = 32, size = 96, line = line };
+                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 40, rows = 32, size = 192, line = line };
                 leg.shape = p => Join(Limb(p, V(0f, 0f, 0f), V(0f, -0.08f, 0f), front ? 0.024f : 0.029f, 0.0185f), Oval(p, V(0f, -0.094f, 0.006f), V(0.0215f, 0.0155f, 0.026f)), 0.014f);
-                leg.paint = (p, n) => Over(Coat(n), C(206, 120, 124), Mathf.Clamp01(-n.y * 4f - 2.6f) * Mathf.Clamp01(-(p.y + 0.09f) * 100f));
+                leg.paint = (p, n) => Beans(Coat(n), C(206, 120, 124), p, n, 0.006f, 0.0215f);
                 return leg;
             }
 
@@ -768,22 +813,25 @@ namespace iiMenu.Modules.Classes
                 Build(model.Result);
             }
 
-            float speed = (holder.position - last).magnitude / Mathf.Max(delta, 0.001f) / Mathf.Max(size, 0.1f);
+            if (Perch != 0)
+                last = holder.position;
+            float speed = (holder.position - last).magnitude / Mathf.Max(delta, 0.001f) / Mathf.Max(size, 0.1f), tip = Perch != 0 ? 0f : holder.forward.y;
             last = holder.position;
             age += delta;
             pace = Mathf.Lerp(pace, speed > 20f ? 0f : speed, 1f - Mathf.Exp(-10f * delta));
             // How far it is tipped back tells how it is held: 56 degrees under the front legs, 84 by the scruff
-            float held = Mathf.InverseLerp(0.25f, 0.65f, holder.forward.y);
-            scruffed = Mathf.Lerp(scruffed, Mathf.InverseLerp(0.87f, 0.93f, holder.forward.y), 1f - Mathf.Exp(-10f * delta));
+            float held = Mathf.InverseLerp(0.25f, 0.65f, tip);
+            scruffed = Mathf.Lerp(scruffed, Mathf.InverseLerp(0.87f, 0.93f, tip), 1f - Mathf.Exp(-10f * delta));
             cuddled = held > 0.5f && scruffed < 0.5f ? cuddled + delta : 0f;
             pace *= 1f - held;
-            rest = pace > 0.15f || held > 0f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
+            rest = pace > 0.05f || held > 0f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
+            rest = Settle(rest, delta);
             touched = Mathf.Lerp(touched, Time.time < touchUntil ? lean : 0f, 1f - Mathf.Exp(-8f * delta));
             bool happy = Time.time < happyUntil;
-            float run = Mathf.Clamp01(pace / 1.5f), sit = Mathf.SmoothStep(0f, 1f, (rest - 1.2f) * 2f), sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f);
-            sit *= 1f - sleep;
-            stride += delta * (6f + pace * 4f) * run;
-            float swing = Mathf.Sin(stride) * run, breath = Mathf.Sin(age * (sleep > 0.5f ? 1.6f : 2.6f)), pitch = sit * -32f + swing * 5f;
+            float run = Mathf.Clamp01(pace / 1.5f), walk = Mathf.Clamp01(pace / 0.3f), sit = Mathf.SmoothStep(0f, 1f, (rest - 1.2f) * 2f), sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f);
+            sit *= (1f - sleep) * (1f - perched);
+            stride += delta * (6f + pace * 4f) * walk;
+            float swing = Mathf.Sin(stride) * walk, breath = Mathf.Sin(age * (sleep > 0.5f ? 1.6f : 2.6f)), pitch = sit * -32f + swing * 5f;
 
             body.localPosition = Hips + V(0f, Mathf.Abs(Mathf.Sin(stride)) * 0.035f * run - sit * 0.046f - sleep * 0.062f, 0f);
             body.localRotation = Quaternion.Euler(pitch, 0f, 0f);
@@ -803,6 +851,7 @@ namespace iiMenu.Modules.Classes
                 legs[i].localScale = V(i % 2 == 0 ? thin : -thin, front ? 1f + sit * 0.2f : 1f - sit * 0.45f, thin);
             }
 
+            PetPerch.Drape(perched, sleep, age, body, Hips + Vector3.down * 0.062f, head, legs);
             if (cat)
                 for (int i = 0; i < 2; i++)
                 {

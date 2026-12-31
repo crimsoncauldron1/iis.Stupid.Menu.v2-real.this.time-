@@ -145,8 +145,23 @@ namespace iiMenu.Modules.Classes.Pets
         protected override void Pose(float delta)
         {
             base.Pose(delta);
-            float side = Mathf.Sin(stride) * run;
+            float side = Mathf.Sin(stride) * walk;
             body.localRotation *= Quaternion.Euler(0f, side * 6f, side * -3f);
+        }
+
+        // He drops like a stone and could not care less
+        protected override void Fall()
+        {
+            Tumble(Quaternion.identity, Quaternion.Euler(-6f, 0f, Mathf.Sin(age * 1.7f) * 3f));
+            Blow(head, Quaternion.identity, Quaternion.Euler(4f, 0f, 0f));
+            Blow(tail, Quaternion.Euler(-16f, 0f, 0f), Quaternion.Euler(24f, Flutter(0f) * 5f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 18f), Quaternion.Euler(0f, 0f, side * (34f + Flutter(i) * 2f)));
+                Dangle(i, Quaternion.identity, Quaternion.Euler(0f, 0f, side * 5f));
+            }
+            Land();
         }
     }
 }

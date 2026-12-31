@@ -118,7 +118,7 @@ namespace iiMenu.Modules.Classes.Pets
         protected override void Pose(float delta)
         {
             drag = Mathf.Lerp(drag, run, 1f - Mathf.Exp(-5f * delta));
-            float hop = happy ? Mathf.Abs(Mathf.Sin(age * 9f)) : 0f, low = Mathf.Max(sit * 0.3f, sleep), wave = Mathf.Sin(age * 9f) * run;
+            float hop = happy ? Mathf.Abs(Mathf.Sin(age * 9f)) : 0f, low = Mathf.Max(sit * 0.3f, sleep), wave = Mathf.Sin(age * 9f) * walk;
             chest.localPosition = V(0f, hop * 0.018f * (1f - held), 0f);
             chest.localRotation = Quaternion.Euler(drag * 9f, 0f, wave * 3f);
             chest.localScale = V(1f + low * 0.08f + breath * 0.01f, 1f - low * 0.1f + hop * 0.05f, 1f + low * 0.08f + breath * 0.01f);
@@ -128,6 +128,20 @@ namespace iiMenu.Modules.Classes.Pets
             limp.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(age * 1.9f) * 6f + sleep * 24f - hop * 24f);
             stiff.localRotation = Quaternion.Euler(drag * -14f, 0f, Mathf.Sin(age * 1.6f + 1f) * 3f);
             tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(age * (happy ? 12f : 2f)) * (happy ? 20f : 6f), 0f);
+        }
+
+        protected override bool Falls => true;
+
+        // The cloth fills with air and the fake head is blown up on its stick
+        protected override void Fall()
+        {
+            float open = air * drop, wild = 0.5f + panic * 0.5f, flat = 1f - squash, wide = 1f + squash * 0.5f;
+            Blow(chest, Quaternion.Euler(-8f, 0f, 0f), Quaternion.Euler(Mathf.Sin(age * 4.3f) * 9f * wild, Mathf.Sin(age * 2.3f) * 20f * wild, Mathf.Sin(age * 3.4f) * 12f * wild + stagger));
+            chest.localScale = Vector3.Scale(chest.localScale, V((1f + open * (0.2f + Flutter(0f) * 0.03f)) * wide, (1f - open * 0.06f + air * (1f - drop) * 0.1f) * flat, (1f + open * (0.2f - Flutter(0f) * 0.03f)) * wide));
+            Blow(head, Quaternion.Euler(22f, 0f, 14f), Quaternion.Euler(-6f + Flutter(1f) * 9f * wild, 0f, Mathf.Sin(age * 6.7f) * 17f * wild));
+            Blow(limp, Quaternion.Euler(0f, 0f, 34f), Quaternion.Euler(0f, 0f, -46f + Flutter(2f) * 14f));
+            Blow(stiff, Quaternion.Euler(-16f, 0f, -10f), Quaternion.Euler(0f, 0f, Flutter(3f) * 9f));
+            Blow(tail, Quaternion.Euler(-14f, 0f, 0f), Quaternion.Euler(24f + Flutter(4f) * 8f, Flutter(5f) * 14f, 0f));
         }
     }
 }

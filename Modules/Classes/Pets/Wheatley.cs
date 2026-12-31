@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/Wheatley.cs
+ * ii's Stupid Menu  Modules/Classes/Pets/Wheatley.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -480,17 +480,23 @@ namespace iiMenu.Modules.Classes
             }
 
             float Ease(float speed) => 1f - Mathf.Exp(-speed * delta);
+            if (Perch != 0)
+            {
+                last = holder.position;
+                spin = body.rotation;
+            }
             Vector3 moved = (holder.position - last) / Mathf.Max(delta, 0.001f) / Mathf.Max(size, 0.1f);
             last = holder.position;
             age += delta;
             flow = Vector3.Lerp(flow, moved.magnitude > 20f ? Vector3.zero : moved, Ease(8f));
 
             // Standing pets are never tipped, so the small tilt that the mod gives a carried one shows other players that it is held
-            held = Mathf.Lerp(held, Mathf.InverseLerp(4f, 8f, Vector3.Angle(holder.up, Vector3.up)), Ease(10f));
+            held = Mathf.Lerp(held, Perch != 0 ? 0f : Mathf.InverseLerp(4f, 8f, Vector3.Angle(holder.up, Vector3.up)), Ease(10f));
             if (carried ? held < 0.15f : held > 0.85f)
             {
                 carried = !carried;
-                Talk(carried ? space ? spaceLifts : lifts : space ? spaceDrops : drops);
+                if (Perch == 0)
+                    Talk(carried ? space ? spaceLifts : lifts : space ? spaceDrops : drops);
                 if (space && carried && Time.time > thrownAt + 0.4f)
                     ToyWorld.Hush(body);
             }
@@ -508,6 +514,7 @@ namespace iiMenu.Modules.Classes
             float pace = flow.magnitude;
             scared = Mathf.Lerp(scared, Mathf.Clamp01(Mathf.Max((pace - 3f) * 0.6f, (-flow.y - 1.5f) * 0.8f)), Ease(scared > 0.5f ? 2f : 12f)) * (1f - limp);
             rest = faint || pace > 0.15f || held > 0.2f ? 0f : Mathf.Min(rest + delta, Naps && !space ? 60f : 20f);
+            rest = Settle(rest, delta);
             touched = Mathf.Lerp(touched, Time.time < touchUntil ? lean : 0f, Ease(8f));
             float drowsy = Mathf.SmoothStep(0f, 1f, (rest - 21f) * 0.3f), sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f), awake = 1f - sleep;
             bool happy = Time.time < happyUntil && scared < 0.5f;

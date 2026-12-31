@@ -198,10 +198,10 @@ namespace iiMenu.Modules.Classes.Pets
         protected override void Pose(float delta)
         {
             base.Pose(delta);
-            float jump = Mathf.Abs(Mathf.Sin(stride * 0.5f)) * run;
+            float jump = Mathf.Abs(Mathf.Sin(stride * 0.5f)) * walk;
             body.localPosition += V(0f, jump * 0.05f, 0f);
             for (int i = 0; i < 4; i++)
-                if (held <= 0f && run > 0f)
+                if (held <= 0f && walk > 0f)
                     legs[i].localRotation = Quaternion.Euler((i < 2 ? -1f : 1f) * jump * 55f, 0f, 0f);
             for (int i = 0; i < 2; i++)
             {

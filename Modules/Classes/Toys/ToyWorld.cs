@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/ToyWorld.cs
+ * ii's Stupid Menu  Modules/Classes/Toys/ToyWorld.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -71,6 +71,8 @@ namespace iiMenu.Modules.Classes
             instance = root.AddComponent<ToyWorld>();
             instance.Build();
         }
+
+        public static bool Uses(string user) => users.Contains(user);
 
         public static void Drop(string user)
         {
@@ -393,25 +395,25 @@ namespace iiMenu.Modules.Classes
                 return;
             AudioClip clip = ToyKit.Sound(sound);
             if (clip != null)
-                Start(clip);
+                PlayOn(follow, clip, volume, pitch, share);
             else
-                instance.StartCoroutine(PlayLate(sound, Start));
+                instance.StartCoroutine(PlayLate(sound, loaded => PlayOn(follow, loaded, volume, pitch, share)));
+        }
 
-            void Start(AudioClip loaded)
+        public static void PlayOn(Transform follow, AudioClip clip, float volume = 1f, float pitch = 1f, string share = SharedSounds.Toys)
+        {
+            if (follow == null)
+                return;
+            for (int i = 0; i < instance.follows.Length; i++)
             {
-                if (follow == null)
-                    return;
-                for (int i = 0; i < instance.follows.Length; i++)
-                {
-                    if (instance.follows[i] != follow)
-                        continue;
-                    instance.follows[i] = null;
-                    instance.speakers[i].Stop();
-                    SharedSounds.Share(instance.speakers[i], null);
-                }
-                Play(loaded, follow.position, volume, pitch, share);
-                instance.follows[(instance.nextSpeaker - 1) % instance.speakers.Length] = follow;
+                if (instance.follows[i] != follow)
+                    continue;
+                instance.follows[i] = null;
+                instance.speakers[i].Stop();
+                SharedSounds.Share(instance.speakers[i], null);
             }
+            Play(clip, follow.position, volume, pitch, share);
+            instance.follows[(instance.nextSpeaker - 1) % instance.speakers.Length] = follow;
         }
 
         public static bool Talking(Transform follow)
@@ -653,7 +655,7 @@ namespace iiMenu.Modules.Classes
                 ToyPlayer.Push((push.normalized + Vector3.up * 0.4f) * (Mathf.Min(radius, 8f) * 1.6f * (1f - push.magnitude / (radius * 1.3f))));
         }
 
-        private static void Flames(Vector3 position, float radius, bool big, string share)
+        internal static void Flames(Vector3 position, float radius, bool big, string share)
         {
             float volume = big ? 1f : Mathf.Clamp01(0.5f + radius * 0.1f);
             Play(big ? "nuke" : "explosion", position, volume, share: share);

@@ -37,6 +37,7 @@ namespace iiMenu.Modules.Classes.Pets
         protected override Vector3 LegAt => V(0.042f, 0.036f, 0.002f);
         protected override float SitDrop => 0.016f;
         protected override float ArmOut => 38f;
+        protected override float ArmsUp => 98f;
 
         protected override Part[] Sculpt()
         {

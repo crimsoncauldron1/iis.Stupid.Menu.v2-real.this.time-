@@ -98,5 +98,12 @@ namespace iiMenu.Modules.Classes.Pets
             tall.localRotation = Quaternion.Euler(-6f - run * 24f - sleep * 14f, 0f, 6f + Mathf.Sin(age * (happy ? 9f : 1.6f)) * (happy ? 9f : 3f) + sleep * 42f);
             rolled.localRotation = Quaternion.Euler(run * -8f, 0f, Mathf.Sin(age * (happy ? 9f : 1.6f) + 1f) * (happy ? 8f : 2f) - sleep * 12f + (happy ? 10f : 0f));
         }
+
+        protected override void Fall()
+        {
+            base.Fall();
+            Blow(tall, Quaternion.Euler(-30f, 0f, 42f), Quaternion.Euler(-4f, 0f, 2f + Flutter(0f) * 9f));
+            Blow(rolled, Quaternion.Euler(-10f, 0f, -22f), Quaternion.Euler(0f, 0f, 38f + Flutter(1f) * 12f));
+        }
     }
 }

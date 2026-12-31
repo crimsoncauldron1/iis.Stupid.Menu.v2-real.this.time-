@@ -218,7 +218,7 @@ namespace iiMenu.Modules.Classes.Pets
         protected override void Pose(float delta)
         {
             base.Pose(delta);
-            fly = Mathf.MoveTowards(fly, (run > 0.25f || happy) && held < 0.5f ? 1f : 0f, delta * 4f);
+            fly = Mathf.MoveTowards(fly, (run > 0.25f || happy || air > 0.3f) && held < 0.5f ? 1f : 0f, delta * (air > 0.3f ? 8f : 4f));
             Vector3 lift = V(0f, fly * (0.05f + Mathf.Sin(age * 5f) * 0.008f), 0f);
             body.localPosition += lift;
             body.localRotation *= Quaternion.Euler(fly * run * 24f, 0f, 0f);
@@ -235,6 +235,22 @@ namespace iiMenu.Modules.Classes.Pets
                 wings[i].localRotation = Quaternion.Euler(0f, side * 14f, 0f) * Quaternion.Euler(0f, 0f, side * (Mathf.Sin(age * 15f) * 26f - 4f));
                 ears[i].localRotation = Quaternion.Euler(0f, 0f, side * -(sleep * 6f + Mathf.Pow(Mathf.Max(0f, Mathf.Sin(age * 1.3f + i)), 30f) * 7f));
             }
+        }
+
+        protected override void Fall()
+        {
+            Tumble(Quaternion.Euler(8f, 0f, 0f), Quaternion.Euler(16f + Mathf.Sin(age * 2.9f) * 5f, 0f, Mathf.Sin(age * 2.1f) * 9f));
+            Blow(head, Quaternion.Euler(-14f, 0f, 0f), Quaternion.Euler(-6f, 0f, 0f));
+            Blow(tail, Quaternion.Euler(-18f, 0f, 0f), Quaternion.Euler(20f + Flutter(0f) * 4f, Mathf.Sin(age * 2.4f) * 10f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f, beat = Mathf.Sin(age * 24f) * 32f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 20f), Quaternion.Euler(0f, 0f, side * (78f + Mathf.Sin(age * 5f + i) * 6f)));
+                Dangle(i, Quaternion.Euler(18f, 0f, side * 4f), Quaternion.Euler(14f + Mathf.Sin(age * 5f + i * 2f) * 9f, 0f, side * 9f));
+                Quaternion spread = Quaternion.Euler(0f, side * 14f, 0f);
+                Blow(wings[i], spread * Quaternion.Euler(0f, 0f, side * beat), spread * Quaternion.Euler(0f, 0f, side * (20f + Flutter(i) * (3f + panic * 4f))));
+            }
+            Land();
         }
     }
 }

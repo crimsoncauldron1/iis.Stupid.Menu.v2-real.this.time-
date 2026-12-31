@@ -116,6 +116,7 @@ namespace iiMenu.Libraries.Networking
             ManagerRegistry.NetworkSystem.OnPlayerJoined += CheckPlayerFriends;
 
             ManagerRegistry.NetworkingClient.EventReceived += EventReceived;
+            ManagerRegistry.NetworkingClient.EventReceived += AnimeNet.Receive;
         }
 
         private static Material starMaterial;
@@ -152,6 +153,7 @@ namespace iiMenu.Libraries.Networking
 
             UpdateGuns();
             ToyNet.Update();
+            AnimeNet.Update();
 
             List<VRRig> toRemoveRigs = new List<VRRig>();
 

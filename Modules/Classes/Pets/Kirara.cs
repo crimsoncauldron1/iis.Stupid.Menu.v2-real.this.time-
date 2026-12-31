@@ -158,14 +158,14 @@ namespace iiMenu.Modules.Classes.Pets
 
             Part Leg(bool front)
             {
-                Part leg = new Part { name = "Leg", center = V(0f, -0.04f, 0f), columns = 24, rows = 20, size = 128, line = ink };
+                Part leg = new Part { name = "Leg", center = V(0f, -0.04f, 0f), columns = 24, rows = 20, size = 192, line = ink };
                 leg.shape = p => Join(Limb(p, Vector3.zero, V(0f, -0.068f, 0f), front ? 0.019f : 0.022f, 0.0112f), Oval(p, V(0f, -0.0755f, 0.006f), V(0.0132f, 0.0098f, 0.018f)), 0.01f);
                 leg.paint = (p, n) =>
                 {
                     float around = Mathf.Atan2(p.x, p.z) * 0.015f, sock = p.y + 0.052f - Mathf.Abs(around) * 0.12f;
                     if (front)
                         sock = Mathf.Min(sock, Stroke(Mathf.Abs(around), p.y, 0.04f, -0.029f, 0.004f, -0.044f, 0.005f, 0.0012f));
-                    return Over(Fur(-n.y - 0.5f), black, Fill(sock));
+                    return Beans(Over(Fur(-n.y - 0.5f), black, Fill(sock)), C(206, 146, 138), p, n, 0.006f, 0.0132f);
                 };
                 return leg;
             }

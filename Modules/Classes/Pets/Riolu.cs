@@ -110,5 +110,15 @@ namespace iiMenu.Modules.Classes.Pets
                 locks[i].localRotation = Quaternion.Euler(run * 48f + Mathf.Sin(age * 1.6f + i) * 4f + swing * 10f, 0f, side * (6f + run * 22f + (happy ? 40f + Mathf.Sin(age * 12f) * 18f : 0f) + touched * side * 0.6f));
             }
         }
+
+        protected override void Fall()
+        {
+            base.Fall();
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(locks[i], Quaternion.Euler(6f, 0f, side * 2f), Quaternion.Euler(0f, 0f, side * (128f + Flutter(i) * 16f)));
+            }
+        }
     }
 }

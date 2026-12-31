@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/AnimeArt.cs
+ * ii's Stupid Menu  Modules/Classes/Anime/AnimeArt.cs
  * A mod menu for Gorilla Tag with over 1000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software

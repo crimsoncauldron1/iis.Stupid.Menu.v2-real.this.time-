@@ -26,7 +26,7 @@ namespace iiMenu.Modules.Classes.Pets
 {
     public sealed class Cubchoo : TwoLegPet
     {
-        private Transform drop;
+        private Transform snot;
 
         public Cubchoo(Transform holder) : base(holder) { }
 
@@ -92,16 +92,23 @@ namespace iiMenu.Modules.Classes.Pets
             base.Build(parts);
             Pair(parts[5], skull, V(0.064f, 0.032f, -0.008f), V(0f, 14f, -20f));
             Add(parts[6], Joint("Nose", skull, V(0f, 0.004f, 0.082f)));
-            drop = Joint("Snot", skull, V(0.006f, -0.002f, 0.09f));
-            Add(parts[7], drop);
+            snot = Joint("Snot", skull, V(0.006f, -0.002f, 0.09f));
+            Add(parts[7], snot);
         }
 
         protected override void Pose(float delta)
         {
             base.Pose(delta);
             float sniff = Mathf.Repeat(age, 6f) < 0.5f ? Mathf.Sin(Mathf.Repeat(age, 6f) * 2f * Mathf.PI) : 0f, stretch = 1f + breath * 0.08f - sniff * 0.65f;
-            drop.localRotation = Quaternion.Inverse(head.localRotation) * Quaternion.Euler(run * 22f + swing * 14f - 6f, 0f, Mathf.Sin(age * 1.7f) * 5f);
-            drop.localScale = V(1f, stretch, 1f);
+            snot.localRotation = Quaternion.Inverse(head.localRotation) * Quaternion.Euler(run * 22f + swing * 14f - 6f, 0f, Mathf.Sin(age * 1.7f) * 5f);
+            snot.localScale = V(1f, stretch, 1f);
+        }
+
+        protected override void Fall()
+        {
+            base.Fall();
+            Blow(snot, Quaternion.identity, Quaternion.Euler(-128f + Flutter(0f) * 10f, 0f, Flutter(1f) * 12f));
+            snot.localScale = V(1f, Mathf.Lerp(snot.localScale.y, 1.3f + Flutter(2f) * 0.15f, air), 1f);
         }
     }
 }

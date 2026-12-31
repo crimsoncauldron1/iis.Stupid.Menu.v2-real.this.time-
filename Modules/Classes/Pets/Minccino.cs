@@ -39,6 +39,7 @@ namespace iiMenu.Modules.Classes.Pets
         protected override Vector3 LegAt => V(0.021f, 0.018f, 0.004f);
         protected override float SitDrop => 0.008f;
         protected override float ArmOut => 52f;
+        protected override float ArmsUp => 88f;
 
         protected override Part[] Sculpt()
         {
@@ -109,6 +110,16 @@ namespace iiMenu.Modules.Classes.Pets
             {
                 float side = i == 0 ? -1f : 1f, flick = Mathf.Max(0f, Mathf.Sin(age * 0.9f + i * 2f) - 0.96f) * 260f;
                 ears[i].localRotation = Quaternion.Euler(-4f - run * 20f - sleep * 14f, 0f, side * (-36f - sleep * 38f + (happy ? 12f : 0f) + flick));
+            }
+        }
+
+        protected override void Fall()
+        {
+            base.Fall();
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(ears[i], Quaternion.Euler(-18f, 0f, side * -74f), Quaternion.Euler(-4f, 0f, side * (-14f + Flutter(i) * 9f)));
             }
         }
     }

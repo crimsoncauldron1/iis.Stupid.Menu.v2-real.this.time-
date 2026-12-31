@@ -117,5 +117,24 @@ namespace iiMenu.Modules.Classes.Pets
                 arms[i].localScale = V(-side, 1f + (happy ? 0.45f + wave : 0f) + held * 0.2f, 1f);
             }
         }
+
+        // He makes himself wide and flat like a parachute
+        protected override void Fall()
+        {
+            float open = air * drop, sway = Mathf.Sin(age * 2.7f);
+            Tumble(Quaternion.Euler(-6f, 0f, 0f), Quaternion.Euler(Mathf.Sin(age * 2.1f) * 5f, 0f, sway * 11f));
+            head.localScale = Vector3.Lerp(Vector3.Lerp(head.localScale, V(0.88f, 1.28f, 0.88f), air), V(1.75f + Flutter(0f) * 0.03f, 0.72f, 1.6f), open);
+            Blow(tail, Quaternion.Euler(-30f, 0f, 0f), Quaternion.Euler(20f, 0f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 12f), Quaternion.Euler(0f, 0f, side * (112f + Flutter(i) * 7f)));
+                arms[i].localPosition = V(side * ArmAt.x * (1f + open * 0.6f), ArmAt.y, ArmAt.z);
+                arms[i].localScale = V(-side, Mathf.Lerp(arms[i].localScale.y, 1.4f, air), 1f);
+                Dangle(i, Quaternion.Euler(10f, 0f, side * 2f), Quaternion.Euler(sway * 12f + Flutter(i + 1f) * 5f, 0f, side * 4f - sway * 8f));
+                legs[i].localScale = V(-side, Mathf.Lerp(legs[i].localScale.y, 1.35f, air), 1f);
+            }
+            Land();
+        }
     }
 }

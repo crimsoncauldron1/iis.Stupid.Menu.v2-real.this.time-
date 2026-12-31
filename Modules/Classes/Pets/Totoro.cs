@@ -28,6 +28,9 @@ namespace iiMenu.Modules.Classes.Pets
     public sealed class Totoro : TwoLegPet
     {
         private readonly Transform[] ears = new Transform[2];
+        private static readonly Vector3 LeafAt = V(0f, 0.055f, 0.006f);
+        private static readonly Quaternion LeafTurn = Quaternion.Euler(8f, 62f, 0f);
+        private Transform leaf;
 
         public Totoro(Transform holder) : base(holder) { }
 
@@ -168,8 +171,8 @@ namespace iiMenu.Modules.Classes.Pets
                 Add(parts[8], hairs);
                 hairs.GetChild(0).gameObject.SetActive(false);
             }
-            Transform leaf = Joint("Leaf", skull, V(0f, 0.055f, 0.006f));
-            leaf.localRotation = Quaternion.Euler(8f, 62f, 0f);
+            leaf = Joint("Leaf", skull, LeafAt);
+            leaf.localRotation = LeafTurn;
             Add(parts[7], leaf);
         }
 
@@ -180,6 +183,24 @@ namespace iiMenu.Modules.Classes.Pets
                 legs[i].localRotation = Quaternion.Slerp(legs[i].localRotation, Quaternion.Euler(-14f, (i == 0 ? -1f : 1f) * 16f, 0f), Mathf.Max(sit, sleep) * (1f - held));
             for (int i = 0; i < 2; i++)
                 ears[i].localRotation = Quaternion.Euler(run * -16f, 0f, (i == 0 ? 1f : -1f) * (9f + sleep * 22f + (happy ? Mathf.Sin(age * 13f) * 7f : Mathf.Pow(Mathf.Max(0f, Mathf.Sin(age * 1.1f + i * 2f)), 24f) * 12f)));
+        }
+
+        // He spins down under his leaf, which has grown into an umbrella
+        protected override void Fall()
+        {
+            float open = air * drop, sway = Mathf.Sin(age * 2.2f);
+            Tumble(Quaternion.Euler(-5f, 0f, 0f), Quaternion.Euler(Mathf.Sin(age * 1.7f) * 4f, 0f, sway * 8f));
+            leaf.localScale = Vector3.one * (1f + open * 2.4f);
+            leaf.localPosition = LeafAt + V(0f, open * 0.055f, 0f);
+            leaf.localRotation = Quaternion.Slerp(LeafTurn, Quaternion.Euler(0f, 90f + sway * 14f, 0f), open);
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 14f), Quaternion.Euler(0f, 0f, side * (150f + Flutter(i) * 3f)));
+                Dangle(i, Quaternion.Euler(8f, 0f, 0f), Quaternion.Euler(sway * 14f, 0f, side * 8f));
+                Blow(ears[i], Quaternion.Euler(-14f, 0f, side * -20f), Quaternion.Euler(0f, 0f, side * (-6f + Flutter(i) * 5f)));
+            }
+            Land();
         }
     }
 }

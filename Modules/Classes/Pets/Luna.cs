@@ -131,11 +131,11 @@ namespace iiMenu.Modules.Classes.Pets
 
             Part Leg(bool front)
             {
-                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 28, rows = 24, size = 96, line = ink };
+                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 28, rows = 24, size = 192, line = ink };
                 leg.shape = p => Join(Limb(p, Vector3.zero, V(0f, -0.09f, 0f), front ? 0.0175f : 0.022f, 0.0105f), Oval(p, V(0f, -0.103f, 0.006f), V(0.0145f, 0.01f, 0.0195f)), 0.012f);
                 leg.paint = (p, n) =>
                 {
-                    Color color = Over(Coat(n), C(206, 142, 140), Mathf.Clamp01(-n.y * 4f - 2.8f) * Mathf.Clamp01((-p.y - 0.1f) * 200f));
+                    Color color = Beans(Coat(n), C(206, 142, 140), p, n, 0.006f, 0.0145f);
                     if (p.z > 0.014f && p.y < -0.095f)
                         foreach (float x in new[] { -0.005f, 0.005f })
                             color = Over(color, ink, Fill(Stroke(p.x, p.y, x, -0.099f, x, -0.11f, 0.0004f, 0.0007f)));

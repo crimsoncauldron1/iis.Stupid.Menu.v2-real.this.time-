@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/ToyNet.cs
+ * ii's Stupid Menu  Modules/Classes/Toys/ToyNet.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -36,7 +36,7 @@ namespace iiMenu.Modules.Classes
     /// <summary>Shares the weapons, explosions, props, tank and monsters with friends in the room. Everything is run by whoever spawned it, and friends get a copy that follows along.</summary>
     public static class ToyNet
     {
-        private const string User = "Friends";
+        public const string User = "Friends";
         private const byte Version = 1;
         private const float SendInterval = 0.1f;
         private const int MostHunters = 20, MostProps = 40, MostShots = 30, MostAnime = 12, MostPackets = 30, MostBlasts = 12, LargestPacket = 8192;
@@ -524,7 +524,7 @@ namespace iiMenu.Modules.Classes
                     Vector3 position = ReadPoint(reader);
                     Quaternion rotation = ReadRotation(reader);
                     float size = ReadNumber(reader, 0.05f, 14f);
-                    if (!Enum.IsDefined(typeof(AnimeMoment), moment) || ++friend.moments > MostBlasts)
+                    if (!Enum.IsDefined(typeof(AnimeMoment), moment) || AnimeNet.Shows(friend.actor) || ++friend.moments > MostBlasts)
                         return true;
                     World();
                     AnimeFx.Play((AnimeMoment)moment, position, rotation, size, true);
@@ -546,6 +546,13 @@ namespace iiMenu.Modules.Classes
                 return;
             if ((AnimeKind)kind != AnimeKind.Rubber)
                 size = Mathf.Min(size, 6f);
+            if (AnimeNet.Shows(friend.actor))
+            {
+                if (friend.anime.TryGetValue(id, out AnimeThing twin))
+                    AnimeFx.Remove(ref twin);
+                friend.anime.Remove(id);
+                return;
+            }
 
             if (!friend.anime.TryGetValue(id, out AnimeThing thing) || !thing.Alive)
             {

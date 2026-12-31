@@ -198,7 +198,7 @@ namespace iiMenu.Modules.Classes.Pets
                     }
                     if (p.y > -0.08f)
                         return Coat(n);
-                    Color color = Pale(n);
+                    Color color = Beans(Pale(n), C(84, 80, 100), p, n, 0.009f, 0.0215f, Paw.Dog);
                     if (p.z < 0.012f)
                         return color;
                     float toe = Mathf.Abs(Mathf.Repeat(p.x / 0.0105f + 0.5f, 1f) - 0.5f) * 0.0105f;

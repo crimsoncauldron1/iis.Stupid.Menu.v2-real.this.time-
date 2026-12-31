@@ -43,6 +43,20 @@ namespace iiMenu.Modules.Classes.Pets
         protected override float SitDrop => Stud * 1.5f;
         protected override float ArmOut => 1f;
 
+        /// <summary>Limbs of blocks have no joints, so they stay stiff and only turn.</summary>
+        protected void Stiff(Quaternion rising, Quaternion falling, float arm, float leg, float shake)
+        {
+            Tumble(rising, falling);
+            Blow(head, Quaternion.Euler(-16f, 0f, 0f), Quaternion.Euler(20f, 0f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f, beat = Mathf.Sin(flail + i * Mathf.PI) * shake * (0.4f + panic * 0.6f);
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 6f), Quaternion.Euler(beat, 0f, side * arm));
+                Dangle(i, Quaternion.identity, Quaternion.Euler(-beat, 0f, side * leg));
+            }
+            Land();
+        }
+
         protected static Part Torso(Color color) => Box("Body", V(0f, Stud * 3f, 0f), V(Stud * 2f, Stud * 2f, Stud), color);
         protected static Part Arm(Color color) => Box("Arm", V(0f, Stud * -0.75f, 0f), V(Stud, Stud * 2f, Stud) * 0.98f, color);
         protected static Part Leg(Color color) => Box("Leg", V(0f, Stud * -1f, 0f), V(Stud, Stud * 2f, Stud) * 0.98f, color);
@@ -78,6 +92,7 @@ namespace iiMenu.Modules.Classes.Pets
         public Blocky(Transform holder) : base(holder) { }
 
         protected override Vector3 HeadAt => V(0f, Stud * 0.55f, 0f);
+        protected override void Fall() => Stiff(Quaternion.identity, Quaternion.Euler(-18f, 0f, 0f), 40f, 6f, 38f);
 
         protected override Part[] Sculpt() => new[] { Box("Head", Vector3.zero, Vector3.one * (Stud * 1.1f), Color.white), Torso(Color.white), null, null, Leg(Color.white) };
     }
@@ -118,5 +133,8 @@ namespace iiMenu.Modules.Classes.Pets
             };
             return new[] { head, Torso(C(13, 105, 172)), null, Arm(yellow), Leg(C(164, 189, 71)) };
         }
+
+        // Falls the classic way, with both arms straight up
+        protected override void Fall() => Stiff(Quaternion.Euler(-6f, 0f, 0f), Quaternion.Euler(Mathf.Sin(age * 3.7f) * 12f, Mathf.Sin(age * 1.9f) * 30f * panic, Mathf.Sin(age * 2.9f) * 12f), 180f, 10f, 16f);
     }
 }

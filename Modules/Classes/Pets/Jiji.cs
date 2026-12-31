@@ -141,7 +141,7 @@ namespace iiMenu.Modules.Classes.Pets
 
             Part Leg(bool front)
             {
-                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 28, rows = 28, size = 96, line = line };
+                Part leg = new Part { name = "Leg", center = V(0f, -0.05f, 0f), columns = 28, rows = 28, size = 192, line = line };
                 leg.shape = p =>
                 {
                     float d = Join(Limb(p, V(0f, 0f, 0f), V(0f, -0.1f, 0f), front ? 0.019f : 0.018f, 0.0135f), Oval(p, V(0f, -0.103f, 0.005f), V(0.0168f, 0.0125f, 0.021f)), 0.01f);
@@ -150,7 +150,7 @@ namespace iiMenu.Modules.Classes.Pets
                 leg.paint = (p, n) =>
                 {
                     float toes = Mathf.Max(0.02f - p.z + Mathf.Abs(p.x) * 0.5f, Mathf.Max(p.y + 0.096f, Mathf.Abs(Mathf.Abs(p.x) - 0.0055f) - 0.0007f));
-                    return Over(Over(Coat(n), shade, Mathf.Clamp01(-p.x * 30f - 0.1f)), line, Fill(toes));
+                    return Beans(Over(Over(Coat(n), shade, Mathf.Clamp01(-p.x * 30f - 0.1f)), line, Fill(toes)), C(132, 98, 112), p, n, 0.005f, 0.0168f);
                 };
                 return leg;
             }

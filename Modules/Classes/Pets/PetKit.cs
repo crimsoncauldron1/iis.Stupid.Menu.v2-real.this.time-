@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/PetKit.cs
+ * ii's Stupid Menu  Modules/Classes/Pets/PetKit.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -45,16 +45,23 @@ namespace iiMenu.Modules.Classes
 
         /// <summary>Seconds alive, meters a second at size 1, and the walk cycle in radians.</summary>
         protected float age, pace, stride;
-        /// <summary>From 0 to 1: how much it runs, sits, sleeps, is held, and is held by the scruff.</summary>
-        protected float run, sit, sleep, held, scruffed;
+        /// <summary>From 0 to 1: how much it moves its legs, runs, sits, sleeps, is held, and is held by the scruff.</summary>
+        protected float walk, run, sit, sleep, held, scruffed;
         /// <summary>Swing is the walk from -1 to 1, breath goes from -1 to 1, and touched is how far it leans into a hand, in degrees.</summary>
         protected float swing, breath, touched;
         protected bool happy;
+        /// <summary>From 0 to 1: how much it is in the air, 0 on the way up to 1 on the way down, and how scared it is by the speed.</summary>
+        protected float air, drop, panic;
+        /// <summary>How flat a landing presses it, below 0 while it springs back, how far it staggers in degrees, and the beat it flails to in radians.</summary>
+        protected float squash, stagger, flail;
 
         private readonly List<MeshRenderer> painted = new List<MeshRenderer>();
         private Color tint = Color.white;
         private Vector3 last;
         private float rest, happyUntil, touchUntil, lean, cuddled, snoreAt;
+        private float sink, slowSink, deepest, frame, leash, lastTilt, level, straight, tiltedAt, steppedAt, deeperAt, thrownUntil, blindUntil, sureAt, freeAt, landedAt = float.MinValue, hit;
+        private float speedNow, speedLate, freeNow, freeLate, thrown, steep;
+        private bool aloft;
         private bool built;
 
         protected SculptedPet(Transform holder)
@@ -74,9 +81,16 @@ namespace iiMenu.Modules.Classes
         protected abstract Part[] Sculpt();
         protected abstract void Build(Part[] parts);
         protected abstract void Pose(float delta);
+        /// <summary>Goes over what Pose did while it is on a shoulder or a head.</summary>
+        protected virtual void Ride() { }
+        /// <summary>Whether it lies on a shoulder and does not sit.</summary>
+        protected virtual bool Lies => false;
+        /// <summary>Whether it has a pose for falling. Fall then goes over what Pose did, while it is in the air and when it lands.</summary>
+        protected virtual bool Falls => false;
+        protected virtual void Fall() { }
 
         /// <summary>0 is awake, 1 is eyes closed and 2 is happy.</summary>
-        protected virtual int Look => happy || cuddled > 0.5f ? 2 : sleep > 0.5f || Mathf.Repeat(age, 3.7f) < 0.13f ? 1 : 0;
+        protected virtual int Look => age < landedAt + 0.3f && hit > 0.3f ? 1 : air > 0.5f ? 0 : happy || cuddled > 0.5f ? 2 : sleep > 0.5f || Mathf.Repeat(age, 3.7f) < 0.13f ? 1 : 0;
         protected virtual float StepRate => 6f + pace * 4f;
 
         public override Vector3 Scruff => (chest != null ? chest : holder).TransformPoint(ScruffPoint);
@@ -132,28 +146,43 @@ namespace iiMenu.Modules.Classes
                 }
                 Build(model.Result);
                 built = true;
+                last = holder.position;
             }
 
+            if (Perch != 0)
+                (aloft, air, squash, stagger, sink, slowSink) = (false, Mathf.MoveTowards(air, 0f, delta * 6f), 0f, 0f, 0f, 0f);
+            else if (Falls)
+                WatchFall(holder.position - last, delta, size);
+            if (Perch != 0)
+                last = holder.position;
             float speed = (holder.position - last).magnitude / Mathf.Max(delta, 0.001f) / Mathf.Max(size, 0.1f);
             last = holder.position;
             age += delta;
             pace = Mathf.Lerp(pace, speed > 20f ? 0f : speed, 1f - Mathf.Exp(-10f * delta));
             // How far it is tipped back tells how it is held, by the ribs or by the scruff
             float ribs = Mathf.Cos((90f + RibsTilt) * Mathf.Deg2Rad), scruff = Mathf.Cos((90f + ScruffTilt) * Mathf.Deg2Rad), middle = (ribs + scruff) * 0.5f;
-            held = Mathf.InverseLerp(0.25f, 0.65f, holder.forward.y);
-            scruffed = Mathf.Lerp(scruffed, Mathf.InverseLerp(middle - 0.03f, middle + 0.03f, holder.forward.y), 1f - Mathf.Exp(-10f * delta));
+            float tip = Perch != 0 ? 0f : holder.forward.y;
+            held = Mathf.InverseLerp(0.25f, 0.65f, tip);
+            scruffed = Mathf.Lerp(scruffed, Mathf.InverseLerp(middle - 0.03f, middle + 0.03f, tip), 1f - Mathf.Exp(-10f * delta));
             cuddled = held > 0.5f && scruffed < 0.5f ? cuddled + delta : 0f;
-            pace *= 1f - held;
-            rest = pace > 0.15f || held > 0f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
+            pace *= (1f - held) * (1f - air);
+            rest = pace > 0.05f || held > 0f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
+            rest = Settle(rest, delta);
             touched = Mathf.Lerp(touched, age < touchUntil ? lean : 0f, 1f - Mathf.Exp(-8f * delta));
             happy = age < happyUntil;
             run = Mathf.Clamp01(pace / 1.5f);
             sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f);
-            sit = Mathf.SmoothStep(0f, 1f, (rest - 1.2f) * 2f) * (1f - sleep);
-            stride += delta * StepRate * run;
-            swing = Mathf.Sin(stride) * run;
+            sit = Mathf.SmoothStep(0f, 1f, (rest - 1.2f) * 2f) * (1f - sleep) * (Lies ? 1f - perched : 1f);
+            // A big pet covers little of its own size per second and still has to lift its legs
+            walk = Mathf.Clamp01(pace / 0.3f);
+            stride += delta * StepRate * walk;
+            swing = Mathf.Sin(stride) * walk;
             breath = Mathf.Sin(age * (sleep > 0.5f ? 1.6f : 2.6f));
             Pose(delta);
+            if (perched > 0f)
+                Ride();
+            if (air > 0f || squash != 0f)
+                Fall();
 
             if (faceRenderer != null)
             {
@@ -167,6 +196,114 @@ namespace iiMenu.Modules.Classes
             snoreAt = age + 2.2f;
             ToyWorld.Say(holder.position + Vector3.up * (0.45f * size), "z", Color.white, 0.5f);
         }
+
+        /// <summary>
+        /// Works out from the way the holder moves whether it is in the air. Its owner sees gravity in every single frame.
+        /// Other players only get a rough path, there it falls if it was let go or drops steeper than any stairs.
+        /// </summary>
+        private void WatchFall(Vector3 moved, float delta, float size)
+        {
+            float gravity = -Physics.gravity.y, step = Mathf.Max(delta, 0.001f), speed = moved.magnitude / step, lastFrame = frame, tilt = Vector3.Angle(holder.up, Vector3.up);
+            // The same fall looks slower on something big, by the root of its size
+            float heft = Mathf.Sqrt(Mathf.Max(size, 0.1f));
+            frame = step;
+            if (speed > 20f + 3f * Mathf.Abs(sink))
+            {
+                blindUntil = age + 0.25f;
+                steppedAt = age;
+            }
+            else
+            {
+                sink = Mathf.Lerp(sink, moved.y / step, 1f - Mathf.Exp(-20f * delta));
+                slowSink = Mathf.Lerp(slowSink, sink, 1f - Mathf.Exp(-10f * delta));
+            }
+
+            // The holder may have been moved before or after this in the frame, so both frame times are tried
+            bool sure = Pulled(moved.y / step, step, gravity, ref speedNow, ref freeNow) | Pulled(moved.y / Mathf.Max(lastFrame, 0.001f), lastFrame, gravity, ref speedLate, ref freeLate);
+            // Once it is let go it straightens up at once and stays that way. Nobody holds it that still, not even while they jump
+            leash *= Mathf.Exp(-7f * delta);
+            if (tilt > leash + 0.5f)
+            {
+                leash = tilt;
+                tiltedAt = age;
+            }
+            if (tilt > 22f)
+                thrownUntil = age + 0.6f;
+            // DropPet turns it upright by 10 a second, and in a hand it only gets there by chance for a frame or two
+            level = tilt < 0.3f || Mathf.Abs(Straightens(step) - 10f) < 1.5f || Mathf.Abs(Straightens(Mathf.Max(lastFrame, 0.001f)) - 10f) < 1.5f ? level + step : 0f;
+            straight = tilt < 0.5f ? straight + step : 0f;
+            lastTilt = tilt;
+            sure &= level > 0.045f;
+            bool blind = age < blindUntil, loose = age > tiltedAt + 0.045f;
+
+            float Straightens(float time) => Mathf.Log(Mathf.Max(lastTilt, 0.01f) / Mathf.Max(tilt, 0.01f)) / time;
+
+            if (!loose)
+            {
+                aloft = false;
+                thrown = steep = 0f;
+            }
+            else if (!aloft)
+            {
+                float across = new Vector2(moved.x, moved.z).magnitude / step, pull = (slowSink - sink) * 10f;
+                bool drops = sink < -1f && pull > 1f, released = age > tiltedAt + 0.2f && age < thrownUntil && (drops || sink > 1.2f), stepped = age < steppedAt + 0.9f && steppedAt > 0f && drops && across < -0.8f * sink;
+                thrown = !blind && (released || stepped) ? thrown + delta : 0f;
+                steep = !blind && straight > 0.1f && slowSink < -1.5f && across < -0.25f * sink && pull > gravity * 0.3f && pull < gravity * 1.9f ? steep + delta : 0f;
+                if (sure || thrown > 0.05f || steep > 0.12f)
+                {
+                    aloft = true;
+                    sureAt = age;
+                    freeAt = sure ? age : float.MinValue;
+                    deepest = 0f;
+                    deeperAt = age;
+                }
+            }
+            else
+            {
+                if (sure)
+                    freeAt = age;
+                if (sink < deepest || blind)
+                    deeperAt = age;
+                deepest = Mathf.Min(deepest, sink);
+                if (sure || blind || freeAt == float.MinValue && deepest > -1f && sink > 0.8f || sink < Mathf.Min(-1f, deepest * 0.35f) && age < Mathf.Max(freeAt, deeperAt) + 0.3f)
+                    sureAt = age;
+                // A rough path stands still for a moment at the top of a throw
+                if (age > sureAt + (freeAt == float.MinValue && deepest > -1.5f ? 0.3f : 0.06f))
+                {
+                    aloft = false;
+                    thrownUntil = 0f;
+                    if (deepest < -1f)
+                    {
+                        hit = Mathf.InverseLerp(0.5f, 8f, -deepest / heft);
+                        landedAt = age;
+                    }
+                }
+            }
+
+            air = Mathf.MoveTowards(Mathf.Lerp(air, aloft ? 1f : 0f, 1f - Mathf.Exp((aloft ? -14f : -20f) * delta)), aloft ? 1f : 0f, delta * 0.2f);
+            drop = Mathf.Lerp(drop, air < 0.05f ? sink < 0.3f ? 1f : 0f : Mathf.InverseLerp(0.8f, -0.8f, sink), 1f - Mathf.Exp(-14f * delta));
+            panic = Mathf.Lerp(panic, aloft ? Mathf.InverseLerp(2f, 9f, -slowSink / heft) : 0f, 1f - Mathf.Exp(-8f * delta));
+            flail += delta * (13f + panic * 12f);
+            float since = age - landedAt;
+            bool shaken = since < 0.7f && loose;
+            squash = shaken ? hit * 0.55f * Mathf.Exp(-7f * since) * Mathf.Sin(since * 15.7f) : 0f;
+            stagger = shaken ? hit * 16f * Mathf.Exp(-4f * since) * Mathf.Sin(since * 13.5f) * Mathf.Clamp01((0.7f - since) * 5f) : 0f;
+            if (aloft)
+                rest = 0f;
+        }
+
+        private static bool Pulled(float speed, float step, float gravity, ref float before, ref float time)
+        {
+            time = gravity > 1f && Mathf.Abs(before - speed - gravity * step) < gravity * step * 0.07f ? time + step : 0f;
+            before = speed;
+            return time > Mathf.Max(0.045f, step * 2.5f);
+        }
+
+        /// <summary>Lets the wind of a fall turn a joint: one way while it goes up, another while it comes down.</summary>
+        protected void Blow(Transform joint, Quaternion rising, Quaternion falling) => joint.localRotation = Quaternion.Slerp(joint.localRotation, Quaternion.Slerp(rising, falling, drop), air);
+
+        /// <summary>A quick flutter from -1 to 1. Each number gets its own.</summary>
+        protected float Flutter(float number) => Mathf.Sin(flail * 1.6f + number * 2.3f);
 
         public static void Forget() => models.Clear();
 
@@ -400,6 +537,9 @@ namespace iiMenu.Modules.Classes
                 legs[i].localScale = V(-side, front ? 1f + sit * 0.2f : 1f - sit * 0.45f, 1f);
             }
         }
+
+        protected override bool Lies => true;
+        protected override void Ride() => PetPerch.Drape(perched, sleep, age, body, Hips + Vector3.down * SleepDrop, head, legs);
     }
 
     /// <summary>Walks on two legs. Parts go in the order head, body, tail (or null), arm, leg. Arms and legs are made for its left side and hang down.</summary>
@@ -427,6 +567,19 @@ namespace iiMenu.Modules.Classes
         /// <summary>How far the arms hang away from the body, in degrees.</summary>
         protected virtual float ArmOut => 14f;
         protected virtual float Wag => 13f;
+        protected override void Ride()
+        {
+            for (int i = 0; i < 2; i++)
+                legs[i].localRotation = Quaternion.Slerp(legs[i].localRotation, Quaternion.Euler(-55f + Mathf.Sin(age * 1.7f + i * 1.3f) * 7f * (1f - sleep), i == 0 ? -12f : 12f, 0f), perched);
+        }
+
+        protected override bool Falls => true;
+        /// <summary>How far the arms fly up in a fall and how much they and the legs are thrown about, in degrees.</summary>
+        protected virtual float ArmsUp => 125f;
+        protected virtual float Flail => 26f;
+        protected virtual float Kick => 34f;
+        /// <summary>How far the wind lifts the tail.</summary>
+        protected virtual float TailUp => 30f;
 
         protected override void Build(Part[] parts)
         {
@@ -468,6 +621,55 @@ namespace iiMenu.Modules.Classes
                 arms[i].localRotation = Quaternion.Euler(side * swing * 45f - low * 20f, 0f, side * raise);
                 legs[i].localPosition = V(side * LegAt.x, LegAt.y, LegAt.z) + lift;
                 legs[i].localRotation = Quaternion.Euler(-side * swing * 45f - low * 82f * (1f - held) - held * (tip * 0.6f + Mathf.Sin(age * 2f + i * 2f) * 6f), low * side * 14f, 0f);
+                legs[i].localScale = V(-side, 1f, 1f);
+            }
+        }
+
+        protected override void Fall()
+        {
+            float wild = 0.45f + panic * 0.55f;
+            Tumble(Quaternion.Euler(-8f, 0f, 0f), Quaternion.Euler(-10f + Mathf.Sin(age * 5.3f) * 16f * wild, Mathf.Sin(age * 2.7f) * 24f * panic, Mathf.Sin(age * 4.1f) * 17f * wild));
+            Blow(head, Quaternion.Euler(-14f, 0f, 0f), Quaternion.Euler(12f, Flutter(4f) * 7f * wild, Mathf.Sin(age * 6.1f) * 8f * wild));
+            Blow(tail, Quaternion.Euler(TailUp * -0.6f, 0f, 0f), Quaternion.Euler(TailUp + Flutter(5f) * 7f, Flutter(6f) * 12f * wild, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f, beat = Mathf.Sin(flail + i * 2.6f), beat2 = Mathf.Cos(flail + i * 2.6f);
+                Blow(arms[i], Quaternion.Euler(12f, 0f, side * (ArmOut * 0.5f + 4f)), Quaternion.Euler(beat2 * Flail * wild, 0f, side * (ArmsUp + beat * Flail * wild)));
+                Dangle(i, Quaternion.Euler(14f + beat * 5f, 0f, side * 3f), Quaternion.Euler(-side * Mathf.Sin(flail * 0.8f) * Kick * wild - 8f, 0f, side * 15f));
+            }
+            Land();
+        }
+
+        /// <summary>Turns the whole body around its middle.</summary>
+        protected void Tumble(Quaternion rising, Quaternion falling)
+        {
+            Blow(body, rising, falling);
+            body.localPosition = Vector3.Lerp(body.localPosition, Ribs + body.localRotation * (Hips - Ribs), air);
+        }
+
+        /// <summary>Hangs a leg on the turned body, because the legs are not its children.</summary>
+        protected void Dangle(int i, Quaternion rising, Quaternion falling)
+        {
+            legs[i].localPosition = Vector3.Lerp(legs[i].localPosition, body.localPosition + body.localRotation * Vector3.Scale(body.localScale, V(i == 0 ? -LegAt.x : LegAt.x, LegAt.y, LegAt.z) - Hips), air);
+            Blow(legs[i], body.localRotation * rising, body.localRotation * falling);
+        }
+
+        /// <summary>Presses it flat on the floor, lets it spring back and stagger.</summary>
+        protected void Land()
+        {
+            if (squash == 0f)
+                return;
+            float wide = 1f + squash * 0.5f, flat = 1f - squash, hold = 1f - air;
+            Vector3 press = V(wide, flat, wide);
+            body.localPosition = Vector3.Scale(body.localPosition, V(1f, flat, 1f));
+            body.localScale = Vector3.Scale(body.localScale, press);
+            body.localRotation *= Quaternion.Euler(stagger * -0.4f, 0f, stagger);
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                legs[i].localPosition = Vector3.Scale(legs[i].localPosition, press);
+                legs[i].localScale = Vector3.Scale(legs[i].localScale, press);
+                arms[i].localRotation = Quaternion.Slerp(arms[i].localRotation, Quaternion.Euler(0f, 0f, side * (80f + stagger * side * 2f)), Mathf.Clamp01(Mathf.Abs(stagger) * 0.14f + squash * 2f) * hold);
             }
         }
     }

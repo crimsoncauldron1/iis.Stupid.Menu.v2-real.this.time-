@@ -111,5 +111,21 @@ namespace iiMenu.Modules.Classes.Pets
                 ears[i].localRotation = Quaternion.Euler(-6f - run * 26f - sleep * 16f, 0f, side * (-26f - sleep * 30f + (happy ? 10f : 0f) + flick));
             }
         }
+
+        protected override void Fall()
+        {
+            float sway = Mathf.Sin(age * 2.6f);
+            Tumble(Quaternion.Euler(-10f, 0f, 0f), Quaternion.Euler(66f + Mathf.Sin(age * 3.4f) * 6f, 0f, sway * 14f));
+            Blow(head, Quaternion.Euler(-12f, 0f, 0f), Quaternion.Euler(-46f, 0f, sway * -8f));
+            Blow(tail, Quaternion.Euler(-20f, 0f, 0f), Quaternion.Euler(-18f + Flutter(3f) * 6f, sway * 10f, 0f));
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Blow(arms[i], Quaternion.Euler(0f, 0f, side * 34f), Quaternion.Euler(0f, 0f, side * (96f + Flutter(i) * (3f + panic * 5f))));
+                Dangle(i, Quaternion.Euler(14f, 0f, side * 4f), Quaternion.Euler(8f + Flutter(i + 1f) * 4f, 0f, side * 34f));
+                Blow(ears[i], Quaternion.Euler(-24f, 0f, side * -58f), Quaternion.Euler(-34f, 0f, side * (-30f + Flutter(i) * 6f)));
+            }
+            Land();
+        }
     }
 }

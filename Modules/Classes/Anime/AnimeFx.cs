@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/AnimeFx.cs
+ * ii's Stupid Menu  Modules/Classes/Anime/AnimeFx.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -43,7 +43,8 @@ namespace iiMenu.Modules.Classes
         Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery, SpaceCore,
         Blocky, Noob, Pichu, Pikachu, Cubone, Vulpix, Minccino, Emolga, Poipole, Squirtle, Cubchoo, Dedenne,
         Buneary, Sprigatito, Riolu, Mimikyu, Eevee, Jigglypuff, Garfield, Perry, Jake, Gary,
-        Luna, Jiji, Happy, Kirara, Pochita, Akamaru, Appa, Totoro, Chopper, Ranga, RyoOhki, Ein
+        Luna, Jiji, Happy, Kirara, Pochita, Akamaru, Appa, Totoro, Chopper, Ranga, RyoOhki, Ein,
+        Note, Eyes
     }
 
     public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion, CoreHello, CoreFall, CoreLand, CoreLookUp, CoreNag, CoreFell, CoreTagged, CoreTag, CoreChased, CoreThrown }
@@ -56,6 +57,7 @@ namespace iiMenu.Modules.Classes
         public readonly bool Guest;
         public float SeenAt;
         public AnimePet Pet { get; private set; }
+        public PetVoice Voice { get; private set; }
         public Vector3 Position { get; private set; }
         public Quaternion Rotation { get; private set; } = Quaternion.identity;
         public float Size { get; private set; } = 1f;
@@ -72,6 +74,7 @@ namespace iiMenu.Modules.Classes
         private Vector3 wantPosition;
         private Quaternion wantRotation;
         private float wantSize, age, tick;
+        private bool led;
 
         public AnimeThing(AnimeKind kind, Vector3 position, Quaternion rotation, float size, bool guest)
         {
@@ -100,6 +103,18 @@ namespace iiMenu.Modules.Classes
             }
             else
                 Apply(position, rotation, size);
+        }
+
+        /// <summary>For the things of others that AnimeNet already moves smoothly.</summary>
+        public void Lead(Vector3 position, Quaternion rotation, float size)
+        {
+            led = true;
+            Apply(position, rotation, size);
+        }
+
+        public bool Shown
+        {
+            set => holder.SetActive(value);
         }
 
         private void Apply(Vector3 position, Quaternion rotation, float size)
@@ -202,6 +217,20 @@ namespace iiMenu.Modules.Classes
                 case AnimeKind sculpted when AnimeFx.Sculpted.TryGetValue(sculpted, out Func<Transform, AnimePet> sculpt):
                     Pet = sculpt(holder.transform);
                     return;
+                // Your own book is made by the mod, and you can't see your own eyes
+                case AnimeKind.Note:
+                    if (Guest)
+                        Categories.Anime.MakeCover(holder.transform);
+                    return;
+                case AnimeKind.Eyes:
+                    for (int i = 0; Guest && i < 2; i++)
+                    {
+                        Transform eye = ToyKit.Quad("Eye", holder.transform, AnimeArt.EyeGlow).transform;
+                        eye.localPosition = new Vector3(i == 0 ? -0.045f : 0.045f, 0.03f, 0.15f);
+                        eye.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                        eye.localScale = new Vector3(0.09f, 0.07f, 1f);
+                    }
+                    return;
                 case AnimeKind.Fish:
                     Color32 scales = ToyKit.Rgb(150, 178, 190), fin = ToyKit.Rgb(108, 138, 152);
                     new ToyMesh().Ball(new Vector3(0f, 0.025f, 0f), new Vector3(0.075f, 0.024f, 0.015f), scales).Ball(new Vector3(0f, 0.018f, 0f), new Vector3(0.066f, 0.017f, 0.0155f), ToyKit.Rgb(226, 234, 236))
@@ -257,9 +286,9 @@ namespace iiMenu.Modules.Classes
 
         public void Animate(float delta)
         {
-            if (holder == null)
+            if (holder == null || !holder.activeSelf)
                 return;
-            if (Guest)
+            if (Guest && !led)
             {
                 bool far = (Position - wantPosition).sqrMagnitude > 64f;
                 float blend = far ? 1f : 1f - Mathf.Exp(-14f * delta);
@@ -290,6 +319,7 @@ namespace iiMenu.Modules.Classes
                     return;
                 case AnimeKind _ when Pet != null:
                     Pet.Animate(delta, Size);
+                    (Voice ??= new PetVoice(Kind, holder.transform, Guest)).Tick(delta, Size, Pet);
                     return;
                 case AnimeKind.Water:
                     Vector3 flow = (Position - before) / Mathf.Max(delta, 0.001f);
@@ -725,7 +755,10 @@ namespace iiMenu.Modules.Classes
         public static void Play(AnimeMoment moment, Vector3 position, Quaternion rotation, float size, bool guest = false)
         {
             if (!guest)
+            {
                 ToyNet.Moment(moment, position, rotation, size);
+                AnimeNet.Moment(moment, position, rotation, size);
+            }
             Watch();
             Vector3 way = rotation * Vector3.forward;
             switch (moment)
@@ -808,15 +841,19 @@ namespace iiMenu.Modules.Classes
                     return;
                 case AnimeMoment.Love:
                     bool purrs = true;
+                    PetVoice voice = null;
                     foreach (AnimeThing thing in guest ? guests : own)
                         if (thing.Pet != null && (thing.Position - position).sqrMagnitude < 1.5f * size)
                         {
                             thing.Pet.Happy();
                             purrs = thing.Pet.Purrs;
+                            voice = thing.Voice;
                         }
                     ToyWorld.Say(position, "<3", new Color(1f, 0.4f, 0.6f), 0.7f);
                     for (int i = 0; i < 5; i++)
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.12f, Vector3.up * 0.5f, new Color(1f, 0.5f, 0.7f, 0.8f), 0.05f, 0.7f);
+                    if (voice != null && voice.Cheer())
+                        return;
                     if (!purrs)
                     {
                         ToyWorld.Play("click", position, 0.3f * PetVolume, 1.8f, share: Share(guest));
