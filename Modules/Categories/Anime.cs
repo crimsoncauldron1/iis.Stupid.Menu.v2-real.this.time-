@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using iiMenu.Modules.Classes;
 using System.Collections.Generic;
 using TMPro;
@@ -86,7 +87,7 @@ namespace iiMenu.Modules.Categories
         private static void Explode(Vector3 center, float radius, float damage, bool big = false)
         {
             GunLibrary.ForceAlong(center, Vector3.zero, radius);
-            ToyWorld.Explode(center, radius, damage, big);
+            ToyWorld.Explode(center, radius, damage, big, share: SharedSounds.Anime);
         }
 
         private static bool HitsMap(Vector3 from, Vector3 to, float radius, out RaycastHit hit)
@@ -272,7 +273,7 @@ namespace iiMenu.Modules.Categories
             bombFlies = true;
             bombWay = ToyPlayer.Forward;
             bombUntil = Time.time + 8f;
-            ToyWorld.Play("launcher", bomb.Position, 1f, 0.5f);
+            ToyWorld.Play("launcher", bomb.Position, 1f, 0.5f, share: SharedSounds.Anime);
         }
 
         public static void BombDisable()
@@ -711,7 +712,7 @@ namespace iiMenu.Modules.Categories
                     arm.way = Vector3.Slerp(armSwings[i].Velocity.normalized, ToyPlayer.Forward, 0.5f);
                     arm.length = 0.1f;
                     arm.state = 1;
-                    ToyWorld.Play("stretch", hand, 0.8f, 1f);
+                    ToyWorld.Play("stretch", hand, 0.8f, 1f, share: SharedSounds.Anime);
                     for (int line = 0; line < 9; line++)
                     {
                         Vector3 start = hand + Random.insideUnitSphere * (0.28f * Scale);
@@ -730,7 +731,7 @@ namespace iiMenu.Modules.Categories
                         bool body = HurtBall(fist, 0.8f * Scale, 130f, 13f);
                         if (wall || body)
                         {
-                            ToyWorld.Play("thud", fist, 1f, 0.8f);
+                            ToyWorld.Play("thud", fist, 1f, 0.8f, share: SharedSounds.Anime);
                             ToyWorld.Sparks(fist, -arm.way, new Color(0.85f, 0.8f, 0.7f), 12, 4f);
                             ToyWorld.Shake(fist, 0.5f, 12f);
                             ToyPlayer.Vibrate(left, 1f, 0.12f);
@@ -746,7 +747,7 @@ namespace iiMenu.Modules.Categories
                         if (ToyPlayer.Grip(left) && arm.length < 30f * Scale)
                             break;
                         ToyPlayer.Push(arm.way * Mathf.Clamp(arm.length * 1.6f, 4f, 18f) + Vector3.up * 2f);
-                        ToyWorld.Play("bounce", hand, 1f, 0.6f);
+                        ToyWorld.Play("bounce", hand, 1f, 0.6f, share: SharedSounds.Anime);
                         arm.state = 3;
                         break;
                     case 3:
@@ -756,7 +757,7 @@ namespace iiMenu.Modules.Categories
                             break;
                         arm.state = 0;
                         AnimeFx.Remove(ref arm.thing);
-                        ToyWorld.Play("bounce", hand, 0.6f, 1.2f);
+                        ToyWorld.Play("bounce", hand, 0.6f, 1.2f, share: SharedSounds.Anime);
                         ToyWorld.Puff(hand, Vector3.up * 0.3f, new Color(0.95f, 0.95f, 0.95f, 0.5f), 0.22f * Scale, 0.4f);
                         continue;
                 }
@@ -991,7 +992,7 @@ namespace iiMenu.Modules.Categories
                 victims[listed[touched]] = Time.time + DeathSeconds;
                 wroteAt = Time.time + 0.8f;
                 bookAt = 0f;
-                ToyWorld.Play("scribble", ToyPlayer.Finger(false), 0.5f, 1f);
+                ToyWorld.Play("scribble", ToyPlayer.Finger(false), 0.5f, 1f, share: SharedSounds.Anime);
                 ToyPlayer.Vibrate(false, 0.6f, 0.15f);
             }
 
@@ -1010,7 +1011,7 @@ namespace iiMenu.Modules.Categories
                     ToyWorld.Say(chest + Vector3.up * 1.5f, "Heart attack", new Color(0.8f, 0.05f, 0.05f), 1.2f);
                 }
                 else if (left < 5f && left > 0f && Mathf.Repeat(left, 1f) < Time.deltaTime)
-                    ToyWorld.Play("step", pair.Key.headMesh.transform.position, 0.8f, 1.2f);
+                    ToyWorld.Play("step", pair.Key.headMesh.transform.position, 0.8f, 1.2f, share: SharedSounds.Anime);
             }
             foreach (VRRig rig in done)
                 victims.Remove(rig);
@@ -1334,7 +1335,7 @@ namespace iiMenu.Modules.Categories
                 petFalls = false;
                 petStuck = 0f;
                 at = floor;
-                ToyWorld.Play("step", floor, 0.25f, 2f);
+                ToyWorld.Play("step", floor, 0.25f, 2f, share: SharedSounds.Anime);
             }
             else if (HitsMap(at + lift, at + lift + step, 0.08f * Scale, out RaycastHit hit))
                 petWay = Vector3.ProjectOnPlane(petWay, hit.normal);
@@ -1368,7 +1369,7 @@ namespace iiMenu.Modules.Categories
             Vector3 next = gold.Position + goldWay * Time.deltaTime;
             if (HitsMap(gold.Position, next, 0.03f * Scale, out RaycastHit hit))
             {
-                ToyWorld.Play(gold.Kind == AnimeKind.Fish ? "step" : "clang", hit.point, 0.3f, 2.2f);
+                ToyWorld.Play(gold.Kind == AnimeKind.Fish ? "step" : "clang", hit.point, 0.3f, 2.2f, share: SharedSounds.Anime);
                 next = hit.point + hit.normal * (0.035f * Scale);
                 goldWay = hit.normal.y > 0.5f ? Vector3.zero : Vector3.Reflect(goldWay, hit.normal) * 0.4f;
             }

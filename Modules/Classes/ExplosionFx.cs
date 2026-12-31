@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -487,20 +488,23 @@ namespace iiMenu.Modules.Classes
             private const float High = Reach * 1.2f, Wide = Reach * 1.6f;
             private readonly Transform holder;
             private readonly AudioSource drone;
+            private readonly string share;
             private MeshRenderer[] circles;
             private MeshRenderer sky, core, glare, halo;
             private float emberAt;
             private int opened;
 
-            public Tower(Transform holder, bool silent = false)
+            public Tower(Transform holder, bool silent = false, string share = null)
             {
                 this.holder = holder;
+                this.share = share;
                 if (silent)
                     return;
                 drone = ToyWorld.Speaker("Drone", holder);
                 drone.loop = true;
                 drone.minDistance = 14f;
                 drone.maxDistance = 200f;
+                SharedSounds.Share(drone, share);
             }
 
             private void Make()
@@ -538,7 +542,7 @@ namespace iiMenu.Modules.Classes
                     Tint(circles[i], new Color(1.25f, 0.9f, 0.62f, 1f) * ((1f + 0.7f * back + 0.6f * gather) * shine));
                 }
                 if (open > opened && drone != null)
-                    ToyWorld.Play("plasma", holder.position + Vector3.up * (tower[open - 1].height * High * scale), 0.8f, 0.45f + open * 0.05f);
+                    ToyWorld.Play("plasma", holder.position + Vector3.up * (tower[open - 1].height * High * scale), 0.8f, 0.45f + open * 0.05f, share: share);
                 opened = open;
 
                 float power = Ease(0f, 1f, charge);
@@ -936,6 +940,7 @@ namespace iiMenu.Modules.Classes
                 source.clip = ToyKit.Sound(sound);
                 source.volume = volume * Mathf.Lerp(0.6f, 1f, power) * Mathf.Min(1f, ToyWorld.Volume * 1.6f);
                 source.Play();
+                SharedSounds.Share(source, AnimeFx.Share(Guest));
             }
         }
 

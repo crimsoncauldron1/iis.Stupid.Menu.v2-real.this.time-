@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using UnityEngine;
 using static iiMenu.Modules.Classes.ToyKit;
 
@@ -111,12 +112,12 @@ namespace iiMenu.Modules.Classes
             {
                 Act next = (Act)Mathf.Min(value & 7, (int)Act.Dazed);
                 if (next != act && kind == ToyMonsterKind.Brute && next == Act.WindUp)
-                    ToyWorld.Play("roar", Center, 1f, 0.8f);
+                    ToyWorld.Play("roar", Center, 1f, 0.8f, share: Share);
                 else if (next == Act.Drop && act == Act.Cling)
-                    ToyWorld.Play("screech", Center, 0.9f, 1.2f);
+                    ToyWorld.Play("screech", Center, 0.9f, 1.2f, share: Share);
                 else if (next == Act.Dazed && act == Act.Charge)
                 {
-                    ToyWorld.Play("explosion", Center, 0.7f, 1.3f);
+                    ToyWorld.Play("explosion", Center, 0.7f, 1.3f, share: Share);
                     ToyWorld.Shake(Center, 0.9f, 18f);
                 }
                 act = next;
@@ -276,7 +277,7 @@ namespace iiMenu.Modules.Classes
                 case ToyMonsterKind.Statue:
                     bool still = watched || lit;
                     if (still && !frozen && SeesPlayer && (prey.Head - Position).magnitude < 6f)
-                        ToyWorld.Play("stone", Center, 0.8f);
+                        ToyWorld.Play("stone", Center, 0.8f, share: Share);
                     frozen = still;
                     speedScale = ToyHunters.SpeedScale;
                     break;
@@ -304,7 +305,7 @@ namespace iiMenu.Modules.Classes
             if (litFor > 1.3f || prey.Safe && distance < 8f)
             {
                 litFor = 0f;
-                ToyWorld.Play("static", Center, 0.5f, 1.4f);
+                ToyWorld.Play("static", Center, 0.5f, 1.4f, share: Share);
                 for (int i = 0; i < 6; i++)
                     ToyWorld.Puff(Center + Random.insideUnitSphere * 0.5f, Vector3.up, new Color(0.05f, 0.05f, 0.06f, 0.9f), 1.2f, 0.7f);
                 Relocate(16f, 28f);
@@ -357,13 +358,13 @@ namespace iiMenu.Modules.Classes
                     {
                         act = Act.Drop;
                         stunnedUntil = Time.time + 3f;
-                        ToyWorld.Play("screech", Center);
+                        ToyWorld.Play("screech", Center, share: Share);
                     }
                     else if (!roof || flat.magnitude < 1.1f && !prey.Safe && !Blocked(Center, prey.Head))
                     {
                         act = Act.Drop;
                         if (roof)
-                            ToyWorld.Play("screech", Center, 0.9f, 1.2f);
+                            ToyWorld.Play("screech", Center, 0.9f, 1.2f, share: Share);
                     }
                     break;
                 case Act.Hunt:
@@ -386,7 +387,7 @@ namespace iiMenu.Modules.Classes
                 stunnedUntil = Mathf.Max(stunnedUntil, blinded);
                 resistUntil = Time.time + 9f;
                 act = Act.None;
-                ToyWorld.Play("roar", Center, 1f, 1.25f);
+                ToyWorld.Play("roar", Center, 1f, 1.25f, share: Share);
             }
 
             switch (act)
@@ -397,7 +398,7 @@ namespace iiMenu.Modules.Classes
                         act = Act.WindUp;
                         actUntil = Time.time + 1.1f;
                         stunnedUntil = actUntil;
-                        ToyWorld.Play("roar", Center, 1f, 0.8f);
+                        ToyWorld.Play("roar", Center, 1f, 0.8f, share: Share);
                         ToyWorld.Shake(Center, 0.5f, 20f);
                     }
                     break;
@@ -444,7 +445,7 @@ namespace iiMenu.Modules.Classes
                     {
                         act = Act.Hunt;
                         actUntil = Time.time + 7f;
-                        ToyWorld.Play("step", Position);
+                        ToyWorld.Play("step", Position, share: Share);
                     }
                     return;
                 }
@@ -499,7 +500,7 @@ namespace iiMenu.Modules.Classes
                 stunnedUntil = actUntil;
                 if (wall)
                 {
-                    ToyWorld.Play("explosion", hit.point, 0.7f, 1.3f);
+                    ToyWorld.Play("explosion", hit.point, 0.7f, 1.3f, share: Share);
                     ToyWorld.Shake(hit.point, 0.9f, 18f);
                     ToyWorld.Sparks(hit.point, hit.normal, new Color(0.7f, 0.68f, 0.62f), 18, 5f, 0.07f, 0.9f);
                 }
@@ -585,6 +586,7 @@ namespace iiMenu.Modules.Classes
                     voice.clip = Sound("static");
                     voice.loop = true;
                     voice.Play();
+                    SharedSounds.Share(voice, Share);
                 }
                 float near = Mathf.Clamp01(1f - (ToyPlayer.Head - Position).magnitude / 14f);
                 voice.volume = Mathf.MoveTowards(voice.volume, watched ? near * near * 0.8f * ToyWorld.Volume : 0f, Time.deltaTime * 2f);
@@ -597,7 +599,7 @@ namespace iiMenu.Modules.Classes
                 if (!frozen && pace > 1f && Time.time > stepAt)
                 {
                     stepAt = Time.time + 0.4f;
-                    ToyWorld.Play("stone", Position, 0.5f, 1.2f);
+                    ToyWorld.Play("stone", Position, 0.5f, 1.2f, share: Share);
                 }
                 return;
             }
@@ -605,7 +607,7 @@ namespace iiMenu.Modules.Classes
             if (kind == ToyMonsterKind.Brute && Grounded && pace > 0.8f && Time.time > stepAt)
             {
                 stepAt = Time.time + (pace > 6f ? 0.24f : 0.62f);
-                ToyWorld.Play("step", Position, 1f, 0.8f);
+                ToyWorld.Play("step", Position, 1f, 0.8f, share: Share);
                 ToyWorld.Shake(Position, pace > 6f ? 0.45f : 0.22f, 16f);
             }
 
@@ -617,6 +619,7 @@ namespace iiMenu.Modules.Classes
             voice.pitch = kind == ToyMonsterKind.Dropper ? 1.7f : kind == ToyMonsterKind.Brute ? 0.6f : Random.Range(0.85f, 1.25f);
             voice.volume = (kind == ToyMonsterKind.Dropper ? 0.25f : 0.7f) * ToyWorld.Volume;
             voice.Play();
+            SharedSounds.Share(voice, Share);
         }
 
         public override void Hit(ToyHit hit)

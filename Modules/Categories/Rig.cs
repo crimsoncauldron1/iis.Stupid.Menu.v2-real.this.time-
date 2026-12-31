@@ -3427,7 +3427,7 @@ namespace iiMenu.Modules.Categories
                 source.volume = 0.5f;
                 source.Play();
                 StopRagdollVoice();
-                ragdollVoiceClip = iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound);
+                ragdollVoiceClip = Manager.GetIndex("Disable Networked Ragdoll Sounds").enabled ? null : iiMenu.Libraries.Audio.Voices.Get().AudioClip(sound);
                 if (ragdollVoiceClip != null)
                     ragdollVoiceClip.PlaysLocally = true;
                 ragdollSoundEnd = Time.time + sound.length;

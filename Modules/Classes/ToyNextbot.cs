@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using iiMenu.Core;
 using iiMenu.Libraries.Core;
 using MenuAssets = iiMenu.Libraries.Core.Assets;
@@ -257,6 +258,7 @@ namespace iiMenu.Modules.Classes
             voice.clip = clip;
             voice.time = Random.Range(0f, clip.length * 0.9f);
             voice.Play();
+            SharedSounds.Share(voice, Share);
         }
 
         public override void Animate(float delta)

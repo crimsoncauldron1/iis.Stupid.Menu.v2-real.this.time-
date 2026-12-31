@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System;
 using System.Collections.Generic;
 using TMPro;
@@ -367,10 +368,10 @@ namespace iiMenu.Modules.Classes
                 instance.later.Add((Time.time + seconds, action));
         }
 
-        public static void Play(string sound, Vector3 position, float volume = 1f, float pitch = 0f) =>
-            Play(ToyKit.Sound(sound), position, volume, pitch);
+        public static void Play(string sound, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys) =>
+            Play(ToyKit.Sound(sound), position, volume, pitch, share);
 
-        public static void Play(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 0f)
+        public static void Play(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys)
         {
             AudioSource source = instance.speakers[instance.nextSpeaker++ % instance.speakers.Length];
             source.transform.position = position;
@@ -378,6 +379,7 @@ namespace iiMenu.Modules.Classes
             source.clip = clip;
             source.volume = volume * Volume;
             source.Play();
+            SharedSounds.Share(source, share);
         }
 
         public static void Trace(Vector3 from, Vector3 to, Color color, float width, float life)
@@ -507,12 +509,12 @@ namespace iiMenu.Modules.Classes
             return Physics.OverlapSphereNonAlloc(position, radius, near, ToyPlayer.PropMask, QueryTriggerInteraction.Collide);
         }
 
-        public static void Explode(Vector3 position, float radius, float damage, bool big = false, bool guest = false)
+        public static void Explode(Vector3 position, float radius, float damage, bool big = false, bool guest = false, string share = SharedSounds.Toys)
         {
             if (!guest)
                 ToyNet.Exploded(position, radius, big);
             if (!ExplosionFx.Covers(position))
-                Flames(position, radius, big);
+                Flames(position, radius, big, guest ? null : share);
 
             // Whoever set it off also works out what it hits
             for (int i = guest ? -1 : Targets.Count - 1; i >= 0; i--)
@@ -535,10 +537,10 @@ namespace iiMenu.Modules.Classes
                 ToyPlayer.Push((push.normalized + Vector3.up * 0.4f) * (Mathf.Min(radius, 8f) * 1.6f * (1f - push.magnitude / (radius * 1.3f))));
         }
 
-        private static void Flames(Vector3 position, float radius, bool big)
+        private static void Flames(Vector3 position, float radius, bool big, string share)
         {
             float volume = big ? 1f : Mathf.Clamp01(0.5f + radius * 0.1f);
-            Play(big ? "nuke" : "explosion", position, volume);
+            Play(big ? "nuke" : "explosion", position, volume, share: share);
             Shake(position, big ? 2.5f : Mathf.Clamp(radius * 0.2f, 0.3f, 1.2f), radius * 5f);
 
             Color fire = new Color(1f, 0.62f, 0.2f, 0.95f), hot = new Color(1f, 0.93f, 0.7f, 1f), smoke = new Color(0.2f, 0.19f, 0.18f, 0.75f);

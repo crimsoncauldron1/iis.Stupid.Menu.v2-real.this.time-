@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -75,6 +76,8 @@ namespace iiMenu.Modules.Classes
                 Object.Destroy(holeSound.gameObject);
             holeSound = null;
         }
+
+        private static string Share(Shot shot) => shot.owner == 0 ? SharedSounds.Toys : null;
 
         public static int CountOf(int owner)
         {
@@ -254,7 +257,7 @@ namespace iiMenu.Modules.Classes
                 {
                     float left = shot.spec.fuse - shot.age;
                     shot.beepAt = Time.time + Mathf.Clamp(left * 0.16f, 0.07f, 0.7f);
-                    ToyWorld.Play("beep", shot.position, shot.spec.nuke ? 1f : 0.5f, shot.spec.nuke ? 0.8f : 1.3f);
+                    ToyWorld.Play("beep", shot.position, shot.spec.nuke ? 1f : 0.5f, shot.spec.nuke ? 0.8f : 1.3f, share: Share(shot));
                     ToyWorld.Puff(shot.position, Vector3.zero, new Color(1f, 0.2f, 0.15f, 0.9f), 0.25f, 0.1f);
                 }
             }
@@ -297,7 +300,7 @@ namespace iiMenu.Modules.Classes
                 shot.anchorPoint = shot.anchor.InverseTransformPoint(shot.position);
                 if (!shot.hadAnchor)
                     shot.visual.transform.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
-                ToyWorld.Play("thud", shot.position, 0.4f, 1.5f);
+                ToyWorld.Play("thud", shot.position, 0.4f, 1.5f, share: Share(shot));
                 return true;
             }
 
@@ -311,7 +314,7 @@ namespace iiMenu.Modules.Classes
             shot.position += hit.normal * 0.01f;
             shot.spin *= 0.6f;
             if (shot.velocity.magnitude > 0.8f)
-                ToyWorld.Play("bounce", shot.position, 0.5f);
+                ToyWorld.Play("bounce", shot.position, 0.5f, share: Share(shot));
             else if (hit.normal.y > 0.7f)
                 shot.velocity = Vector3.zero;
             return true;
@@ -330,6 +333,7 @@ namespace iiMenu.Modules.Classes
                 holeSound.clip = ToyKit.Sound("blackhole");
                 holeSound.loop = true;
                 holeSound.Play();
+                SharedSounds.Share(holeSound, Share(shot));
             }
             holeSound.transform.position = shot.position;
             holeSound.volume = grow * ToyWorld.Volume;
@@ -372,7 +376,7 @@ namespace iiMenu.Modules.Classes
 
         private static void Splash(Shot shot)
         {
-            ToyWorld.Play("thud", shot.position, 0.5f, 1.6f);
+            ToyWorld.Play("thud", shot.position, 0.5f, 1.6f, share: Share(shot));
             ToyWorld.Puff(shot.position, Vector3.zero, shot.weapon.color, 0.6f, 0.15f);
             ToyWorld.Sparks(shot.position, Vector3.zero, shot.weapon.color, 10, 3f);
         }

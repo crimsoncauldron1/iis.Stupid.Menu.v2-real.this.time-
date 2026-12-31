@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System;
 using TMPro;
 using UnityEngine;
@@ -150,6 +151,7 @@ namespace iiMenu.Modules.Classes
             loop = ToyWorld.Speaker("Loop", model.transform);
             loop.clip = ToyKit.Sound(weapon.sound);
             loop.loop = true;
+            SharedSounds.Share(loop, SharedSounds.Toys);
         }
 
         private void Build(int index)

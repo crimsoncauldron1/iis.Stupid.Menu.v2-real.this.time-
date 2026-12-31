@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Frontend;
@@ -929,7 +930,7 @@ namespace iiMenu.Modules.Classes
                 yield break;
 
             animator.Play("Shoot");
-            source.PlayOneShot(shootSound);
+            SharedSounds.PlayOneShot(source, shootSound, SharedSounds.Guns);
         }
     }
 }

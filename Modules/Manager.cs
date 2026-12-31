@@ -454,6 +454,7 @@ namespace iiMenu.Modules
                 ButtonHelper.Create("Change Gun Direction", () => Modules.Categories.Settings.GunDirectionNames, GunDirection, Modules.Categories.Settings.ApplyGunDirection, "Changes the direction of the gun.", legal: true),
                 new Module { name = "Realistic Gun", enableMethod = RealisticGun.Enable, method = RealisticGun.Update, disableMethod = RealisticGun.Disable, toolTip = "Turns the gun every gun mod uses into a real pistol. Aims from the barrel and works in either hand with Swap Gun Hand.", legal = true},
                 new Module { name = "Gun Sounds", enableMethod =() => GunSounds = true, disableMethod =() => GunSounds = false, toolTip = "Plays laser sounds when interacting with the gun.", legal = true},
+                new Module { name = SharedSounds.Guns, toolTip = "Also sends the sounds of Gun Sounds and Realistic Gun to other players through your microphone, mixed in with your voice."},
                 new Module { name = "Gun Vibrations", enableMethod =() => GunVibrations = true, disableMethod =() => GunVibrations = false, toolTip = "Vibrates your controller when interacting with the gun.", legal = true},
                 new Module { name = "Gun Particles", enableMethod =() => GunParticles = true, disableMethod =() => GunParticles = false, toolTip = "Gives the gun particles when you shoot it.", legal = true},
                 new Module { name = "Swap Gun Hand", enableMethod =() => SwapGunHand = true, disableMethod =() => SwapGunHand = false, toolTip = "Swaps the hand gun mods work with.", legal = true},
@@ -548,6 +549,8 @@ namespace iiMenu.Modules
                 new Module { name = "Disable Source SFX", toolTip = "Mutes the jump, walk and startup sounds of Source Movement."},
                 new Module { name = "Disable Source Networked BGM", toolTip = "Stops the Source Movement soundtrack from being sent through your microphone to other players."},
                 new Module { name = "Network All Source Sounds", toolTip = "Also sends the jump, walk and startup sounds of Source Movement to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Portals, toolTip = "Also sends the sounds of the Portal Gun to other players through your microphone, mixed in with your voice."},
+                new Module { name = "Disable Networked Emote Sounds", toolTip = "Stops the sound of your Fortnite emotes from being sent through your microphone to other players."},
                 new Module { name = "Source Head Rotation", toolTip = "Makes your head follow your camera while using Source Movement on PC."},
                 ButtonHelper.CreateNumeric("Change Source Jump Height", 1, 16, 4, v => Movement.sourceJumpHeight = v * 0.25f, v => v * 25 + "%", "Changes how high Source Movement jumps."),
                 ButtonHelper.CreateNumeric("Change Source Speed", 1, 16, 4, v => Movement.sourceSpeed = v * 0.25f, v => v * 25 + "%", "Changes the top running speed of Source Movement."),
@@ -605,6 +608,7 @@ namespace iiMenu.Modules
             ["Rig Settings"] = new[]
             {
                 new Module { name = "Exit Rig Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings page."},
+                new Module { name = "Disable Networked Ragdoll Sounds", toolTip = "Stops the sound of Ragdoll Rig from being sent through your microphone to other players."},
                 new Module { name = "Move Hands With PC Click", enableMethod =() => Important.movePCHandsWithClick = true, disableMethod =() => Important.movePCHandsWithClick = false, toolTip = "Moves your right hand to where your cursor is pointing when using PC Button Click."},
 
                 ButtonHelper.Create("Change Arm Length", () => Movement.ArmLengthNames, Movement.longarmCycle, Movement.ApplyArmLength, "Changes the length of the long arm mods."),
@@ -2334,10 +2338,13 @@ namespace iiMenu.Modules
                 new Module { name = "Voice Jammer", enableMethod = Microphone.EnableVoiceJammer, method = Microphone.VoiceJammer, disableMethod = Microphone.DisableVoiceJammer, toolTip = "Hides static under your voice while you talk, opposite in each ear. It cancels out when heard in mono. Does not work with Legacy Microphone."},
                 new Module { name = "Legacy Microphone", enableMethod =() => { VoiceRecorder.enabled = false; Microphone.ReloadMicrophone();  }, disableMethod =() => { VoiceRecorder.enabled = true; Microphone.ReloadMicrophone(); }, toolTip = "Reverts the microphone system into using the legacy input switcher. This is generally not recommended unless you know what you are doing.", legal = true },
                 new Module { name = "Low Quality Microphone", enableMethod =() => Microphone.SetLowQualityMicrophone(true), disableMethod =() => Microphone.SetLowQualityMicrophone(false), toolTip = "Makes your microphone have really bad quality."},
+                new Module { name = "Standalone Microphone", aliases = new[] { "Quest Microphone" }, enableMethod =() => Microphone.SetStandaloneMicrophone(true), disableMethod =() => Microphone.SetStandaloneMicrophone(false), toolTip = "Makes your microphone sound like you are playing on a standalone Quest. Does not work with Legacy Microphone."},
                 new Module { name = "High Quality Microphone", enableMethod =() => Microphone.SetMicrophoneQuality(30000, 24000), disableMethod =() => Microphone.SetMicrophoneQuality(20000, 16000), toolTip = "Makes your microphone have really high quality."},
                 ButtonHelper.CreateNumeric("Microphone Gain", 1, 16, 1, v => Microphone.SetMicrophoneAmplification(v), v => v <= 1 ? "None" : $"{v}x", "Amplifies your microphone. None leaves it unchanged.", true),
                 ButtonHelper.CreateNumeric("Microphone Bass", -12, 12, 0, v => Microphone.SetMicrophoneBass(v), v => (v > 0 ? "+" : "") + v + "dB", "Boosts or cuts the low frequencies of your microphone.", true),
                 ButtonHelper.CreateNumeric("Microphone Treble", -12, 12, 0, v => Microphone.SetMicrophoneTreble(v), v => (v > 0 ? "+" : "") + v + "dB", "Boosts or cuts the high frequencies of your microphone.", true),
+                new Module { name = "Microphone Low Pass", aliases = new[] { "Muffled Microphone" }, enableMethod =() => Microphone.SetMicrophoneLowPass(true), disableMethod =() => Microphone.SetMicrophoneLowPass(false), toolTip = "Cuts the highs of your microphone. Change how much with Microphone Low Pass Power. Does not work with Legacy Microphone."},
+                ButtonHelper.CreateNumeric("Microphone Low Pass Power", 1, 10, 5, v => Microphone.SetMicrophoneLowPassPower(v), v => $"{v}, {Microphone.LowPassCutoff(v) / 1000:0.0} kHz", "Changes how much Microphone Low Pass cuts. Higher sounds more muffled.", true),
                 new Module { name = "Microphone Limiter", enableMethod =() => Microphone.SetMicrophoneLimiter(true), disableMethod =() => Microphone.SetMicrophoneLimiter(false), toolTip = "Levels and limits your microphone so it stays clear and loud without clipping."},
                 new Module { name = "Media Passthrough", enableMethod = Microphone.EnableMediaPassthrough, disableMethod = Microphone.DisableMediaPassthrough, toolTip = "Plays your music and video players (Spotify, browsers, VLC and more) through your microphone."},
                 ButtonHelper.CreateNumeric("Media Passthrough Volume", 1, 50, 10, v => Microphone.SetMediaVolume(v), v => $"{v * 10}%", "Changes how loud Media Passthrough is.", true),
@@ -3780,6 +3787,7 @@ namespace iiMenu.Modules
                 new Module { name = "Graphic Punch Mod", toolTip = "Spawns blood projectiles when hitting other players with the allowed punch mods."},
 
                 new Module { name = "No Freeze Za Warudo", toolTip = "Disables the freezing on the \"Za Warudo\" mod, turning it into a fun mod." },
+                new Module { name = "Disable Networked Za Warudo Sounds", toolTip = "Stops the sounds of Za Warudo from being sent through your microphone to other players."},
                 //new ButtonInfo { name = "Legacy Kick Freeze", enableMethod =() => Overpowered.legacyKickFreeze = true, disableMethod =() => Overpowered.legacyKickFreeze = false, toolTip = "Makes call overflow related kick methods freeze the rig instead of putting it in the low event state." },
 
                 ButtonHelper.Create("Change Lag Power", () => Overpowered.LagPowerNames, Overpowered.lagIndex, Overpowered.ApplyLagPower, "Changes the power of the lag mods."),
@@ -3963,6 +3971,13 @@ namespace iiMenu.Modules
 
                 ButtonHelper.Create("Change Echolocation Mode", () => Echolocation.ModeNames, Echolocation.modeIndex, Echolocation.ApplyMode, "Sound reacts to talking and hand taps. Movement only reacts to players moving."),
                 ButtonHelper.CreateNumeric("Change Toy Volume", 0, 10, 6, v => ToyWorld.Volume = v / 10f, v => v * 10 + "%", "Changes how loud the weapons, monsters and the phone are.", legal: true),
+                new Module { name = SharedSounds.Toys, toolTip = "Also sends the sounds of your weapons, props, tank, phone and test dummies to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Monsters, toolTip = "Also sends the sounds of your nextbots and monsters to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Anime, toolTip = "Also sends the sounds and music of the anime mods to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Tables, toolTip = "Also sends the sounds of Table Games to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.TagSounds, toolTip = "Also sends the sounds of Tag Sounds to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.AngryBirds, toolTip = "Also sends the sounds of Angry Birds to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Jumpscare, toolTip = "Also sends the sound of your jumpscares to other players through your microphone, mixed in with your voice."},
                 new Module { name = "No Explosion Shake", enableMethod =() => ToyWorld.CameraShake = false, disableMethod =() => ToyWorld.CameraShake = true, toolTip = "Stops explosions and hits from shaking your view.", legal = true},
                 new Module { name = "Explosions Push You", enableMethod =() => ToyWorld.PushPlayer = true, disableMethod =() => ToyWorld.PushPlayer = false, toolTip = "Makes explosions from the Weapon Sandbox throw you around. Others see you move."},
                 ButtonHelper.CreateNumeric("Change Test Dummy Limit", 1, TestDummy.MostEver, 5, v => TestDummy.Limit = v, v => v.ToString(), "Changes how many test dummies can be there at once. The oldest one makes room.", legal: true),

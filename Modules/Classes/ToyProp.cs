@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System.Collections.Generic;
 using UnityEngine;
 using static iiMenu.Modules.Classes.ToyKit;
@@ -270,13 +271,13 @@ namespace iiMenu.Modules.Classes
                 return;
             if (kind == Kind.Dummy)
             {
-                ToyWorld.Play("break", transform.position);
+                ToyWorld.Play("break", transform.position, share: Guest ? null : SharedSounds.Toys);
                 ToyWorld.Sparks(Center, Vector3.up * 0.4f, new Color(0.9f, 0.78f, 0.55f), 24, 4f, 0.06f, 0.9f);
                 ToyWorld.Puff(Center, Vector3.zero, new Color(0.9f, 0.82f, 0.65f, 0.7f), 0.9f, 0.6f);
                 return;
             }
             bool glass = kind == Kind.Bottle;
-            ToyWorld.Play("break", transform.position, 0.8f, glass ? 2.2f : 0f);
+            ToyWorld.Play("break", transform.position, 0.8f, glass ? 2.2f : 0f, share: Guest ? null : SharedSounds.Toys);
             ToyWorld.Sparks(transform.position, push * 0.06f, glass ? new Color(0.4f, 0.8f, 0.5f) : new Color(0.7f, 0.48f, 0.27f), glass ? 14 : 26, 3.5f, glass ? 0.03f : 0.08f, 1.1f);
         }
 

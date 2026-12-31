@@ -467,7 +467,7 @@ namespace iiMenu.Modules.Classes
                         return true;
                     World();
                     ToyShots.Launch(weapon, position, rotation, velocity, scale, friend.actor, id);
-                    ToyWorld.Play(weapon.fire == ToyFire.Throw ? "swing" : weapon == ToyTank.Shell ? "shotgun" : weapon.sound, position, weapon.fire == ToyFire.Throw ? 0.4f : 0.8f, weapon == ToyTank.Shell ? 0.6f : weapon.pitch);
+                    ToyWorld.Play(weapon.fire == ToyFire.Throw ? "swing" : weapon == ToyTank.Shell ? "shotgun" : weapon.sound, position, weapon.fire == ToyFire.Throw ? 0.4f : 0.8f, weapon == ToyTank.Shell ? 0.6f : weapon.pitch, share: null);
                     return true;
                 }
                 case Part.ShotEnded:
@@ -503,7 +503,7 @@ namespace iiMenu.Modules.Classes
                     bool clang = reader.ReadBoolean();
                     Vector3 point = ReadPoint(reader);
                     World();
-                    ToyWorld.Play(clang ? "clang" : "thud", point, 0.7f);
+                    ToyWorld.Play(clang ? "clang" : "thud", point, 0.7f, share: null);
                     ToyWorld.Sparks(point, Vector3.zero, new Color(1f, 0.95f, 0.8f), 6, 3f);
                     return true;
                 }
@@ -681,7 +681,7 @@ namespace iiMenu.Modules.Classes
             Color color = tank ? new Color(1f, 0.8f, 0.4f) : weapon.color;
             if (first && fire != ToyFire.Beam)
             {
-                ToyWorld.Play(tank ? "smg" : weapon.sound, from, fire == ToyFire.Arc ? 0.45f : 0.7f, tank ? 0.8f : weapon.pitch);
+                ToyWorld.Play(tank ? "smg" : weapon.sound, from, fire == ToyFire.Arc ? 0.45f : 0.7f, tank ? 0.8f : weapon.pitch, share: null);
                 ToyWorld.Puff(from, Vector3.zero, Color.Lerp(color, Color.white, 0.5f), 0.2f, 0.05f);
             }
 

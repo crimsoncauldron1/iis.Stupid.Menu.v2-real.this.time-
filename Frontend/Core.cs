@@ -344,23 +344,23 @@ namespace iiMenu.Frontend
                             {
                                 AudioSource audioSource = SwapGunHand ? References.LocalRig.leftHandPlayer : References.LocalRig.rightHandPlayer;
                                 audioSource.volume = buttonClickVolume / 10f;
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/grip-press.ogg", "Audio/Guns/grip-press.ogg", clip => audioSource.PlayOneShot(clip));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/grip-press.ogg", "Audio/Guns/grip-press.ogg", clip => SharedSounds.PlayOneShot(audioSource, clip, SharedSounds.Guns));
                             }
 
                             if (GetGunInput(true) && (!lastGunTrigger || (handAudioManager != null && !handAudioManager.GetComponent<AudioSource>().isPlaying)))
                             {
                                 AudioSource audioSource = SwapGunHand ? References.LocalRig.leftHandPlayer : References.LocalRig.rightHandPlayer;
                                 audioSource.volume = buttonClickVolume / 10f;
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-press.ogg", "Audio/Guns/trigger-press.ogg", clip => audioSource.PlayOneShot(clip));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-press.ogg", "Audio/Guns/trigger-press.ogg", clip => SharedSounds.PlayOneShot(audioSource, clip, SharedSounds.Guns));
 
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-hold.ogg", "Audio/Guns/trigger-hold.ogg", clip => PlayHandAudio(clip, buttonClickVolume / 10f, SwapGunHand));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-hold.ogg", "Audio/Guns/trigger-hold.ogg", clip => { PlayHandAudio(clip, buttonClickVolume / 10f, SwapGunHand); SharedSounds.Share(handAudioManager.GetComponent<AudioSource>(), SharedSounds.Guns); });
                             }
 
                             if (!GetGunInput(true) && lastGunTrigger)
                             {
                                 AudioSource audioSource = SwapGunHand ? References.LocalRig.leftHandPlayer : References.LocalRig.rightHandPlayer;
                                 audioSource.volume = buttonClickVolume / 10f;
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-release.ogg", "Audio/Guns/trigger-release.ogg", clip => audioSource.PlayOneShot(clip));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-release.ogg", "Audio/Guns/trigger-release.ogg", clip => SharedSounds.PlayOneShot(audioSource, clip, SharedSounds.Guns));
 
                                 handAudioManager?.GetComponent<AudioSource>().Stop();
                             }
@@ -371,7 +371,7 @@ namespace iiMenu.Frontend
                             {
                                 AudioSource audioSource = SwapGunHand ? References.LocalRig.leftHandPlayer : References.LocalRig.rightHandPlayer;
                                 audioSource.volume = buttonClickVolume / 10f;
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/grip-release.ogg", "Audio/Guns/grip-release.ogg", clip => audioSource.PlayOneShot(clip));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/grip-release.ogg", "Audio/Guns/grip-release.ogg", clip => SharedSounds.PlayOneShot(audioSource, clip, SharedSounds.Guns));
                             }
 
                             if (handAudioManager != null && handAudioManager.GetComponent<AudioSource>().isPlaying)
@@ -380,7 +380,7 @@ namespace iiMenu.Frontend
 
                                 AudioSource audioSource = SwapGunHand ? References.LocalRig.leftHandPlayer : References.LocalRig.rightHandPlayer;
                                 audioSource.volume = buttonClickVolume / 10f;
-                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-release.ogg", "Audio/Guns/trigger-release.ogg", clip => audioSource.PlayOneShot(clip));
+                                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Guns/trigger-release.ogg", "Audio/Guns/trigger-release.ogg", clip => SharedSounds.PlayOneShot(audioSource, clip, SharedSounds.Guns));
                             }
                         }
 

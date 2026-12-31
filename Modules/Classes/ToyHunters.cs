@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -165,7 +166,7 @@ namespace iiMenu.Modules.Classes
                 if (ToyHolder.ShieldBlocks(hunter.Center))
                 {
                     hunter.Hit(new ToyHit { point = hunter.Center, push = (hunter.Position - ToyPlayer.Head).normalized * 10f, damage = 1f, melee = true });
-                    ToyWorld.Play("clang", hunter.Center);
+                    ToyWorld.Play("clang", hunter.Center, share: hunter.Share);
                     return true;
                 }
                 Caught(hunter);
@@ -178,7 +179,7 @@ namespace iiMenu.Modules.Classes
         {
             ToyPrey.Local.KeepSafe(SafeSeconds);
             ToyNet.Caught();
-            ToyWorld.Play(hunter.CatchSound, ToyPlayer.Head, 1f, 1f);
+            ToyWorld.Play(hunter.CatchSound, ToyPlayer.Head, 1f, 1f, share: hunter.Share);
             ToyWorld.Shake(ToyPlayer.Head, 1.2f, 5f);
             ToyPlayer.Vibrate(true, 2f, 0.4f);
             ToyPlayer.Vibrate(false, 2f, 0.4f);
@@ -378,7 +379,7 @@ namespace iiMenu.Modules.Classes
             if (trigger && !triggerHeld)
             {
                 wasOn = lamp.On = !lamp.On;
-                ToyWorld.Play("click", hand, 0.5f, 1.3f);
+                ToyWorld.Play("click", hand, 0.5f, 1.3f, share: SharedSounds.Monsters);
             }
             triggerHeld = trigger;
             lamp.Update();

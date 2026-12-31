@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -748,6 +749,7 @@ namespace iiMenu.Modules.Classes
         public ushort Id;
         public float SeenAt { get; private set; }
         public bool Guest => Owner != 0;
+        public string Share => Guest ? null : SharedSounds.Monsters;
         public bool Dead { get; private set; }
         private Vector3 sentPosition, sentVelocity;
         private float sentFacing;
@@ -796,7 +798,7 @@ namespace iiMenu.Modules.Classes
 
         public void Vanish()
         {
-            ToyWorld.Play("break", Center, 0.8f, 0.7f);
+            ToyWorld.Play("break", Center, 0.8f, 0.7f, share: Share);
             for (int i = 0; i < 8; i++)
                 ToyWorld.Puff(Center + Random.insideUnitSphere * radius, Random.insideUnitSphere * 2f, new Color(0.75f, 0.75f, 0.8f, 0.8f), height * 0.5f, 0.7f);
         }

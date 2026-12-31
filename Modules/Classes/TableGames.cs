@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -379,7 +380,7 @@ namespace iiMenu.Modules.Classes
         {
             string note = shown?.Note ?? "";
             if (playing && note != lastNote)
-                ToyWorld.Play(shown.Over ? "beep" : "click", root.transform.position, shown.Over ? 0.5f : 0.3f, shown.Over ? 1f : 0.55f);
+                ToyWorld.Play(shown.Over ? "beep" : "click", root.transform.position, shown.Over ? 0.5f : 0.3f, shown.Over ? 1f : 0.55f, share: SharedSounds.Tables);
             lastNote = note;
             dirty = true;
         }

@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using UnityEngine;
 using static iiMenu.Modules.Classes.ToyKit;
 
@@ -51,6 +52,7 @@ namespace iiMenu.Modules.Classes
             engine = ToyWorld.Speaker("Engine", hull.transform);
             engine.clip = Sound("engine");
             engine.loop = true;
+            SharedSounds.Share(engine, SharedSounds.Toys);
 
             Vector3 forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up);
             yaw = forward.sqrMagnitude > 0.001f ? Quaternion.LookRotation(forward).eulerAngles.y : 0f;

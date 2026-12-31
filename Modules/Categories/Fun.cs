@@ -1123,7 +1123,7 @@ namespace iiMenu.Modules.Categories
 
         public static IEnumerator JumpscareCoroutine()
         {
-            LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/jumpscare.ogg", "Audio/Mods/Fun/jumpscare.ogg", clip => clip.Play());
+            LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/jumpscare.ogg", "Audio/Mods/Fun/jumpscare.ogg", clip => SharedSounds.Play(clip, 1f, SharedSounds.Jumpscare));
 
             HueShift(Color.black);
             GameObject jumpscareObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -2511,7 +2511,7 @@ namespace iiMenu.Modules.Categories
             if (!slingshot) return;
 
             if (slingshot.InDrawingState() && !lastDrawing)
-                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/AngryBirds/drawing.ogg", "Audio/Mods/Fun/AngryBirds/drawing.ogg", clip => clip.Play(buttonClickVolume / 10f));
+                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/AngryBirds/drawing.ogg", "Audio/Mods/Fun/AngryBirds/drawing.ogg", clip => SharedSounds.Play(clip, buttonClickVolume / 10f, SharedSounds.AngryBirds));
 
             lastDrawing = slingshot.InDrawingState();
         }

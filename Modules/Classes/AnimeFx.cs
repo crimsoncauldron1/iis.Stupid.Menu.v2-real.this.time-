@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using System;
 using System.Collections;
@@ -158,7 +159,7 @@ namespace iiMenu.Modules.Classes
                     parts = new[] { AnimeArt.RubberArm(holder) };
                     return;
                 case AnimeKind.Circles:
-                    tower = new ExplosionFx.Tower(holder.transform);
+                    tower = new ExplosionFx.Tower(holder.transform, share: AnimeFx.Share(Guest));
                     return;
                 case AnimeKind.Staff:
                     staff = new ExplosionFx.Staff(holder.transform);
@@ -222,6 +223,7 @@ namespace iiMenu.Modules.Classes
             source.loop = true;
             source.volume = volume * ToyWorld.Volume;
             source.Play();
+            SharedSounds.Share(source, AnimeFx.Share(Guest));
         }
 
         private TrailRenderer AddTrail(Color color, float width, float life)
@@ -299,7 +301,7 @@ namespace iiMenu.Modules.Classes
                     if (age > splashAt)
                     {
                         splashAt = age + 0.55f;
-                        ToyWorld.Play("water", Position, 0.7f, Random.Range(0.9f, 1.15f));
+                        ToyWorld.Play("water", Position, 0.7f, Random.Range(0.9f, 1.15f), share: AnimeFx.Share(Guest));
                     }
                     return;
                 case AnimeKind.Shrine:
@@ -310,7 +312,7 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Trace(near - cut, near + cut, AnimeArt.Rgb(255, 176, 168), 0.035f, 0.18f);
                     ToyWorld.Trace(near - cut * 1.05f, near + cut * 1.05f, AnimeArt.Rgb(214, 40, 52, 0.7f), 0.09f, 0.14f);
                     if (Random.value < 0.25f)
-                        ToyWorld.Play("slice", near, 0.45f, Random.Range(0.9f, 1.3f));
+                        ToyWorld.Play("slice", near, 0.45f, Random.Range(0.9f, 1.3f), share: AnimeFx.Share(Guest));
                     return;
             }
         }
@@ -389,6 +391,7 @@ namespace iiMenu.Modules.Classes
         private static bool mapHidden;
 
         public static bool Music = true;
+        public static string Share(bool guest) => guest ? null : SharedSounds.Anime;
         public static IReadOnlyList<AnimeThing> Own => own;
 
         #region Bundles
@@ -492,7 +495,10 @@ namespace iiMenu.Modules.Classes
                     Space(holder, made);
 
                 foreach (AudioSource source in made.GetComponentsInChildren<AudioSource>(true))
+                {
                     Tune(source, false, guest);
+                    SharedSounds.Share(source, Share(guest));
+                }
                 if (look.sound != null)
                     Sounds(look, loaded, holder, guest);
             });
@@ -510,8 +516,10 @@ namespace iiMenu.Modules.Classes
                 if (source.name != look.sound && !(aura && !guest && (music || source.name == "burst")))
                     continue;
                 Tune(source, music && !Music, guest);
-                if (source.enabled)
-                    source.Play();
+                if (!source.enabled)
+                    continue;
+                source.Play();
+                SharedSounds.Share(source, Share(guest));
             }
         }
 
@@ -701,8 +709,8 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Sparks(position, -way, AnimeArt.Rgb(20, 2, 4), 26, 7f, 0.05f, 0.8f);
                     ToyWorld.Sparks(position, -way, AnimeArt.Rgb(230, 40, 44), 20, 7f, 0.03f, 0.7f);
                     ToyWorld.Light(position, -way, new Color(1f, 0.1f, 0.1f, 0.9f), size * 3f, 0.4f, true);
-                    ToyWorld.Play("blackflash", position, 1f, 1f);
-                    ToyWorld.Play("thud", position, 1f, 0.6f);
+                    ToyWorld.Play("blackflash", position, 1f, 1f, share: Share(guest));
+                    ToyWorld.Play("thud", position, 1f, 0.6f, share: Share(guest));
                     ToyWorld.Shake(position, 1.3f, 14f);
                     return;
                 case AnimeMoment.Slash:
@@ -718,7 +726,7 @@ namespace iiMenu.Modules.Classes
                     renderer.transform.SetPositionAndRotation(position, rotation);
                     renderer.transform.localScale = Vector3.one * size;
                     slashes.Add(new Slash { transform = renderer.transform, size = size, guest = guest });
-                    ToyWorld.Play("slice", position, 0.9f);
+                    ToyWorld.Play("slice", position, 0.9f, share: Share(guest));
                     return;
                 case AnimeMoment.Haki:
                     Vector3[] rays = new Vector3[14];
@@ -731,8 +739,8 @@ namespace iiMenu.Modules.Classes
                         Vector3 side = Quaternion.Euler(Random.Range(-28f, 4f), i * 360f / 26f, 0f) * Vector3.forward;
                         ToyWorld.Trace(position + side * 1.2f, position + side * (size * Random.Range(0.5f, 0.95f)), AnimeArt.Rgb(205, 226, 242, 0.55f), 0.025f, 0.45f);
                     }
-                    ToyWorld.Play("haki", position, 1f, 1f);
-                    ToyWorld.Play("blast", position, 0.7f, 1.3f);
+                    ToyWorld.Play("haki", position, 1f, 1f, share: Share(guest));
+                    ToyWorld.Play("blast", position, 0.7f, 1.3f, share: Share(guest));
                     ToyWorld.Shake(position, 2f, size * 2.5f);
                     return;
                 case AnimeMoment.DomainOpen:
@@ -741,7 +749,7 @@ namespace iiMenu.Modules.Classes
                     return;
                 case AnimeMoment.DomainClose:
                     Brief("/done.prefab", position + Vector3.up * 1.5f, 3f);
-                    ToyWorld.Play("break", position + Vector3.up * 2f, 1f, 0.6f);
+                    ToyWorld.Play("break", position + Vector3.up * 2f, 1f, 0.6f, share: Share(guest));
                     ToyWorld.Shake(position, 1f, 60f);
                     return;
                 case AnimeMoment.Vanish:
@@ -752,13 +760,13 @@ namespace iiMenu.Modules.Classes
                         ToyWorld.Trace(at - Vector3.up * Random.Range(0.1f, 0.5f), at + Vector3.up * Random.Range(0.1f, 0.5f), shades[i % shades.Length], 0.018f, Random.Range(0.18f, 0.4f));
                     }
                     ToyWorld.Puff(position, Vector3.zero, new Color(1f, 1f, 1f, 0.7f), 0.9f, 0.14f);
-                    ToyWorld.Play("teleport", position, 0.8f, 1f);
+                    ToyWorld.Play("teleport", position, 0.8f, 1f, share: Share(guest));
                     return;
                 case AnimeMoment.Death:
                     for (int i = 0; i < 14; i++)
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.4f, Vector3.up * Random.Range(0.8f, 2f) + Random.insideUnitSphere * 0.3f, new Color(0.05f, 0.04f, 0.07f, 0.85f), 0.45f, 2f);
                     ToyWorld.Puff(position, Vector3.up * 0.9f, new Color(0.75f, 0.85f, 1f, 0.7f), 0.5f, 2.6f);
-                    ToyWorld.Play("growl", position, 0.9f, 0.6f);
+                    ToyWorld.Play("growl", position, 0.9f, 0.6f, share: Share(guest));
                     return;
                 case AnimeMoment.Love:
                     foreach (AnimeThing thing in guest ? guests : own)
@@ -767,7 +775,7 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Say(position, "<3", new Color(1f, 0.4f, 0.6f), 0.7f);
                     for (int i = 0; i < 5; i++)
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.12f, Vector3.up * 0.5f, new Color(1f, 0.5f, 0.7f, 0.8f), 0.05f, 0.7f);
-                    ToyWorld.Play("purr", position, 0.6f);
+                    ToyWorld.Play("purr", position, 0.6f, share: Share(guest));
                     return;
                 case AnimeMoment.Explosion:
                     ExplosionFx.Begin(position, size, ExplosionFx.Unpack(rotation), guest);
@@ -779,7 +787,7 @@ namespace iiMenu.Modules.Classes
                         Vector3 side = Quaternion.Euler(0f, i * 30f, 0f) * Vector3.forward;
                         ToyWorld.Puff(position + side * 0.3f, side * (size * 2.5f), new Color(0.8f, 0.8f, 0.8f, 0.5f), size * 0.4f, 0.6f);
                     }
-                    ToyWorld.Play("explosion", position, 0.6f, 1.3f);
+                    ToyWorld.Play("explosion", position, 0.6f, 1.3f, share: Share(guest));
                     ToyWorld.Shake(position, 0.6f, size * 6f);
                     return;
             }
@@ -896,7 +904,7 @@ namespace iiMenu.Modules.Classes
             {
                 ToyWorld.Mark(wall.point, wall.normal, slash.size * 0.6f);
                 ToyWorld.Sparks(wall.point, wall.normal, new Color(1f, 0.95f, 0.9f), 10, 4f);
-                ToyWorld.Play("stone", wall.point, 0.6f, 1.5f);
+                ToyWorld.Play("stone", wall.point, 0.6f, 1.5f, share: Share(slash.guest));
                 return false;
             }
             slash.transform.position = from + step;

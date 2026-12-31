@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Libraries.Audio;
 using GorillaLocomotion;
 using HarmonyLib;
 using iiMenu.Core;
@@ -459,6 +460,7 @@ namespace iiMenu.Modules.Classes
             hum.maxDistance = 8f;
             hum.volume = 0.12f * ToyWorld.Volume;
             hum.Play();
+            SharedSounds.Share(hum, SharedSounds.Portals);
 
             portals[slot] = portal;
             if (portal.other != null)
@@ -1738,7 +1740,7 @@ namespace iiMenu.Modules.Classes
         }
 
         private static void Play(string sound, Vector3 position, float volume = 1f) =>
-            ToyWorld.Play(Sound(sound), position, volume, Random.Range(0.97f, 1.03f));
+            ToyWorld.Play(Sound(sound), position, volume, Random.Range(0.97f, 1.03f), share: SharedSounds.Portals);
 
         #endregion
 

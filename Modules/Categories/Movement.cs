@@ -6349,7 +6349,7 @@ namespace iiMenu.Modules.Categories
                 });
 
                 StopVoice();
-                voiceClip = Say(emote, sound, emoteVolume, emoteSpeed);
+                voiceClip = Manager.GetIndex("Disable Networked Emote Sounds").enabled ? null : Say(emote, sound, emoteVolume, emoteSpeed);
                 if (voiceClip != null)
                     voiceClip.PlaysLocally = true;
             }

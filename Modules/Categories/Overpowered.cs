@@ -2510,9 +2510,17 @@ namespace iiMenu.Modules.Categories
             }
         }
 
+        private static void PlayZaWarudoSound(AudioClip sound)
+        {
+            if (Manager.GetIndex("Disable Networked Za Warudo Sounds").enabled)
+                iiMenu.Libraries.Audio.Sounds.Play2DAudio(sound);
+            else
+                Fun.PlayAudio(sound);
+        }
+
         public static IEnumerator ZaWarudo_StartCoroutine()
         {
-            Fun.PlayAudio(ZaWarudo_Start);
+            PlayZaWarudoSound(ZaWarudo_Start);
             yield return new WaitForSeconds(2.4f);
 
             float endWhiteFadeTime = Time.time;
@@ -2549,7 +2557,7 @@ namespace iiMenu.Modules.Categories
 
         public static IEnumerator ZaWarudo_StopCoroutine()
         {
-            Fun.PlayAudio(ZaWarudo_Stop);
+            PlayZaWarudoSound(ZaWarudo_Stop);
             yield return new WaitForSeconds(0.5f);
 
             float purpleFadeTime = Time.time;
