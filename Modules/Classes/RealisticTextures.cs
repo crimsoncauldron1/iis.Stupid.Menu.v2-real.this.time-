@@ -20,13 +20,16 @@
  */
 
 using iiMenu.Core;
+using iiMenu.Libraries.Interface;
 using static iiMenu.Libraries.Core.Assets;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -62,6 +65,8 @@ namespace iiMenu.Modules.Classes
         private const int UsesPerFrame = 400;
         private const float PixelsPerMeter = 1100f;
         private const float CellSize = 8f;
+        private const long MostSaved = 4L << 30;
+        private const int UploadPerFrame = 1500000;
 
         private const string AtlasKeyword = "_USE_TEX_ARRAY_ATLAS";
         private const string MeshSliceKeyword = "_GT_BASE_MAP_ATLAS_SLICE_SOURCE__UV1_Z";
@@ -164,6 +169,15 @@ namespace iiMenu.Modules.Classes
             public bool Shown;
         }
 
+        // One finished texture on its way from the graphics card to the disk
+        private sealed class Saving
+        {
+            public string File;
+            public byte[] Bytes;
+            public int Used, Left;
+            public bool Failed;
+        }
+
         private static RealisticTextures active;
 
         // For the Shaders mod, which reads the bumps through the shader's Normals pass and tells where its sun is
@@ -192,15 +206,23 @@ namespace iiMenu.Modules.Classes
         private List<Use> uses = new List<Use>(), found = new List<Use>();
         private int counted;
         private bool scanning, scanned;
-        private float nextScan;
+        private float nextScan, nextProgress, busyUntil, nextPace, nextMost;
+        private int pace = 1, mostPace = 8;
 
         private readonly Queue<Action> work = new Queue<Action>();
         private bool ready;
         private readonly Store near = new Store { Suffix = "" }, far = new Store { Suffix = "Far" };
-        private RenderTexture color, body, normal, mask, blocks, smallBlocks;
+        private RenderTexture color, body, normal, mask, blocks, smallBlocks, readBlocks, readSmallBlocks;
         private Slot baking;
         private int bakeNear, bakeFar, square, step, size;
         private readonly List<Recipe> bakeRecipes = new List<Recipe>();
+
+        private static readonly ConcurrentDictionary<string, bool> saved = new ConcurrentDictionary<string, bool>();
+        private static Task<string> folder;
+        private readonly Dictionary<(int, int), Texture2DArray> uploads = new Dictionary<(int, int), Texture2DArray>();
+        private Task<byte[][]> loading;
+        private Saving saveNear, saveFar;
+        private string bakeName;
 
         private Camera probe;
         private RenderTexture probeCube;
@@ -221,6 +243,7 @@ namespace iiMenu.Modules.Classes
         private void OnEnable()
         {
             active = this;
+            folder ??= Task.Run(FindSaved);
             ready = scanning = scanned = false;
             work.Clear();
             work.Enqueue(() => mapShader = LoadAsset<Shader>("RealisticMap"));
@@ -258,6 +281,7 @@ namespace iiMenu.Modules.Classes
 
         private void OnDisable()
         {
+            Notifications.information.Remove("Textures");
             SceneManager.sceneLoaded -= OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering -= OnCamera;
             foreach (Swapped swapped in materials.Values)
@@ -343,7 +367,7 @@ namespace iiMenu.Modules.Classes
             if (work.Count > 0) work.Dequeue()();
             if (!ready) return;
 
-            if (Time.unscaledTime >= nextScan && queue.Count == 0)
+            if (Time.unscaledTime >= nextScan && !scanning)
             {
                 nextScan = Time.unscaledTime + ScanInterval;
                 scanning = true;
@@ -378,10 +402,11 @@ namespace iiMenu.Modules.Classes
                     Want(entry.Atlas, cell.Slice, Turned(turn, cell.Low, cell.High), (cell.High - cell.Low).magnitude / Mathf.Max((cell.To - cell.From).magnitude, 0.001f), entry.Shown, eye, entry.Material);
             }
 
-            if (scanning && queue.Count == 0 && waiting.Count == 0)
+            if (scanning && queue.Count == 0 && (waiting.Count == 0 || Time.unscaledTime > nextScan + ScanInterval))
             {
                 (uses, found) = (found, uses);
                 scanning = false;
+                if (!scanned) busyUntil = Time.unscaledTime + 5f;
                 scanned = true;
                 counted = 0;
                 foreach (Slot slot in slots.Values)
@@ -389,8 +414,53 @@ namespace iiMenu.Modules.Classes
             }
 
             Count(eye);
-            if (scanned && work.Count == 0) Bake();
+            SetPace();
+            for (int i = 0; i < pace && scanned && work.Count == 0; i++)
+            {
+                Bake();
+                if (baking == null || loading != null) break;
+            }
+            ShowProgress();
             if (scanned) RenderProbe();
+        }
+
+        // Does more each frame for as long as the game keeps up with the headset
+        private void SetPace()
+        {
+            float now = Time.unscaledTime, rate = UnityEngine.XR.XRSettings.enabled ? UnityEngine.XR.XRDevice.refreshRate : 60f;
+            if (Time.unscaledDeltaTime > 1.4f / (rate > 0f ? rate : 72f))
+            {
+                if (pace > 1) mostPace = pace - 1;
+                pace = Mathf.Max(1, pace / 2);
+                nextPace = now + 2f;
+                nextMost = now + 15f;
+                return;
+            }
+            if (mostPace < 8 && now > nextMost)
+            {
+                mostPace++;
+                nextMost = now + 15f;
+            }
+            if (now < nextPace || pace >= mostPace) return;
+            pace++;
+            nextPace = now + 0.3f;
+        }
+
+        private void ShowProgress()
+        {
+            if (baking != null || work.Count > 0) busyUntil = Time.unscaledTime + 5f;
+            if (Time.unscaledTime < nextProgress) return;
+            nextProgress = Time.unscaledTime + 1f;
+            int done = 0, all = 0;
+            foreach (Slot slot in slots.Values)
+            {
+                if (slot.Pixels < 0.1f) continue;
+                all++;
+                if (slot.Near >= 0 || slot.Far >= 0) done++;
+            }
+            // Once memory is full some never get a texture, so also stop when nothing is being made
+            if (scanned && (done == all || Time.unscaledTime > busyUntil)) Notifications.information.Remove("Textures");
+            else Notifications.information["Textures"] = scanned ? $"{done} of {all}" : "Looking at the map";
         }
 
         private static Bounds Turned(Matrix4x4 turn, Vector3 low, Vector3 high)
@@ -444,7 +514,8 @@ namespace iiMenu.Modules.Classes
                 {
                     MeshFilter filter = renderer.GetComponent<MeshFilter>();
                     Mesh mesh = filter != null ? filter.sharedMesh : null;
-                    if (mesh == null) continue;
+                    // Empty text has nothing to read, and asking for its vertices throws
+                    if (mesh == null || mesh.vertexCount == 0) continue;
                     if (!meshes.ContainsKey(mesh)) ReadSlices(mesh);
                     int first = renderer is MeshRenderer still && renderer.isPartOfStaticBatch ? still.subMeshStartIndex : 0;
                     waiting.Add(new Waiting { Renderer = renderer, Mesh = mesh, Part = first + i, Atlas = atlas, Material = material, Shown = shown });
@@ -564,11 +635,18 @@ namespace iiMenu.Modules.Classes
             int offset = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0), place = mesh.GetVertexAttributeOffset(VertexAttribute.Position), wide = halves ? 2 : 4, stride = mesh.GetVertexBufferStride(stream);
             (int first, int count)[] ranges = Enumerable.Range(0, mesh.subMeshCount).Select(i => mesh.GetSubMesh(i)).Select(part => part.vertexCount > 0 ? (part.firstVertex, part.vertexCount) : (0, mesh.vertexCount)).ToArray();
             GraphicsBuffer buffer = mesh.GetVertexBuffer(stream);
+            if (buffer == null)
+            {
+                result.Parts = Array.Empty<Cell[]>();
+                return;
+            }
+            string name = mesh.name;
             AsyncGPUReadback.Request(buffer, request =>
             {
                 buffer.Dispose();
                 if (request.hasError)
                 {
+                    Logs.LogError($"Realistic Textures could not read {name}.");
                     result.Parts = Array.Empty<Cell[]>();
                     return;
                 }
@@ -665,12 +743,17 @@ namespace iiMenu.Modules.Classes
         {
             foreach (Swapped swapped in materials.Values)
                 ShowOld(swapped);
-            foreach (RenderTexture texture in new[] { color, body, normal, mask, blocks, smallBlocks, detail })
+            foreach (RenderTexture texture in new[] { color, body, normal, mask, blocks, smallBlocks, readBlocks, readSmallBlocks, detail })
             {
                 if (texture == null) continue;
                 texture.Release();
                 Destroy(texture);
             }
+            foreach (Texture2DArray texture in uploads.Values)
+                if (texture != null) Destroy(texture);
+            uploads.Clear();
+            loading = null;
+            saveNear = saveFar = null;
             foreach (Store store in new[] { near, far })
             {
                 foreach (Texture2DArray texture in store.Textures.Append(store.Next))
@@ -703,6 +786,8 @@ namespace iiMenu.Modules.Classes
                 mask = Target(size, GraphicsFormat.R16G16_SFloat, true);
                 blocks = Target(size / 4, GraphicsFormat.R32G32B32A32_UInt, false);
                 smallBlocks = Target(size / 8, GraphicsFormat.R32G32_UInt, false);
+                readBlocks = Target(size / 4, GraphicsFormat.R32G32B32A32_SFloat, false);
+                readSmallBlocks = Target(size / 8, GraphicsFormat.R32G32_SFloat, false);
             });
             work.Enqueue(() =>
             {
@@ -764,7 +849,7 @@ namespace iiMenu.Modules.Classes
         }
 
         // Straight from one to the other Unity would also copy them in normal memory, which is slow
-        private void CopyLayers(Texture2DArray from, Texture2DArray to, RenderTexture between, int start, int end)
+        private void CopyLayers(Texture2DArray from, Texture2DArray to, RenderTexture between, int start, int end, int shift = 0)
         {
             using CommandBuffer commands = new CommandBuffer();
             for (int layer = start; layer < end; layer++)
@@ -772,7 +857,7 @@ namespace iiMenu.Modules.Classes
                 {
                     int pixels = to.width >> mip;
                     commands.CopyTexture(from, layer, mip, 0, 0, pixels, pixels, between, 0, 0, 0, 0);
-                    commands.CopyTexture(between, 0, 0, 0, 0, pixels / 4, pixels / 4, to, layer, mip, 0, 0);
+                    commands.CopyTexture(between, 0, 0, 0, 0, pixels / 4, pixels / 4, to, layer + shift, mip, 0, 0);
                 }
             Graphics.ExecuteCommandBuffer(commands);
         }
@@ -846,6 +931,7 @@ namespace iiMenu.Modules.Classes
                 BakeDetail();
                 return;
             }
+            if (!folder.IsCompleted) return;
             if (baking == null)
             {
                 Slot missing = null, blurry = null;
@@ -867,6 +953,7 @@ namespace iiMenu.Modules.Classes
                 FindRecipes(next);
                 next.Detail ??= FindDetail(next);
                 baking = next;
+                StartLoading();
                 step = square = 0;
                 foreach ((Store store, int start) in new[] { (near, bakeNear), (far, bakeFar) })
                 {
@@ -885,6 +972,14 @@ namespace iiMenu.Modules.Classes
                 Free(near, baking);
                 Free(far, baking);
                 baking = null;
+                loading = null;
+                return;
+            }
+
+            if (loading != null)
+            {
+                if (!loading.IsCompleted || !Load()) return;
+                Finish();
                 return;
             }
 
@@ -907,7 +1002,7 @@ namespace iiMenu.Modules.Classes
                 bake.SetVector("_P0", recipe.First);
                 bake.SetVector("_P1", recipe.Second);
                 commands.SetRenderTarget(new RenderTargetIdentifier[] { color, body }, color);
-                for (int i = 0; i < per && step < tiles * bakeRecipes.Count; i++, step++)
+                for (int drawn = 0; drawn < per && step < tiles * bakeRecipes.Count; step++)
                 {
                     if (bakeRecipes[step / tiles] != recipe) break;
                     int tile = step % tiles;
@@ -919,6 +1014,7 @@ namespace iiMenu.Modules.Classes
                         high = Vector2.Min(high, new Vector2(recipe.Part.z, recipe.Part.w));
                     }
                     if (low.x >= high.x || low.y >= high.y) continue;
+                    drawn++;
                     MaterialPropertyBlock block = new MaterialPropertyBlock();
                     block.SetVector("_Rect", new Vector4(low.x, low.y, high.x, high.y));
                     commands.DrawProcedural(Matrix4x4.identity, bake, bake.FindPass(recipe.Kind), MeshTopology.Triangles, 6, 1, block);
@@ -958,18 +1054,194 @@ namespace iiMenu.Modules.Classes
                     int kind = part - 3;
                     bool close = kind < Kinds;
                     if (!close) kind -= Kinds;
-                    Compress(commands, close ? near : far, close ? bakeNear : bakeFar, kind);
+                    Compress(commands, close ? near : far, close ? bakeNear : bakeFar, kind, close ? saveNear : saveFar);
                     if (kind < Kinds - 1 || close && bakeFar >= 0) return;
                     break;
             }
 
             step = 0;
             if (++square < baking.Split * baking.Split) return;
+            Finish();
+        }
+
+        private void Finish()
+        {
             if (bakeNear >= 0) baking.Near = bakeNear;
             if (bakeFar >= 0) baking.Far = bakeFar;
             SetLookup(baking);
             ShowNew();
             baking = null;
+        }
+
+        // Runs on another thread. Other versions of the shaders make other textures, so those go away
+        private static string FindSaved()
+        {
+            try
+            {
+                string all = Path.Combine(Path.GetFullPath(PluginInfo.BaseDirectory), "RealisticTextures"), mine = Path.Combine(all, HashBundle());
+                Directory.CreateDirectory(mine);
+                foreach (string old in Directory.GetDirectories(all).Where(old => old != mine && Path.GetFileName(old).Length == 32))
+                    Directory.Delete(old, true);
+                long size = 0;
+                foreach (FileInfo file in new DirectoryInfo(mine).GetFiles().OrderByDescending(file => file.LastWriteTimeUtc))
+                {
+                    size += file.Length;
+                    if (size > MostSaved || file.Extension != ".bin") file.Delete();
+                    else saved[file.Name] = true;
+                }
+                return mine;
+            }
+            catch (Exception exception)
+            {
+                Logs.LogError($"Realistic Textures can't save to the disk: {exception.Message}");
+                return null;
+            }
+        }
+
+        private static int Mips(int width) => Mathf.RoundToInt(Mathf.Log(width, 2f)) - 1;
+        private static int Width(Store store, int kind) => kind >= 2 ? store.Size / 2 : store.Size;
+
+        private static int KindBytes(Store store, int kind)
+        {
+            int bytes = 0;
+            for (int mip = 0; mip < Mips(Width(store, kind)); mip++)
+                bytes += (Width(store, kind) >> mip) / 4 * ((Width(store, kind) >> mip) / 4) * (kind == 3 ? 8 : 16);
+            return bytes;
+        }
+
+        private int FileBytes(Store store) => Enumerable.Range(0, Kinds).Sum(kind => KindBytes(store, kind)) * baking.Split * baking.Split;
+
+        // The name says everything the finished texture depends on
+        private string NameSaved()
+        {
+            using MemoryStream data = new MemoryStream();
+            using BinaryWriter writer = new BinaryWriter(data);
+            writer.Write(baking.Atlas.Texture.name);
+            writer.Write(baking.Atlas.Texture.width);
+            writer.Write(baking.Atlas.Texture.height);
+            writer.Write((int)baking.Atlas.Texture.graphicsFormat);
+            writer.Write(baking.Slice);
+            for (int i = 0; i < PrintSize * PrintSize; i++)
+            {
+                Color32 mine = baking.Atlas.Prints[PrintAt(baking.Slice, i)];
+                writer.Write(mine.r);
+                writer.Write(mine.g);
+                writer.Write(mine.b);
+            }
+            writer.Flush();
+            using System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5.Create();
+            return $"{BitConverter.ToString(md5.ComputeHash(data.ToArray())).Replace("-", "")}_{size}";
+        }
+
+        private void StartLoading()
+        {
+            saveNear = saveFar = null;
+            string place = folder.Result;
+            if (place == null) return;
+            bakeName = NameSaved();
+            string nearFile = bakeName + "_near.bin", farFile = bakeName + "_far.bin";
+            bool hasNear = saved.ContainsKey(nearFile), hasFar = saved.ContainsKey(farFile);
+            // The half size one is quick to show, the full size one gets its turn after
+            if (bakeFar >= 0 && hasFar && !hasNear) bakeNear = -1;
+            bool wantNear = bakeNear >= 0, wantFar = bakeFar >= 0;
+            if ((!wantNear || hasNear) && (!wantFar || hasFar))
+            {
+                loading = Task.Run(() =>
+                {
+                    byte[] Take(string file)
+                    {
+                        string path = Path.Combine(place, file);
+                        File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                        return File.ReadAllBytes(path);
+                    }
+                    return new[] { wantNear ? Take(nearFile) : null, wantFar ? Take(farFile) : null };
+                });
+                return;
+            }
+            Saving Start(Store store, string file) => new Saving { File = Path.Combine(place, file), Bytes = new byte[FileBytes(store)], Left = Enumerable.Range(0, Kinds).Sum(kind => Mips(Width(store, kind))) * baking.Split * baking.Split };
+            if (wantNear && !hasNear) saveNear = Start(near, nearFile);
+            if (wantFar && !hasFar) saveFar = Start(far, farFile);
+        }
+
+        // Puts a saved texture on the graphics card, a part each frame. True once all of it is there
+        private bool Load()
+        {
+            byte[][] files = loading.Status == TaskStatus.RanToCompletion ? loading.Result : null;
+            if (files == null || files[0] != null && files[0].Length != FileBytes(near) || files[1] != null && files[1].Length != FileBytes(far))
+            {
+                // Broken or gone, so make it again
+                loading = null;
+                saved.TryRemove(bakeName + "_near.bin", out _);
+                saved.TryRemove(bakeName + "_far.bin", out _);
+                StartLoading();
+                return false;
+            }
+
+            int squares = baking.Split * baking.Split, sent = 0, at = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                if (files[i] == null) continue;
+                Store store = i == 0 ? near : far;
+                int offset = 0;
+                for (int part = 0; part < squares * Kinds; part++, at++)
+                {
+                    int kind = part % Kinds, bytes = KindBytes(store, kind);
+                    if (at >= step)
+                    {
+                        if (sent > 0 && sent + bytes > UploadPerFrame) return false;
+                        Upload(store, kind, files[i], offset, (i == 0 ? bakeNear : bakeFar) + part / Kinds);
+                        sent += bytes;
+                        step++;
+                    }
+                    offset += bytes;
+                }
+            }
+            loading = null;
+            return true;
+        }
+
+        private void Upload(Store store, int kind, byte[] data, int offset, int layer)
+        {
+            int width = Width(store, kind);
+            if (!uploads.TryGetValue((store.Size, kind), out Texture2DArray upload))
+                uploads[(store.Size, kind)] = upload = new Texture2DArray(width, width, 1, TextureFormats[kind], TextureCreationFlags.MipChain | TextureCreationFlags.DontInitializePixels, Mips(width)) { hideFlags = HideFlags.HideAndDontSave };
+            for (int mip = 0; mip < Mips(width); mip++)
+            {
+                upload.SetPixelData(data, mip, 0, offset);
+                offset += (width >> mip) / 4 * ((width >> mip) / 4) * (kind == 3 ? 8 : 16);
+            }
+            upload.Apply(false, false);
+            CopyLayers(upload, store.Textures[kind], Blocks(kind), 0, 1, layer);
+        }
+
+        private static void Save(Saving saving, AsyncGPUReadbackRequest request, int offset)
+        {
+            if (request.hasError)
+            {
+                if (!saving.Failed) Logs.LogError("Realistic Textures could not read a texture back to save it.");
+                saving.Failed = true;
+            }
+            else
+            {
+                NativeArray<byte> data = request.GetData<byte>();
+                NativeArray<byte>.Copy(data, 0, saving.Bytes, offset, data.Length);
+            }
+            if (--saving.Left > 0 || saving.Failed) return;
+            Task.Run(() =>
+            {
+                try
+                {
+                    // Under another name first, so a crash never leaves half a texture
+                    File.WriteAllBytes(saving.File + ".tmp", saving.Bytes);
+                    if (File.Exists(saving.File)) File.Delete(saving.File);
+                    File.Move(saving.File + ".tmp", saving.File);
+                    saved[Path.GetFileName(saving.File)] = true;
+                }
+                catch (Exception exception)
+                {
+                    Logs.LogError($"Realistic Textures could not save a texture: {exception.Message}");
+                }
+            });
         }
 
         // The small tiling details RealisticMap.hlsl adds close up, one material a frame
@@ -1028,7 +1300,7 @@ namespace iiMenu.Modules.Classes
             return new Vector4(low.x, low.y, low.x + 1f + 2f * SplitBorder, low.y + 1f + 2f * SplitBorder) / split;
         }
 
-        private void Compress(CommandBuffer commands, Store store, int layer, int kind)
+        private void Compress(CommandBuffer commands, Store store, int layer, int kind, Saving saving)
         {
             RenderTexture source = kind == 0 ? color : kind == 1 ? normal : kind == 2 ? mask : body, encoded = Blocks(kind);
             Texture2DArray target = store.Textures[kind];
@@ -1044,6 +1316,13 @@ namespace iiMenu.Modules.Classes
                 commands.SetViewport(new Rect(0f, 0f, wide, wide));
                 commands.DrawProcedural(Matrix4x4.identity, bake, pass, MeshTopology.Triangles, 3, 1, block);
                 commands.CopyTexture(encoded, 0, 0, 0, 0, wide, wide, target, layer + square, mip, 0, 0);
+                if (saving == null) continue;
+                int offset = saving.Used;
+                saving.Used += wide * wide * (kind == 3 ? 8 : 16);
+                // Unity can only read back float formats, and a copy keeps the bits
+                RenderTexture readable = kind == 3 ? readSmallBlocks : readBlocks;
+                commands.CopyTexture(encoded, 0, 0, 0, 0, wide, wide, readable, 0, 0, 0, 0);
+                commands.RequestAsyncReadback(readable, 0, 0, wide, 0, wide, 0, 1, request => Save(saving, request, offset));
             }
             Graphics.ExecuteCommandBuffer(commands);
         }

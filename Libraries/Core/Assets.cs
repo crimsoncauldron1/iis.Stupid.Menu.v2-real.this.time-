@@ -43,6 +43,13 @@ namespace iiMenu.Libraries.Core
                 Logs.LogError("Failed to load assetbundle");
         }
 
+        public static string HashBundle()
+        {
+            using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"{PluginInfo.ClientResourcePath}.iimenu");
+            using System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5.Create();
+            return System.BitConverter.ToString(md5.ComputeHash(stream)).Replace("-", "");
+        }
+
         public static T LoadObject<T>(string assetName) where T : Object
         {
             if (assetBundle == null)
