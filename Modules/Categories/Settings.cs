@@ -3288,7 +3288,11 @@ namespace iiMenu.Modules.Categories
             }
             else if (Manager.CurrentCategoryName != "Main")
             {
-                Toggle(Manager.modules[Manager.CurrentCategoryName][0].name, true);
+                Module exit = Manager.modules[Manager.CurrentCategoryName].FirstOrDefault();
+                if (exit?.label == false)
+                    Toggle(exit.name, true);
+                else
+                    Manager.CurrentCategoryName = "Main";
             }
             else
             {

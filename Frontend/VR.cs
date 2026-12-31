@@ -379,10 +379,12 @@ namespace iiMenu.Frontend
                         toSortOf = StringsToInfos(favorites.ToArray());
 
                     if (Manager.IsEnabledCategory(Manager.CurrentCategoryName))
-                    {
                         toSortOf = Manager.GetEnabledRows(Manager.CurrentCategoryName).ToArray();
-                        watchMenuIndex = Mathf.Clamp(watchMenuIndex, 0, toSortOf.Length - 1);
-                    }
+
+                    if (Manager.CurrentCategoryName != "Main" && toSortOf.All(module => module.label))
+                        toSortOf = toSortOf.Append(Manager.GetIndex("Global Home")).ToArray();
+
+                    watchMenuIndex = Mathf.Clamp(watchMenuIndex, 0, toSortOf.Length - 1);
 
                     TMP_Text watchText = Watches[0].text;
 

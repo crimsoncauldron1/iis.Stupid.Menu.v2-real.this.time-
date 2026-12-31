@@ -881,6 +881,13 @@ namespace iiMenu.Frontend
                     int perColumn = PageSize - buttonIndexOffset;
                     int pageSpan = QuickActive ? MenuPageSpan : perColumn * (DoubleMenuActive ? 2 : 1);
 
+                    bool returnWorks = !isSearching && Manager.modules[Manager.CurrentCategoryName].FirstOrDefault()?.label == false;
+                    bool stuck = !isSearching && Manager.CurrentCategoryName != "Main" && renderButtons.All(b => b.label) &&
+                        !menuLayout.GetComponentsInChildren<ButtonCollider>().Any(b => b.relatedText == "Global Home" || returnWorks && b.relatedText == "Global Return");
+
+                    if (!longMenu && !TilesActive && pageNumber * pageSpan + pageOffset >= renderButtons.Length)
+                        pageNumber = pageOffset = 0;
+
                     if (TilesActive)
                         renderButtons = renderButtons.Take(TileHeader)
                             .Concat(renderButtons.Skip(TileHeader + pageNumber * MenuPageSpan + pageOffset).Take(MenuPageSpan))
@@ -888,7 +895,7 @@ namespace iiMenu.Frontend
                     else if (!longMenu)
                         renderButtons = renderButtons
                             .Skip(pageNumber * pageSpan + pageOffset)
-                            .Take(pageSpan)
+                            .Take(stuck ? pageSpan - 1 : pageSpan)
                             .ToArray();
 
                     Libraries.Networking.MenuNetworking.CapturePage(renderButtons);
@@ -911,6 +918,12 @@ namespace iiMenu.Frontend
                         searchBarModule ??= new Module { name = "Search", displayName = "Search...", method = Modules.Categories.Settings.Search, isTogglable = false, legal = true };
                         searchBarModule.displayName = (templateQuirks & QuirkLeftRows) != 0 ? "<color=#8a8a99>search...</color>" : "Search...";
                         AddButton(buttonOffset * ButtonDistance, -1, searchBarModule);
+                    }
+
+                    if (stuck)
+                    {
+                        int lastSlot = longMenu ? Math.Max(PageSize, renderButtons.Length + buttonIndexOffset + 1) - 1 : PageSize - 1;
+                        AddButton((lastSlot + buttonOffset) * ButtonDistance, lastSlot, new Module { name = "Global Home", displayName = "Return to Main", isTogglable = false, legal = true }, DoubleMenuActive ? -DoubleMenuColumnY : 0f);
                     }
 
                     lastRenderButtons = renderButtons;
