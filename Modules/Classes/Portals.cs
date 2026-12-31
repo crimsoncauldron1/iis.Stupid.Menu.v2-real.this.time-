@@ -143,6 +143,7 @@ namespace iiMenu.Modules.Classes
         private static void Enable()
         {
             hooked = true;
+            PreloadSounds();
             ToyWorld.Use(User);
             pass = new PortalPass();
             runner = new GameObject("iiMenu_Portals");
@@ -190,7 +191,7 @@ namespace iiMenu.Modules.Classes
             foreach (Renderer glow in glows)
                 OwnedAssets.Track(gun, glow.material);
             Glow(swapped);
-            Play("powerup", gun.transform.position, 0.7f);
+            Play("portalgun_powerup", gun.transform.position, 0.7f);
         }
 
         private static void Glow(bool orange)
@@ -219,7 +220,7 @@ namespace iiMenu.Modules.Classes
             {
                 swapped = !swapped;
                 Glow(swapped);
-                Play("swap", from, 0.4f);
+                Play("portalgun_fizzle", from, 0.4f);
             }
             swapHeld = swap;
 
@@ -254,7 +255,7 @@ namespace iiMenu.Modules.Classes
             Glow(orange);
             recoil = 1f;
             ToyPlayer.Vibrate(false, 1f, 0.08f);
-            Play(orange ? "orange" : "blue", from, 0.8f);
+            Play(orange ? "portalgun_orange" : "portalgun_blue", from, 0.8f);
             Color color = orange ? Orange : Blue;
             ToyWorld.Puff(from, along * 0.4f, color, 0.14f * ToyPlayer.Scale, 0.12f);
 
@@ -302,7 +303,7 @@ namespace iiMenu.Modules.Classes
         // The game sprays flat drops away from the spot and leaves a knot of light in the middle
         private static void Fail(Vector3 point, Vector3 normal, Color color, float scale)
         {
-            Play("invalid", point);
+            Play("portal_invalid", point);
             Quaternion facing = Quaternion.LookRotation(normal);
             for (int i = 0; i < 90; i++)
             {
@@ -453,14 +454,6 @@ namespace iiMenu.Modules.Classes
             portal.root = new GameObject(orange ? "iiMenu_OrangePortal" : "iiMenu_BluePortal");
             portal.root.transform.SetParent(runner.transform, false);
             portal.root.transform.SetPositionAndRotation(center, rotation);
-            AudioSource hum = ToyWorld.Speaker("Hum", portal.root.transform);
-            hum.clip = Sound("hum");
-            hum.loop = true;
-            hum.minDistance = 0.5f;
-            hum.maxDistance = 8f;
-            hum.volume = 0.12f * ToyWorld.Volume;
-            hum.Play();
-            SharedSounds.Share(hum, SharedSounds.Portals);
 
             portals[slot] = portal;
             if (portal.other != null)
@@ -468,7 +461,7 @@ namespace iiMenu.Modules.Classes
                 portal.other.other = portal;
                 portal.linkedAt = portal.other.linkedAt = Time.time + OpenTime * 0.5f;
             }
-            Play("open", center);
+            Play("portal_open" + Random.Range(1, 4), center);
             ToyWorld.Light(center, portal.Normal, portal.Tint, 2.6f * scale, 0.5f);
             Burst(portal, 40);
         }
@@ -477,7 +470,7 @@ namespace iiMenu.Modules.Classes
         {
             if (portal == null)
                 return;
-            Play("close", portal.position);
+            Play("portal_close", portal.position);
             Burst(portal, 60);
             ToyWorld.Light(portal.position, portal.Normal, portal.Tint, 2f * portal.scale, 0.35f);
             Remove(portal);
@@ -746,7 +739,8 @@ namespace iiMenu.Modules.Classes
             armedAt = Time.time + 0.5f;
             SetPassing(FindPassing() ?? exit);
             PlaceGround();
-            Play("enter", target, 0.8f);
+            Play("portal_enter1", target, 0.8f);
+            Play("portal_exit1", target, 0.8f);
             ToyPlayer.Vibrate(true, 0.6f, 0.08f);
             ToyPlayer.Vibrate(false, 0.6f, 0.08f);
         }
@@ -800,7 +794,7 @@ namespace iiMenu.Modules.Classes
                 if (sent.Count > 64)
                     sent.Clear();
                 sent[body] = Time.time + 0.25f;
-                Play("enter", target, 0.4f);
+                Play("portal_exit1", target, 0.4f);
             }
         }
 
@@ -1661,86 +1655,21 @@ namespace iiMenu.Modules.Classes
 
         #region Sounds
 
-        private struct Tone
+        private static void Play(string sound, Vector3 position, float volume = 1f)
         {
-            public float length, from, to, wobble, wobbleRate, buzz, noise, lowFrom, lowTo, attack, decay, flutter, flutterRate, under;
-            public bool loop;
-        }
-
-        // from, to: pitch. wobble: how far a second tone bends the first. noise runs through a filter that goes from lowFrom to lowTo Hz.
-        private static readonly Dictionary<string, Tone> tones = new Dictionary<string, Tone>
-        {
-            ["blue"] = new Tone { length = 0.75f, from = 230, to = 120, wobble = 2.2f, wobbleRate = 1.5f, noise = 0.45f, lowFrom = 400, lowTo = 5200, attack = 0.004f, decay = 8f, flutter = 0.35f, flutterRate = 31, under = 0.6f },
-            ["orange"] = new Tone { length = 0.8f, from = 190, to = 95, wobble = 2.4f, wobbleRate = 1.5f, noise = 0.4f, lowFrom = 380, lowTo = 2600, attack = 0.004f, decay = 6f, flutter = 0.35f, flutterRate = 27, under = 0.7f },
-            ["open"] = new Tone { length = 1.8f, from = 130, to = 260, wobble = 1.6f, wobbleRate = 2.01f, noise = 0.45f, lowFrom = 900, lowTo = 2400, attack = 0.05f, decay = 2.6f, flutter = 0.45f, flutterRate = 17, under = 0.4f },
-            ["close"] = new Tone { length = 1.3f, from = 420, to = 80, wobble = 1.8f, wobbleRate = 0.5f, noise = 0.65f, lowFrom = 6500, lowTo = 1100, attack = 0.01f, decay = 3.4f, flutter = 0.5f, flutterRate = 22, under = 0.4f },
-            ["invalid"] = new Tone { length = 0.95f, from = 190, to = 62, wobble = 3.4f, wobbleRate = 0.51f, buzz = 0.6f, noise = 0.6f, lowFrom = 6500, lowTo = 300, attack = 0.002f, decay = 4f, flutter = 0.9f, flutterRate = 44, under = 0.2f },
-            ["enter"] = new Tone { length = 0.7f, from = 95, to = 210, wobble = 1f, wobbleRate = 1.99f, noise = 0.85f, lowFrom = 350, lowTo = 2600, attack = 0.06f, decay = 5f, flutter = 0.25f, flutterRate = 12, under = 0.5f },
-            ["powerup"] = new Tone { length = 1.3f, from = 55, to = 115, wobble = 1.6f, wobbleRate = 2f, noise = 0.15f, lowFrom = 1800, lowTo = 500, attack = 0.5f, decay = 0.5f, flutter = 0.3f, flutterRate = 24, under = 0.3f },
-            ["swap"] = new Tone { length = 0.14f, from = 620, to = 900, wobble = 0.8f, wobbleRate = 3f, noise = 0.2f, lowFrom = 4000, lowTo = 2000, attack = 0.003f, decay = 26f },
-            ["hum"] = new Tone { length = 3f, from = 58, to = 58, wobble = 0.7f, wobbleRate = 1.5f, noise = 0.4f, lowFrom = 420, lowTo = 420, attack = 0f, flutter = 0.3f, flutterRate = 5, under = 0.5f, loop = true }
-        };
-        private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-
-        public static IEnumerable<string> SoundNames => tones.Keys;
-
-        public static float[] Synthesize(string name, int rate)
-        {
-            Tone tone = tones[name];
-            float[] samples = new float[(int)(tone.length * rate)];
-            System.Random random = new System.Random(name.Length * 31 + name[0]);
-            float phase = 0f, second = 0f, half = 0f, low = 0f, lower = 0f, peak = 0.001f;
-            for (int i = 0; i < samples.Length; i++)
+            string file = $"Audio/Mods/Movement/PortalGun/{sound}.ogg";
+            Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/{file}", file, clip =>
             {
-                float t = i / (float)samples.Length, seconds = i / (float)rate, bend = Mathf.Sqrt(t);
-                float pitch = tone.from * Mathf.Pow(tone.to / tone.from, bend);
-                phase = (phase + pitch / rate) % 1f;
-                half = (half + pitch * 0.5f / rate) % 1f;
-                second = (second + pitch * tone.wobbleRate / rate) % 1f;
-                float wave = Mathf.Sin(Mathf.PI * 2f * phase + Mathf.Sin(Mathf.PI * 2f * second) * tone.wobble * (tone.loop ? 1f : 1f - t));
-                wave = Mathf.Lerp(wave, Mathf.Sign(wave) * 0.7f, tone.buzz) + Mathf.Sin(Mathf.PI * 2f * half) * tone.under * 0.5f;
-
-                float open = 1f - Mathf.Exp(-2f * Mathf.PI * tone.lowFrom * Mathf.Pow(tone.lowTo / tone.lowFrom, bend) / rate);
-                low += ((float)random.NextDouble() * 2f - 1f - low) * open;
-                lower += (low - lower) * open;
-                float sample = wave * (1f - tone.noise) + lower * tone.noise * 1.4f / Mathf.Sqrt(open);
-                sample *= 1f - tone.flutter * (0.5f + 0.5f * Mathf.Sin(Mathf.PI * 2f * tone.flutterRate * seconds));
-                sample = (float)Math.Tanh(sample * 1.4f) * Mathf.Exp(-tone.decay * seconds);
-                if (tone.attack > 0f)
-                    sample *= Mathf.Clamp01(seconds / tone.attack);
-                if (!tone.loop)
-                    sample *= Mathf.Clamp01((1f - t) * 8f);
-                samples[i] = sample;
-            }
-
-            if (tone.loop)
-            {
-                int blend = samples.Length / 6;
-                float[] looped = new float[samples.Length - blend];
-                for (int i = 0; i < looped.Length; i++)
-                    looped[i] = i < blend ? Mathf.Lerp(samples[looped.Length + i], samples[i], i / (float)blend) : samples[i];
-                samples = looped;
-            }
-            foreach (float sample in samples)
-                peak = Mathf.Max(peak, Mathf.Abs(sample));
-            for (int i = 0; i < samples.Length; i++)
-                samples[i] *= 0.9f / peak;
-            return samples;
+                if (hooked && clip != null)
+                    ToyWorld.Play(clip, position, volume, 1f, share: SharedSounds.Portals);
+            });
         }
 
-        private static AudioClip Sound(string name)
+        private static void PreloadSounds()
         {
-            if (clips.TryGetValue(name, out AudioClip clip) && clip != null)
-                return clip;
-            const int rate = 24000;
-            float[] samples = Synthesize(name, rate);
-            clip = AudioClip.Create("iiMenu_portal_" + name, samples.Length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clips[name] = clip;
+            foreach (string sound in new[] { "portalgun_blue", "portalgun_orange", "portalgun_powerup", "portalgun_fizzle", "portal_open1", "portal_open2", "portal_open3", "portal_close", "portal_invalid", "portal_enter1", "portal_exit1" })
+                Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Movement/PortalGun/{sound}.ogg", $"Audio/Mods/Movement/PortalGun/{sound}.ogg");
         }
-
-        private static void Play(string sound, Vector3 position, float volume = 1f) =>
-            ToyWorld.Play(Sound(sound), position, volume, Random.Range(0.97f, 1.03f), share: SharedSounds.Portals);
 
         #endregion
 
@@ -1768,9 +1697,6 @@ namespace iiMenu.Modules.Classes
             pass = null;
             body.Clear();
             sent.Clear();
-            foreach (AudioClip clip in clips.Values)
-                Object.Destroy(clip);
-            clips.Clear();
             ToyWorld.Drop(User);
         }
     }
