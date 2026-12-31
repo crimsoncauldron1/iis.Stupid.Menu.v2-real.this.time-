@@ -38,7 +38,7 @@ namespace iiMenu.Modules.Classes
         private static readonly string[] moments = { "happy", "pickup", "fall", "sleep", "idle" };
         private static readonly AnimeKind[] unvoiced =
         {
-            AnimeKind.Blocky, AnimeKind.Gary, AnimeKind.Pikachu, AnimeKind.Pichu, AnimeKind.Dedenne, AnimeKind.Emolga, AnimeKind.Eevee, AnimeKind.Vulpix, AnimeKind.Riolu,
+            AnimeKind.Blocky, AnimeKind.Gary, AnimeKind.Pikachu, AnimeKind.Pichu, AnimeKind.Dedenne, AnimeKind.Emolga, AnimeKind.Eevee, AnimeKind.Sylveon, AnimeKind.Vulpix, AnimeKind.Riolu,
             AnimeKind.Cubone, AnimeKind.Squirtle, AnimeKind.Cubchoo, AnimeKind.Jigglypuff, AnimeKind.Minccino, AnimeKind.Buneary, AnimeKind.Poipole, AnimeKind.Mimikyu
         };
         public static bool Enabled = true;

@@ -55,7 +55,7 @@ namespace iiMenu.Modules.Classes
         /// <summary>How flat a landing presses it, below 0 while it springs back, how far it staggers in degrees, and the beat it flails to in radians.</summary>
         protected float squash, stagger, flail;
 
-        private readonly List<MeshRenderer> painted = new List<MeshRenderer>();
+        private readonly List<Renderer> painted = new List<Renderer>();
         private Color tint = Color.white;
         private Vector3 last;
         private float rest, happyUntil, touchUntil, lean, cuddled, snoreAt;
@@ -108,6 +108,40 @@ namespace iiMenu.Modules.Classes
             faces = part.materials;
         }
 
+        /// <summary>Adds a part that stands on 0,0,0 and goes up to length, and bends with bones spread evenly along it.</summary>
+        protected void AddBent(Part part, Transform parent, Transform[] bones, float length)
+        {
+            Transform rigid = Joint(part.name, parent, Vector3.zero);
+            Assemble(part, rigid);
+            foreach (MeshFilter filter in rigid.GetComponentsInChildren<MeshFilter>())
+            {
+                Mesh mesh = filter.sharedMesh;
+                if (mesh.bindposes.Length == 0)
+                {
+                    mesh.boneWeights = mesh.vertices.Select(point =>
+                    {
+                        float at = Mathf.Clamp(point.y / length, 0f, 0.9999f) * (bones.Length - 1);
+                        return new BoneWeight { boneIndex0 = (int)at, weight0 = 1f - at % 1f, boneIndex1 = (int)at + 1, weight1 = at % 1f };
+                    }).ToArray();
+                    mesh.bindposes = Enumerable.Range(0, bones.Length).Select(i => Matrix4x4.Translate(Vector3.down * (length * i / (bones.Length - 1)))).ToArray();
+                }
+
+                SkinnedMeshRenderer bent = Joint(filter.name, parent, Vector3.zero).gameObject.AddComponent<SkinnedMeshRenderer>();
+                bent.gameObject.layer = filter.gameObject.layer;
+                bent.sharedMesh = mesh;
+                bent.sharedMaterial = filter.GetComponent<MeshRenderer>().sharedMaterial;
+                bent.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                bent.receiveShadows = false;
+                bent.quality = SkinQuality.Bone2;
+                bent.bones = bones;
+                bent.rootBone = parent;
+                bent.localBounds = new Bounds(Vector3.zero, Vector3.one * (length * 4f));
+                if (filter.name == part.name)
+                    painted.Add(bent);
+            }
+            UnityEngine.Object.DestroyImmediate(rigid.gameObject);
+        }
+
         public override void Paint(Color color)
         {
             if (!built || color == tint)
@@ -115,7 +149,7 @@ namespace iiMenu.Modules.Classes
             tint = color;
             MaterialPropertyBlock block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", color);
-            foreach (MeshRenderer renderer in painted)
+            foreach (Renderer renderer in painted)
                 renderer.SetPropertyBlock(block);
         }
 

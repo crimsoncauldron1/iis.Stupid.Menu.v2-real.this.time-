@@ -44,7 +44,7 @@ namespace iiMenu.Modules.Classes
         Blocky, Noob, Pichu, Pikachu, Cubone, Vulpix, Minccino, Emolga, Poipole, Squirtle, Cubchoo, Dedenne,
         Buneary, Sprigatito, Riolu, Mimikyu, Eevee, Jigglypuff, Garfield, Perry, Jake, Gary,
         Luna, Jiji, Happy, Kirara, Pochita, Akamaru, Appa, Totoro, Chopper, Ranga, RyoOhki, Ein,
-        Note, Eyes
+        Note, Eyes, Sylveon
     }
 
     public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion, CoreHello, CoreFall, CoreLand, CoreLookUp, CoreNag, CoreFell, CoreTagged, CoreTag, CoreChased, CoreThrown }
@@ -376,7 +376,7 @@ namespace iiMenu.Modules.Classes
             [AnimeKind.Minccino] = holder => new Minccino(holder), [AnimeKind.Emolga] = holder => new Emolga(holder), [AnimeKind.Poipole] = holder => new Poipole(holder),
             [AnimeKind.Squirtle] = holder => new Squirtle(holder), [AnimeKind.Cubchoo] = holder => new Cubchoo(holder), [AnimeKind.Dedenne] = holder => new Dedenne(holder),
             [AnimeKind.Buneary] = holder => new Buneary(holder), [AnimeKind.Sprigatito] = holder => new Sprigatito(holder), [AnimeKind.Riolu] = holder => new Riolu(holder),
-            [AnimeKind.Mimikyu] = holder => new Mimikyu(holder), [AnimeKind.Eevee] = holder => new Eevee(holder), [AnimeKind.Jigglypuff] = holder => new Jigglypuff(holder),
+            [AnimeKind.Mimikyu] = holder => new Mimikyu(holder), [AnimeKind.Eevee] = holder => new Eevee(holder), [AnimeKind.Sylveon] = holder => new Sylveon(holder), [AnimeKind.Jigglypuff] = holder => new Jigglypuff(holder),
             [AnimeKind.Garfield] = holder => new Garfield(holder), [AnimeKind.Perry] = holder => new Perry(holder), [AnimeKind.Jake] = holder => new Jake(holder),
             [AnimeKind.Gary] = holder => new Gary(holder),
             [AnimeKind.Luna] = holder => new Luna(holder), [AnimeKind.Jiji] = holder => new Jiji(holder), [AnimeKind.Happy] = holder => new Happy(holder),
