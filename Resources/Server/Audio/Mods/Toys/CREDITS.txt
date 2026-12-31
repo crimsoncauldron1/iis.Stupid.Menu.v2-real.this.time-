@@ -17,6 +17,39 @@ clang2.ogg: "Anvil - Lokomo A 100 kg - Hammer on back 1 time short" by ldezem, h
 clang3.ogg: "Anvil - Lokomo A 100 kg - Hammer on horn 1 time" by ldezem, https://freesound.org/s/386102/, CC0; "Pot6.wav" by egolessdub, https://freesound.org/s/97559/, CC0
 click.ogg: "Click" by michorvath, https://freesound.org/s/414763/, CC0
 click2.ogg: "pressing a light toggle switch" by hintringer, https://freesound.org/s/249931/, CC0
+corebabble.ogg to corebabble30.ogg: Space Core voice lines from Portal 2, by Valve
+corechased.ogg: Wheatley voice line from Portal 2, by Valve
+corechased2.ogg: Wheatley voice line from Portal 2, by Valve
+corechased3.ogg: Wheatley voice line from Portal 2, by Valve
+corechased4.ogg: Wheatley voice line from Portal 2, by Valve
+corechased5.ogg: Wheatley voice line from Portal 2, by Valve
+corechased6.ogg: Wheatley voice line from Portal 2, by Valve
+corechased7.ogg: Wheatley voice line from Portal 2, by Valve
+corechased8.ogg: Wheatley voice line from Portal 2, by Valve
+corefall.ogg: Wheatley voice line from Portal 2, by Valve
+coregroan.ogg: Wheatley voice line from Portal 2, by Valve
+corehello.ogg: Wheatley voice line from Portal 2, by Valve
+corehello2.ogg: Wheatley voice line from Portal 2, by Valve
+corehello3.ogg: Wheatley voice line from Portal 2, by Valve
+coreland.ogg: Wheatley voice line from Portal 2, by Valve
+coreland2.ogg: Wheatley voice line from Portal 2, by Valve
+corelookup.ogg: Wheatley voice line from Portal 2, by Valve
+corenag.ogg: Wheatley voice line from Portal 2, by Valve
+corenag2.ogg: Wheatley voice line from Portal 2, by Valve
+corenag3.ogg: Wheatley voice line from Portal 2, by Valve
+corenag4.ogg: Wheatley voice line from Portal 2, by Valve
+corenag5.ogg: Wheatley voice line from Portal 2, by Valve
+corenag6.ogg: Wheatley voice line from Portal 2, by Valve
+corenag7.ogg: Wheatley voice line from Portal 2, by Valve
+corespace.ogg to corespace19.ogg: Space Core voice lines from Portal 2, by Valve
+coretag.ogg: Wheatley voice line from Portal 2, by Valve
+coretag2.ogg: Wheatley voice line from Portal 2, by Valve
+coretag3.ogg: Wheatley voice line from Portal 2, by Valve
+coretag4.ogg: Wheatley voice line from Portal 2, by Valve
+coretagged.ogg: Wheatley voice line from Portal 2, by Valve
+coretagged2.ogg: Wheatley voice line from Portal 2, by Valve
+corethrown.ogg to corethrown3.ogg: Space Core voice lines from Portal 2, by Valve
+corethud.ogg: Wheatley voice line from Portal 2, by Valve
 drone.ogg: "Plane Loop.flac" by qubodup, https://freesound.org/s/184723/, CC0; "20071101.screech.01.wav" by dobroide, https://freesound.org/s/43426/, CC BY 3.0
 engine.ogg: "Diesel engine 1.WAV" by Sandermotions, https://freesound.org/s/328615/, CC0; "Engine, motor (loopable)" by Dominik_W, https://freesound.org/s/398675/, CC0
 explosion.ogg: "Explosion in the woods little further away, echoing" by YleArkisto, https://freesound.org/s/256296/, CC BY 3.0
