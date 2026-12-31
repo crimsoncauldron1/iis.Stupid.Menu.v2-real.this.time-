@@ -4261,76 +4261,71 @@ namespace iiMenu.Modules.Categories
                         infoBgTr.gameObject.layer = tagLayer;
                         nameBgTr.gameObject.layer = tagLayer;
 
-                        List<string> infoParts = new List<string>();
-
-                        if (vrrig.GetTruePing() > 2500 && !vrrig.IsLocal())
-                            infoParts.Add("[<color=red>Unresponsive</color>]");
-
-                        string compactCreationDate = GetCreationDate(vrrig.GetPlayer().UserId, null, "MMM dd, yyyy");
-                        if (compactCreationDate != "Error")
-                            infoParts.Add($"[<color=#00FFFF>{compactCreationDate}</color>]");
-
-                        infoParts.Add($"[{GetPrettyPlatform(vrrig)}]");
-                        infoParts.Add($"[Ping: {GetPrettyPing(vrrig)}]");
-                        infoParts.Add($"[FPS: {GetPrettyFPS(vrrig)}/{GetPrettyFPS(vrrig, true)}]");
-
-                        if (vrrig.IsVIMSubscriber())
-                            infoParts.Add("[<color=yellow>VIM Subscriber</color>]");
-
-                        if (vrrig.GetPlayer().IsMasterClient)
-                            infoParts.Add("[<color=#00FFFF>Master</color>]");
-
-                        string tagText = string.Join(" | ", infoParts);
-
                         TextMeshPro tm = infoTextTr.GetComponent<TextMeshPro>();
-                        if (NameTagOptimize())
+                        TextMeshPro nameTm = nameTextTr.GetComponent<TextMeshPro>();
+                        LineRenderer infoRenderer = infoBgTr.GetComponent<LineRenderer>();
+                        LineRenderer nameRenderer = nameBgTr.GetComponent<LineRenderer>();
+
+                        if (NameTagOptimize() || !hasTag || !hasBackground)
                         {
+                            List<string> infoParts = new List<string>();
+
+                            if (vrrig.GetTruePing() > 2500 && !vrrig.IsLocal())
+                                infoParts.Add("[<color=red>Unresponsive</color>]");
+
+                            string compactCreationDate = GetCreationDate(vrrig.GetPlayer().UserId, null, "MMM dd, yyyy");
+                            if (compactCreationDate != "Error")
+                                infoParts.Add($"[<color=#00FFFF>{compactCreationDate}</color>]");
+
+                            infoParts.Add($"[{GetPrettyPlatform(vrrig)}]");
+                            infoParts.Add($"[Ping: {GetPrettyPing(vrrig)}]");
+                            infoParts.Add($"[FPS: {GetPrettyFPS(vrrig)}/{GetPrettyFPS(vrrig, true)}]");
+
+                            if (vrrig.IsVIMSubscriber())
+                                infoParts.Add("[<color=yellow>VIM Subscriber</color>]");
+
+                            if (vrrig.GetPlayer().IsMasterClient)
+                                infoParts.Add("[<color=#00FFFF>Master</color>]");
+
+                            string tagText = string.Join(" | ", infoParts);
                             tm.SafeSetText(tagText);
                             tm.SafeSetFontStyle(activeFontStyle);
                             tm.SafeSetFont(activeFont);
-                        }
-                        if (nameTagChams)
-                            tm.Chams();
 
-                        float textWidth = tm.GetPreferredValues(NoRichtextTags(tagText)).x * 0.65f;
-                        float bgHeight = textWidth + 0.15f;
-
-                        string playerName = CleanPlayerName(vrrig.GetPlayer().NickName);
-                        TextMeshPro nameTm = nameTextTr.GetComponent<TextMeshPro>();
-
-                        if (NameTagOptimize())
-                        {
+                            string playerName = CleanPlayerName(vrrig.GetPlayer().NickName);
                             nameTm.SafeSetText(playerName);
                             nameTm.SafeSetFontStyle(activeFontStyle);
                             nameTm.SafeSetFont(activeFont);
-                        }
-                        if (nameTagChams)
-                            nameTm.Chams();
-                        nameTm.color = ThemedColor(vrrig.playerColor, vrrig.transform.position.y);
 
-                        float nameTextWidth = nameTm.GetPreferredValues(playerName).x * 0.5f;
-                        float nameBgHeight = nameTextWidth + 0.2f;
+                            float bgHeight = tm.GetPreferredValues(NoRichtextTags(tagText)).x * 0.65f + 0.15f;
+                            infoRenderer.SetPosition(0, new Vector3(0f, -bgHeight, 0f));
+                            infoRenderer.SetPosition(1, new Vector3(0f, bgHeight, 0f));
+
+                            float nameBgHeight = nameTm.GetPreferredValues(playerName).x * 0.5f + 0.2f;
+                            nameRenderer.SetPosition(0, new Vector3(0f, -nameBgHeight, 0f));
+                            nameRenderer.SetPosition(1, new Vector3(0f, nameBgHeight, 0f));
+                        }
+
+                        if (nameTagChams)
+                        {
+                            tm.Chams();
+                            nameTm.Chams();
+                        }
+                        nameTm.color = ThemedColor(vrrig.playerColor, vrrig.transform.position.y);
 
                         Color nameBgColor = DarkenColor(vrrig.playerColor);
                         nameBgColor.a = 0.6f;
-                        nameBgTr.GetComponent<LineRenderer>().material.color = nameBgColor;
+                        nameRenderer.material.color = nameBgColor;
 
                         float tagScale = vrrig.scaleFactor * nameTagScale;
                         float finalScale = 0.15f * tagScale;
                         textCont.transform.localScale = new Vector3(finalScale, finalScale, finalScale);
                         bgCont.transform.localScale = new Vector3(finalScale, finalScale, finalScale);
 
-                        LineRenderer infoRenderer = infoBgTr.GetComponent<LineRenderer>();
                         infoRenderer.startWidth = 0.05f * tagScale;
                         infoRenderer.endWidth = 0.05f * tagScale;
-                        infoRenderer.SetPosition(0, new Vector3(0f, -bgHeight, 0f));
-                        infoRenderer.SetPosition(1, new Vector3(0f, bgHeight, 0f));
-
-                        LineRenderer nameRenderer = nameBgTr.GetComponent<LineRenderer>();
                         nameRenderer.startWidth = 0.1f * tagScale;
                         nameRenderer.endWidth = 0.1f * tagScale;
-                        nameRenderer.SetPosition(0, new Vector3(0f, -nameBgHeight, 0f));
-                        nameRenderer.SetPosition(1, new Vector3(0f, nameBgHeight, 0f));
 
                         Vector3 tagPosition = GetNameTagPosition(vrrig);
 

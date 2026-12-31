@@ -516,6 +516,9 @@ exit";
         private static Camera previewCamera;
         public static Camera HeldCamera => previewCamera;
         private static RenderTexture previewTexture;
+        private static RectTransform previewScreen;
+        private static int previewSeen;
+        private static readonly Plane[] previewPlanes = new Plane[6];
         private static RectTransform cameraCone;
         private static string cameraSignature;
         private static float cameraSignatureCheck;
@@ -582,6 +585,7 @@ exit";
             if (previewTexture != null)
                 Object.Destroy(previewTexture);
 
+            RenderPipelineManager.beginCameraRendering -= WatchPreview;
             ObsRemote.Stop();
             CameraPhotos.Cancel();
             CameraFrame.Clear();
@@ -617,6 +621,8 @@ exit";
 
             if (cameraDevice == null)
             {
+                RenderPipelineManager.beginCameraRendering -= WatchPreview;
+                RenderPipelineManager.beginCameraRendering += WatchPreview;
                 previewCamera = new GameObject("iiMenu_CameraPreview").AddComponent<Camera>();
                 cameraDevice = new GameObject("iiMenu_CameraMod");
                 PlaceCameraDevice(head, playerScale);
@@ -629,6 +635,7 @@ exit";
                     BuildCameraDevice();
             }
 
+            previewCamera.enabled = Time.frameCount - previewSeen <= 1;
             cameraDevice.transform.localScale = Vector3.one * (cameraConfig.scale * 1.5f * playerScale);
 
             bool reset = leftPrimary && leftSecondary && rightJoystick.y < -0.8f;
@@ -651,6 +658,27 @@ exit";
 
             if (cameraCone != null)
                 cameraCone.localRotation = Quaternion.Euler(0f, 0f, rockWatermark ? Mathf.Sin(Time.time * 2f) * 10f : 0f);
+        }
+
+        // The preview draws the whole map again, so it only runs while its screen is in view of another camera
+        private static void WatchPreview(ScriptableRenderContext context, Camera camera)
+        {
+            if (previewScreen == null || cameraDevice == null || previewSeen == Time.frameCount || camera == previewCamera || camera == minimapCamera)
+                return;
+
+            float size = cameraDevice.transform.localScale.x;
+            Vector3 way = previewScreen.position - camera.transform.position;
+            bool seen;
+            if (camera.stereoEnabled)
+                seen = way.magnitude < size || Vector3.Angle(camera.transform.forward, way) < 80f;
+            else
+            {
+                GeometryUtility.CalculateFrustumPlanes(camera, previewPlanes);
+                seen = GeometryUtility.TestPlanesAABB(previewPlanes, new Bounds(previewScreen.position, Vector3.one * size));
+            }
+
+            if (seen)
+                previewSeen = Time.frameCount;
         }
 
         private static void PlaceCameraDevice(Transform head, float playerScale)
@@ -1127,6 +1155,8 @@ exit";
             obsDot = null;
             cameraCountdowns.Clear();
             cameraSignature = CameraMenuSignature();
+            previewScreen = null;
+            previewSeen = Time.frameCount;
             SizePreview();
 
             float t = 0.01f * menuThickness;
@@ -1243,7 +1273,9 @@ exit";
         private static void BuildPreview(float t)
         {
             float width = CameraFrame.mode == 0 ? 357f : 201f * CameraFrame.Aspect;
-            CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(487.5f, 207.5f), new Vector2(width, 201f)).texture = previewTexture;
+            RawImage screen = CameraElement<RawImage>(CameraCanvas(-t * 0.55f, 0f), CameraPoint(487.5f, 207.5f), new Vector2(width, 201f));
+            screen.texture = previewTexture;
+            previewScreen = screen.rectTransform;
         }
 
         private static void UpdateCountdown()
