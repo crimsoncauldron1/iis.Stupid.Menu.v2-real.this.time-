@@ -62,6 +62,7 @@ namespace iiMenu.Modules.Classes
             public int Model;
             public GameObject Root;
             public Transform[] Nodes;
+            public Material[] Materials;
         }
 
         private sealed class Remote
@@ -86,13 +87,31 @@ namespace iiMenu.Modules.Classes
         private static readonly StringBuilder text = new StringBuilder(256);
         private static Data.Runtime runtime;
         private static float nextDetect, nextSend, nextScan;
-        private static bool enabled, openVRUnavailable, ovrUnavailable;
+        private static bool enabled, local, openVRUnavailable, ovrUnavailable;
+
+        /// <summary>Show Controllers is on. It draws the SteamVR models itself, and leaves models picked by hand to this class.</summary>
+        public static bool Local
+        {
+            set
+            {
+                if (local == value) return;
+                if (value && !enabled) Start();
+                local = value;
+                if (!value && !enabled) Stop();
+            }
+        }
 
         public static void Enable()
         {
             if (enabled) return;
+            if (!local) Start();
             enabled = true;
-            nextDetect = nextSend = nextScan = 0f;
+            nextSend = nextScan = 0f;
+        }
+
+        private static void Start()
+        {
+            nextDetect = 0f;
             Application.onBeforeRender += Place;
         }
 
@@ -100,15 +119,21 @@ namespace iiMenu.Modules.Classes
         {
             if (!enabled) return;
             enabled = false;
-            Application.onBeforeRender -= Place;
 
             Announce(0);
 
-            foreach (View view in own)
-                Clear(view);
             foreach (Remote remote in remotes.Values)
                 Clear(remote);
             remotes.Clear();
+            if (!local) Stop();
+        }
+
+        private static void Stop()
+        {
+            Application.onBeforeRender -= Place;
+
+            foreach (View view in own)
+                Clear(view);
 
             foreach (Data.Model model in models.Values)
                 model.Destroy();
@@ -119,7 +144,7 @@ namespace iiMenu.Modules.Classes
 
         public static void Update()
         {
-            if (!enabled) return;
+            if (!enabled && !local) return;
             try
             {
                 if (Time.unscaledTime >= nextDetect)
@@ -128,12 +153,16 @@ namespace iiMenu.Modules.Classes
                     Detect();
                 }
 
-                for (int side = 0; side < 2; side++)
-                    Show(own[side], Override > 0 && detected[side] != 0 ? Override : detected[side], side, false);
+                int left = Override > 0 && detected[0] != 0 ? Override : detected[0];
+                int right = Override > 0 && detected[1] != 0 ? Override : detected[1];
+                bool draw = Override > 0 || !local;
+                Show(own[0], draw ? left : 0, 0, false);
+                Show(own[1], draw ? right : 0, 1, false);
+                if (!enabled) return;
 
                 if (Time.unscaledTime >= nextSend)
                 {
-                    int value = Patches.Netcode.PropertyOverrides.enabled ? 0 : Data.Encode(runtime, own[0].Model, own[1].Model);
+                    int value = Patches.Netcode.PropertyOverrides.enabled ? 0 : Data.Encode(runtime, left, right);
                     if (Announce(value))
                         nextSend = Time.unscaledTime + SendSeconds;
                 }
@@ -147,7 +176,7 @@ namespace iiMenu.Modules.Classes
             catch (Exception exception)
             {
                 Logs.LogError($"Could not show the networked controllers: {exception}");
-                Manager.Toggle("Networked Controllers");
+                Fail();
             }
         }
 
@@ -341,11 +370,15 @@ namespace iiMenu.Modules.Classes
                 transform.localScale = node.Scale;
             }
 
+            view.Materials = new Material[model.Materials.Length];
+            for (int i = 0; i < view.Materials.Length; i++)
+                view.Materials[i] = ControllerModels.Paint(model.Textures[i]);
+
             foreach (Data.Part part in hand.Parts)
             {
                 GameObject piece = new GameObject("part");
                 piece.transform.SetParent(part.Node < 0 ? view.Root.transform : view.Nodes[part.Node], false);
-                Draw(piece, part.Mesh, new[] { model.Materials[part.Texture] });
+                Draw(piece, part.Mesh, new[] { view.Materials[part.Texture] });
             }
         }
 
@@ -362,6 +395,9 @@ namespace iiMenu.Modules.Classes
         {
             if (view.Root != null)
                 Object.Destroy(view.Root);
+            foreach (Material material in view.Materials ?? new Material[0])
+                ControllerModels.Scrap(material);
+            view.Materials = null;
             view.Root = null;
             view.Nodes = null;
             view.Model = 0;
@@ -441,8 +477,14 @@ namespace iiMenu.Modules.Classes
             catch (Exception exception)
             {
                 Logs.LogError($"Could not place the networked controllers: {exception}");
-                Manager.Toggle("Networked Controllers");
+                Fail();
             }
+        }
+
+        private static void Fail()
+        {
+            if (enabled) Manager.Toggle("Networked Controllers");
+            if (local) Manager.Toggle("Show Controllers");
         }
 
         private static bool DevicePose(XRNode node, InputFeatureUsage<Vector3> positionUsage, InputFeatureUsage<Quaternion> rotationUsage, out Pose pose)

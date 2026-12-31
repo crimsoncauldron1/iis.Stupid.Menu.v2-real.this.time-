@@ -36,7 +36,7 @@ namespace iiMenu.Modules.Classes
         // The index is what goes over the network, so only ever add to the end. 0 is no controller
         public static readonly string[] Files =
         {
-            null, "quest1", "riftcv1", "quest2", "quest3", "questpro", "index", "vive", "cosmos", "focus3", "wmr", "odyssey",
+            null, "quest1", "riftcv1", "quest2", "touchplus", "questpro", "index", "vive", "cosmos", "focus3", "wmr", "odyssey",
             "reverbg2", "pico4", "pico4u", "neo3", "neo2", "galaxyxr", "yvr", "generic"
         };
 

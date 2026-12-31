@@ -11,7 +11,8 @@ fixed lighting baked into the textures.
 quest1.bin    oculus-touch-v2                      Quest 1, Rift S
 riftcv1.bin   oculus-touch                         Rift CV1
 quest2.bin    oculus-touch-v3                      Quest 2
-quest3.bin    meta-quest-touch-plus-v2             Quest 3, Quest 3S, Steam Frame (stand-in)
+touchplus.bin meta-quest-touch-plus                Quest 3, Quest 3S, Steam Frame (stand-in)
+quest3.bin    meta-quest-touch-plus-v2             Xbox edition, only used by older versions of the menu
 questpro.bin  meta-quest-touch-pro                 Quest Pro
 index.bin     valve-index                          Valve Index
 vive.bin      generic-trigger-squeeze-touchpad     Vive wand (stand-in)

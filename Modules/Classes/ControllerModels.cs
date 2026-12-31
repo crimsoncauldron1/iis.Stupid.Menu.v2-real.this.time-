@@ -29,7 +29,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.XR;
 using Valve.VR;
+using static iiMenu.Libraries.Core.Assets;
 using Object = UnityEngine.Object;
 
 namespace iiMenu.Modules.Classes
@@ -38,7 +40,7 @@ namespace iiMenu.Modules.Classes
     public static class ControllerModels
     {
         private const float NameCheckSeconds = 0.5f;
-        private const byte GhostAlpha = 110;
+        private const float HandDepth = 0.15f;
 
         private sealed class Part
         {
@@ -69,24 +71,15 @@ namespace iiMenu.Modules.Classes
             new Hand { Role = ETrackedControllerRole.RightHand, Path = "/user/hand/right" }
         };
 
-        // Key is the SteamVR texture id, negative for models without a texture. Value is the solid and the see through material
-        private static readonly Dictionary<int, Material[]> materials = new Dictionary<int, Material[]>();
+        // Key is the SteamVR texture id, negative for models without a texture
+        private static readonly Dictionary<int, Material> materials = new Dictionary<int, Material>();
+        private static readonly List<Material> painted = new List<Material>();
         private static readonly List<Object> textures = new List<Object>();
         private static readonly StringBuilder text = new StringBuilder(256);
         private static TrackedDevicePose_t[] renderPoses, gamePoses;
-        private static bool enabled, hideBehindHands;
+        private static bool enabled;
 
-        public static bool HideBehindHands
-        {
-            set
-            {
-                hideBehindHands = value;
-                foreach (Material[] pair in materials.Values)
-                    pair[1].color = Ghost;
-            }
-        }
-
-        private static Color32 Ghost => new Color32(255, 255, 255, hideBehindHands ? (byte)0 : GhostAlpha);
+        public static bool HideBehindHands;
 
         public static void Enable()
         {
@@ -106,6 +99,7 @@ namespace iiMenu.Modules.Classes
             }
 
             enabled = true;
+            NetworkedControllers.Local = true;
             Application.onBeforeRender += Place;
         }
 
@@ -113,6 +107,7 @@ namespace iiMenu.Modules.Classes
         {
             if (!enabled) return;
             enabled = false;
+            NetworkedControllers.Local = false;
             Application.onBeforeRender -= Place;
 
             foreach (Hand hand in hands)
@@ -122,11 +117,8 @@ namespace iiMenu.Modules.Classes
                 hand.NextCheck = 0f;
             }
 
-            foreach (Material[] pair in materials.Values)
-            {
-                Object.Destroy(pair[0]);
-                Object.Destroy(pair[1]);
-            }
+            foreach (Material material in materials.Values)
+                Scrap(material);
             materials.Clear();
 
             foreach (Object texture in textures)
@@ -139,6 +131,14 @@ namespace iiMenu.Modules.Classes
             if (!enabled) return;
             try
             {
+                NetworkedControllers.Update();
+                if (NetworkedControllers.Override > 0)
+                {
+                    foreach (Hand hand in hands)
+                        if (hand.Root != null)
+                            Clear(hand);
+                    return;
+                }
                 Load();
             }
             catch (Exception exception)
@@ -265,7 +265,7 @@ namespace iiMenu.Modules.Classes
                 part.Mesh = BuildMesh(model);
 
             int id = model.diffuseTextureId;
-            if (!materials.TryGetValue(id, out Material[] pair))
+            if (!materials.TryGetValue(id, out Material material))
             {
                 Texture2D texture = null;
                 if (id >= 0)
@@ -279,7 +279,7 @@ namespace iiMenu.Modules.Classes
                         models.FreeTexture(native);
                     }
                 }
-                materials[id] = pair = BuildMaterials(texture);
+                materials[id] = material = Paint(texture);
             }
 
             models.FreeRenderModel(part.Native);
@@ -287,7 +287,7 @@ namespace iiMenu.Modules.Classes
 
             part.Transform.gameObject.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
             part.Renderer = part.Transform.gameObject.AddComponent<MeshRenderer>();
-            part.Renderer.sharedMaterials = pair;
+            part.Renderer.sharedMaterial = material;
             part.Renderer.shadowCastingMode = ShadowCastingMode.Off;
             part.Renderer.receiveShadows = false;
             part.Done = true;
@@ -338,13 +338,36 @@ namespace iiMenu.Modules.Classes
             return texture;
         }
 
-        // The gorilla hands are far bigger than a controller and swallow it, so a second faint copy is drawn over everything
-        private static Material[] BuildMaterials(Texture2D texture)
+        /// <summary>A material that draws over the gorilla hand holding the controller, since the hands are far bigger and swallow it. Scrap it when done.</summary>
+        public static Material Paint(Texture2D texture)
         {
-            Material solid = new Material(ToyPlayer.UnlitShader) { color = texture != null ? Color.white : (Color)new Color32(70, 70, 75, 255), mainTexture = texture };
-            Material ghost = new Material(GameObj.FindShader("UI/Default")) { color = Ghost, mainTexture = texture, renderQueue = 4000 };
-            ghost.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
-            return new[] { solid, ghost };
+            Material material = new Material(LoadAsset<Shader>("Controller"));
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", texture != null ? Color.white : (Color)new Color32(70, 70, 75, 255));
+            if (painted.Count == 0)
+                RenderPipelineManager.beginCameraRendering += Prepare;
+            painted.Add(material);
+            return material;
+        }
+
+        public static void Scrap(Material material)
+        {
+            Object.Destroy(material);
+            if (painted.Remove(material) && painted.Count == 0)
+                RenderPipelineManager.beginCameraRendering -= Prepare;
+        }
+
+        private static void Prepare(ScriptableRenderContext context, Camera camera)
+        {
+            Camera head = References.MainCamera;
+            float pull = HideBehindHands || head == null ? 0f : HandDepth * head.transform.lossyScale.x;
+            XRSettings.StereoRenderingMode mode = XRSettings.stereoRenderingMode;
+            foreach (Material material in painted)
+            {
+                material.SetFloat("_Pull", pull);
+                CoreUtils.SetKeyword(material, "IIMENU_STEREO_INSTANCING", camera.stereoEnabled && mode == XRSettings.StereoRenderingMode.SinglePassInstanced);
+                CoreUtils.SetKeyword(material, "IIMENU_STEREO_MULTIVIEW", camera.stereoEnabled && mode == XRSettings.StereoRenderingMode.SinglePassMultiview);
+            }
         }
 
         private static void Move(CVRRenderModels models, Hand hand)
