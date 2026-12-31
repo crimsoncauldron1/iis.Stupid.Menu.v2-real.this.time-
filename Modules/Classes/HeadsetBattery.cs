@@ -108,6 +108,8 @@ namespace iiMenu.Modules.Classes
             }
         }
 
+        // The suggested SystemInfo battery is the one of the PC
+#pragma warning disable CS0618
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ReadOVR()
         {
@@ -122,6 +124,7 @@ namespace iiMenu.Modules.Classes
             levels[1] = Percent(OVRInput.GetControllerBatteryPercentRemaining(OVRInput.Controller.LTouch) / 100f);
             levels[2] = Percent(OVRInput.GetControllerBatteryPercentRemaining(OVRInput.Controller.RTouch) / 100f);
         }
+#pragma warning restore CS0618
 
         public static string Format(int headset, int left, int right, bool plugged)
         {
