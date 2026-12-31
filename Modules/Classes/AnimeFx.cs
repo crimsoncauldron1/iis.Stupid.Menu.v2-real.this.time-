@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Modules.Classes.Pets;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using System;
@@ -39,7 +40,9 @@ namespace iiMenu.Modules.Classes
         KameCharge, KameBeam, BlackCharge, BlackBeam, SpecialCharge, SpecialBeam,
         Blue, Red, Purple, PurpleShot, Void, Shrine, Mahito,
         Rasengan, Chidori, SpiritBomb, Rubber, Circles, Menacing, Water,
-        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery, SpaceCore
+        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery, SpaceCore,
+        Blocky, Noob, Pichu, Pikachu, Cubone, Vulpix, Minccino, Emolga, Poipole, Squirtle, Cubchoo, Dedenne,
+        Buneary, Sprigatito, Riolu, Mimikyu, Eevee, Jigglypuff, Garfield, Perry, Jake, Gary
     }
 
     public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion, CoreHello, CoreFall, CoreLand, CoreLookUp, CoreNag, CoreFell, CoreTagged, CoreTag, CoreChased, CoreThrown }
@@ -195,6 +198,9 @@ namespace iiMenu.Modules.Classes
                 case AnimeKind.SpaceCore:
                     Pet = new Wheatley(holder.transform, Kind == AnimeKind.SpaceCore, AnimeFx.Share(Guest));
                     return;
+                case AnimeKind sculpted when AnimeFx.Sculpted.TryGetValue(sculpted, out Func<Transform, AnimePet> sculpt):
+                    Pet = sculpt(holder.transform);
+                    return;
                 case AnimeKind.Fish:
                     Color32 scales = ToyKit.Rgb(150, 178, 190), fin = ToyKit.Rgb(108, 138, 152);
                     new ToyMesh().Ball(new Vector3(0f, 0.025f, 0f), new Vector3(0.075f, 0.024f, 0.015f), scales).Ball(new Vector3(0f, 0.018f, 0f), new Vector3(0.066f, 0.017f, 0.0155f), ToyKit.Rgb(226, 234, 236))
@@ -281,11 +287,7 @@ namespace iiMenu.Modules.Classes
                         parts[i].localScale = Vector3.one * (Mathf.Clamp01(phase * 8f) * Mathf.Clamp01((1f - phase) * 6f) * Mathf.Lerp(0.56f, 0.2f, phase));
                     }
                     return;
-                case AnimeKind.Tianlu:
-                case AnimeKind.Bixie:
-                case AnimeKind.Chomusuke:
-                case AnimeKind.Wheatley:
-                case AnimeKind.SpaceCore:
+                case AnimeKind _ when Pet != null:
                     Pet.Animate(delta, Size);
                     return;
                 case AnimeKind.Water:
@@ -336,6 +338,18 @@ namespace iiMenu.Modules.Classes
     /// <summary>Looks and sounds of the anime mods. The big ones come from the bundles of the Console asset library, and the rest is made in code.</summary>
     public static class AnimeFx
     {
+        internal static readonly Dictionary<AnimeKind, Func<Transform, AnimePet>> Sculpted = new Dictionary<AnimeKind, Func<Transform, AnimePet>>
+        {
+            [AnimeKind.Blocky] = holder => new Blocky(holder), [AnimeKind.Noob] = holder => new Noob(holder), [AnimeKind.Pichu] = holder => new Pichu(holder),
+            [AnimeKind.Pikachu] = holder => new Pikachu(holder), [AnimeKind.Cubone] = holder => new Cubone(holder), [AnimeKind.Vulpix] = holder => new Vulpix(holder),
+            [AnimeKind.Minccino] = holder => new Minccino(holder), [AnimeKind.Emolga] = holder => new Emolga(holder), [AnimeKind.Poipole] = holder => new Poipole(holder),
+            [AnimeKind.Squirtle] = holder => new Squirtle(holder), [AnimeKind.Cubchoo] = holder => new Cubchoo(holder), [AnimeKind.Dedenne] = holder => new Dedenne(holder),
+            [AnimeKind.Buneary] = holder => new Buneary(holder), [AnimeKind.Sprigatito] = holder => new Sprigatito(holder), [AnimeKind.Riolu] = holder => new Riolu(holder),
+            [AnimeKind.Mimikyu] = holder => new Mimikyu(holder), [AnimeKind.Eevee] = holder => new Eevee(holder), [AnimeKind.Jigglypuff] = holder => new Jigglypuff(holder),
+            [AnimeKind.Garfield] = holder => new Garfield(holder), [AnimeKind.Perry] = holder => new Perry(holder), [AnimeKind.Jake] = holder => new Jake(holder),
+            [AnimeKind.Gary] = holder => new Gary(holder)
+        };
+
         private const string Library = "https://gtconsole.space/v1/assets/global/";
 
         private sealed class Look
@@ -1022,6 +1036,7 @@ namespace iiMenu.Modules.Classes
             ShowMap();
             Pixiu.Free();
             Wheatley.Free();
+            SculptedPet.Forget();
             ExplosionFx.Free();
             AnimeArt.Free();
             own.Clear();

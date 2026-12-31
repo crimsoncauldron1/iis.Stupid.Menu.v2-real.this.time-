@@ -54,7 +54,7 @@ namespace iiMenu.Modules.Classes
     /// <summary>Tianlu and Bixie from Fabulous Beasts, and Chomusuke from KonoSuba. Every part is a smooth shape that gets painted, with a drawn line around it.</summary>
     public sealed class Pixiu : AnimePet
     {
-        internal sealed class Part
+        public sealed class Part
         {
             public string name;
             public Vector3 center;
@@ -63,6 +63,7 @@ namespace iiMenu.Modules.Classes
             public Func<Vector3, int, Color, Color> face;
             public Func<float, float, (Vector3 at, Vector3 way)> surface;
             public int columns = 48, rows = 32, size = 128;
+            public float faceFront = 0.02f, faceTop = 0.03f;
             public Color line;
             public readonly List<(Vector3 at, Vector3 way, float length, float width)> tufts = new List<(Vector3, Vector3, float, float)>();
             public Vector3[] points, normals;
@@ -137,20 +138,20 @@ namespace iiMenu.Modules.Classes
             return slope < 0.0001f ? -Mathf.Min(radius.x, radius.y, radius.z) : near * (near - 1f) / slope;
         }
 
-        private static float Limb(Vector3 p, Vector3 from, Vector3 to, float start, float end)
+        internal static float Limb(Vector3 p, Vector3 from, Vector3 to, float start, float end)
         {
             Vector3 way = to - from;
             float along = Mathf.Clamp01(Vector3.Dot(p - from, way) / way.sqrMagnitude);
             return (p - from - way * along).magnitude - Mathf.Lerp(start, end, along);
         }
 
-        private static float Join(float a, float b, float soft)
+        internal static float Join(float a, float b, float soft)
         {
             float mix = Mathf.Max(soft - Mathf.Abs(a - b), 0f) / soft;
             return Mathf.Min(a, b) - mix * mix * soft * 0.25f;
         }
 
-        private static Vector3 Mirror(Vector3 p) => new Vector3(Mathf.Abs(p.x), p.y, p.z);
+        internal static Vector3 Mirror(Vector3 p) => new Vector3(Mathf.Abs(p.x), p.y, p.z);
         internal static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
         internal static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
 
@@ -160,7 +161,7 @@ namespace iiMenu.Modules.Classes
 
         private const float Edge = 0.0007f;
         internal static float Fill(float distance) => Mathf.Clamp01(0.5f - distance / Edge);
-        private static float Ring(float x, float y, float cx, float cy, float rx, float ry) =>
+        internal static float Ring(float x, float y, float cx, float cy, float rx, float ry) =>
             (new Vector2((x - cx) / rx, (y - cy) / ry).magnitude - 1f) * Mathf.Min(rx, ry);
 
         internal static float Stroke(float x, float y, float ax, float ay, float bx, float by, float start, float end)
@@ -171,7 +172,7 @@ namespace iiMenu.Modules.Classes
         }
 
         // Part of a circle, with ends that get thinner. The angles are in degrees and go up.
-        private static float Arc(float x, float y, float cx, float cy, float radius, float from, float to, float width)
+        internal static float Arc(float x, float y, float cx, float cy, float radius, float from, float to, float width)
         {
             float angle = Mathf.Repeat(Mathf.Atan2(y - cy, x - cx) * Mathf.Rad2Deg - from, 360f), length = to - from;
             float away = Mathf.Abs(new Vector2(x - cx, y - cy).magnitude - radius);
@@ -181,7 +182,7 @@ namespace iiMenu.Modules.Classes
             return away - width * Mathf.Clamp01(middle * 2.5f + 0.25f);
         }
 
-        private static float Spiral(float x, float y, float cx, float cy, float reach, float turns, float start, float width)
+        internal static float Spiral(float x, float y, float cx, float cy, float reach, float turns, float start, float width)
         {
             float radius = new Vector2(x - cx, y - cy).magnitude, angle = Mathf.Repeat((Mathf.Atan2(y - cy, x - cx) - start) / (Mathf.PI * 2f), 1f), away = 1f;
             for (int turn = 0; turn <= turns; turn++)
@@ -193,7 +194,7 @@ namespace iiMenu.Modules.Classes
             return away;
         }
 
-        private static Color Over(Color under, Color over, float amount) => Color.Lerp(under, over, amount);
+        internal static Color Over(Color under, Color over, float amount) => Color.Lerp(under, over, amount);
 
         #endregion
 
@@ -567,8 +568,10 @@ namespace iiMenu.Modules.Classes
 
             if (part.surface != null)
             {
-                int inside = rows / 2 * wide;
-                bool turned = Vector3.Dot(Vector3.Cross(points[inside + 1] - points[inside], points[inside + wide] - points[inside]), normals[inside]) < 0f;
+                float outward = 0f;
+                for (int i = 0; i < rows * wide - 1; i++)
+                    outward += Vector3.Dot(Vector3.Cross(points[i + 1] - points[i], points[i + wide] - points[i]), normals[i]);
+                bool turned = outward < 0f;
                 for (int row = 0; row < rows; row++)
                     for (int column = 0; column < columns; column++)
                     {
@@ -640,7 +643,7 @@ namespace iiMenu.Modules.Classes
                     Vector3 n = Vector3.Lerp(Vector3.Lerp(part.normals[at], part.normals[at + 1], a), Vector3.Lerp(part.normals[at + wide], part.normals[at + wide + 1], a), b);
                     Color color = part.paint(p, n);
                     for (int look = 0; look < looks; look++)
-                        part.pixels[look][y * width + x] = part.face != null && p.z > 0.02f && p.y < 0.03f ? part.face(p, look, color) : color;
+                        part.pixels[look][y * width + x] = part.face != null && p.z > part.faceFront && p.y < part.faceTop ? part.face(p, look, color) : color;
                 }
             });
         }

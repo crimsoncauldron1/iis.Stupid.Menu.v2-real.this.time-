@@ -1185,8 +1185,13 @@ namespace iiMenu.Modules.Categories
 
         #region Fabulous Beasts
 
-        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley", "Space Core" };
-        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore };
+        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley", "Space Core",
+            "Blocky", "Noob", "Pichu", "Pikachu", "Cubone", "Vulpix", "Minccino", "Emolga", "Poipole", "Squirtle", "Cubchoo",
+            "Dedenne", "Buneary", "Sprigatito", "Riolu", "Mimikyu", "Eevee", "Jigglypuff", "Garfield", "Perry the Platypus", "Jake the Dog", "Gary" };
+        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore,
+            AnimeKind.Blocky, AnimeKind.Noob, AnimeKind.Pichu, AnimeKind.Pikachu, AnimeKind.Cubone, AnimeKind.Vulpix, AnimeKind.Minccino, AnimeKind.Emolga,
+            AnimeKind.Poipole, AnimeKind.Squirtle, AnimeKind.Cubchoo, AnimeKind.Dedenne, AnimeKind.Buneary, AnimeKind.Sprigatito, AnimeKind.Riolu, AnimeKind.Mimikyu,
+            AnimeKind.Eevee, AnimeKind.Jigglypuff, AnimeKind.Garfield, AnimeKind.Perry, AnimeKind.Jake, AnimeKind.Gary };
         private static AnimeThing pet, gold;
         private static int petIndex;
         private static float petStuck, petLoveAt, petFacing, petGrip;
@@ -1197,7 +1202,7 @@ namespace iiMenu.Modules.Categories
         {
             ("Normal", Color.white), ("Red", new Color32(255, 120, 110, 255)), ("Orange", new Color32(255, 180, 100, 255)), ("Yellow", new Color32(255, 240, 120, 255)),
             ("Green", new Color32(140, 255, 140, 255)), ("Blue", new Color32(120, 180, 255, 255)), ("Purple", new Color32(200, 140, 255, 255)), ("Pink", new Color32(255, 160, 220, 255)),
-            ("Dark", new Color32(110, 110, 110, 255)), ("Rainbow", Color.white)
+            ("Dark", new Color32(110, 110, 110, 255)), ("Rainbow", Color.white), ("Menu Theme", Color.white)
         };
         public static float PetScale = 1f, PetSpeed = 1f, PetDistance = 1f;
         public static int PetHabit, PetColor;
@@ -1250,7 +1255,12 @@ namespace iiMenu.Modules.Categories
             if (pet.Pet != null)
             {
                 pet.Pet.Naps = PetNaps;
-                pet.Pet.Paint(PetColor == PetColors.Length - 1 ? Color.HSVToRGB(Mathf.Repeat(Time.time * 0.15f, 1f), 0.6f, 1f) : PetColors[PetColor].color);
+                pet.Pet.Paint(PetColors[PetColor].name switch
+                {
+                    "Rainbow" => Color.HSVToRGB(Mathf.Repeat(Time.time * 0.15f, 1f), 0.6f, 1f),
+                    "Menu Theme" => ToyPlayer.PanelColor,
+                    _ => PetColors[PetColor].color
+                });
             }
 
             petHands[0].Track();
@@ -1709,7 +1719,16 @@ namespace iiMenu.Modules.Categories
             if (held)
             {
                 if (gold == null)
-                    gold = AnimeFx.Spawn(petKinds[petIndex] == AnimeKind.Chomusuke ? AnimeKind.Fish : petKinds[petIndex] == AnimeKind.Wheatley || petKinds[petIndex] == AnimeKind.SpaceCore ? AnimeKind.Battery : AnimeKind.Gold, hand, Quaternion.identity, Scale);
+                    gold = AnimeFx.Spawn(petKinds[petIndex] switch
+                    {
+                        AnimeKind.Tianlu => AnimeKind.Gold,
+                        AnimeKind.Bixie => AnimeKind.Gold,
+                        AnimeKind.Blocky => AnimeKind.Gold,
+                        AnimeKind.Noob => AnimeKind.Gold,
+                        AnimeKind.Wheatley => AnimeKind.Battery,
+                        AnimeKind.SpaceCore => AnimeKind.Battery,
+                        _ => AnimeKind.Fish
+                    }, hand, Quaternion.identity, Scale);
                 gold.Set(hand, gold.Rotation, Scale);
                 goldWay = Vector3.up;
             }
