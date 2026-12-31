@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/FortCar.cs
+ * ii's Stupid Menu  Modules/Classes/Fortnite/FortCar.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -703,7 +703,18 @@ namespace iiMenu.Modules.Classes
             eye.y = Mathf.Max(eye.y, car.transform.position.y + 0.5f);
             Quaternion turn = facing * Quaternion.Euler(0f, turned, 0f);
             placedTurn = turn.eulerAngles.y;
+            VRRig rig = References.LocalRig;
+            Vector3 stood = rig.transform.position;
+            Quaternion turning = turn * Quaternion.Inverse(References.Player.transform.rotation);
             References.Player.TeleportTo(eye + facing * offset, turn);
+            // TeleportTo drops the rig to the floor of the play space, and Photon can send it before the game puts it back
+            if (rig.enabled)
+            {
+                rig.transform.rotation = turning * rig.transform.rotation;
+                rig.transform.position = ToyPlayer.Camera.position + (rig.headConstraint.rotation * rig.head.trackingPositionOffset + rig.transform.rotation * rig.headBodyOffset) * rig.lastScaleFactor;
+            }
+            else
+                rig.transform.position = stood;
         }
         #endregion
 
