@@ -311,7 +311,14 @@ namespace iiMenu.Modules.Categories
                     UpdateNetworkedProjectile(projectile.ThrowableIndex, model, hand);
 
                     if (Vector3.Distance(References.BodyCollider.transform.position, position) > 3.9f && Networking.InRoom && !bypassTeleport && !clientSided && !friendSided)
+                    {
+                        References.LocalRig.enabled = false;
+                        References.LocalRig.justTeleportedSendsRemaining = 3;
                         References.LocalRig.transform.position = position + new Vector3(0f, velocity.y > 0f ? -3f : 3f, 0f);
+                        lastProjSendTime = Time.time + 0.3f;
+
+                        distEnableRigCoroutine = Coroutines.instance.StartCoroutine(DistEnableRig());
+                    }
 
                     int index = GetProjectileIncrement(position, velocity, Throwable.transform.lossyScale.x);
                     if (Throwable is GrowingSnowballThrowable)
@@ -399,7 +406,6 @@ namespace iiMenu.Modules.Categories
                             LaunchLocalProjectile(position, velocity, (byte)ToProjectileSource(hand), index, true, color32, friendSided ? friendProjectileScale : 1, Throwable.ProjectileHash, References.LocalRig);
                         else
                         {
-                            SendSerialize(References.LocalRig.GetPhotonView());
                             PhotonNetwork.RaiseEvent(Constants.Network.ROOM_SYSTEM, new object[]
                             {
                                 ManagerRegistry.NetworkSystem.ServerTimestamp,
@@ -441,6 +447,15 @@ namespace iiMenu.Modules.Categories
 
             if (!PhotonBots.SendShot(shot))
                 ExternalPhotonBots.SendShot(shot);
+        }
+
+        private static float lastProjSendTime;
+        private static Coroutine distEnableRigCoroutine;
+        public static IEnumerator DistEnableRig()
+        {
+            yield return new WaitUntil(() => Time.time > lastProjSendTime);
+            References.LocalRig.enabled = true;
+            distEnableRigCoroutine = null;
         }
 
         static IEnumerator ProjectileWatcher()
