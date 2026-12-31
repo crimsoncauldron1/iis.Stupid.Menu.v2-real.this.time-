@@ -5252,6 +5252,9 @@ namespace iiMenu.Modules.Categories
             float textX = right ? 260f : 194f;
             TextAlignmentOptions side = right ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
             team.title = TabText(team.rect, textX, 56f, 300f, 54f, 50f, side);
+            team.title.enableAutoSizing = true;
+            team.title.fontSizeMin = 18f;
+            team.title.fontSizeMax = 50f;
             team.count = TabText(team.rect, textX, 106f, 300f, 30f, 24f, side);
             team.score = TabText(team.rect, right ? 118f : 440f, 60f, 190f, 78f, 62f, right ? TextAlignmentOptions.Left : TextAlignmentOptions.Right);
 
@@ -5441,11 +5444,11 @@ namespace iiMenu.Modules.Categories
             List<VRRig> rigs = Players.ActiveRigs.Where(rig => rig != null && rig.GetPlayer()?.UserId != null).ToList();
             List<VRRig> tagged = teams ? rigs.Where(rig => infected.Contains(rig.GetPlayer())).ToList() : new List<VRRig>();
 
-            FillTabTeam(tabLeft, rigs.Except(tagged).ToList(), "MONKES", "furmat", new Color32(160, 160, 160, 255), new Color32(225, 225, 225, 255), teams ? 0f : 368f);
+            FillTabTeam(tabLeft, rigs.Except(tagged).ToList(), teams ? MatchBoard.GivenName(0) ?? "RUNNERS" : "PLAYERS", "furmat", new Color32(160, 160, 160, 255), new Color32(225, 225, 225, 255), teams ? 0f : 368f);
 
             tabRight.rect.gameObject.SetActive(teams);
             if (teams)
-                FillTabTeam(tabRight, tagged, rocks ? "ROCKS" : "LAVAS", rocks ? "rock" : "lava",
+                FillTabTeam(tabRight, tagged, MatchBoard.GivenName(1) ?? "TAGGERS", rocks ? "rock" : "lava",
                     rocks ? new Color32(190, 55, 55, 255) : new Color32(255, 118, 8, 255),
                     rocks ? new Color32(255, 80, 80, 255) : new Color32(255, 140, 50, 255), 736f);
 

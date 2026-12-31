@@ -92,6 +92,9 @@ namespace iiMenu.Modules.Classes
 
         private static MatchState State => Referee.State;
 
+        /// <summary>The name a team was given in Match Settings, or null while it still has the one it comes with.</summary>
+        public static string GivenName(int team) => State.Teams[team].Name != MatchState.NewTeams()[team].Name ? State.Teams[team].Name : null;
+
         #region Update
 
         public static void Scoreboard()
