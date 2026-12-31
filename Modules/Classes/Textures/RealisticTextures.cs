@@ -185,6 +185,8 @@ namespace iiMenu.Modules.Classes
         public static Vector3? Sun;
         public static bool Glows(Material material) =>
             active != null && active.materials.TryGetValue(material, out Swapped swapped) ? swapped.Keywords.Contains("_EMISSION") : material.IsKeywordEnabled("_EMISSION");
+        public static (Texture Atlas, float Slice) MapTexture(Material material) =>
+            active != null && active.materials.TryGetValue(material, out Swapped swapped) ? (swapped.Atlas, swapped.Slice) : (material.GetTexture("_BaseMap_Atlas"), material.GetFloat("_BaseMap_AtlasSlice"));
         private static List<Recipe> recipes;
 
         private Shader mapShader;

@@ -48,7 +48,9 @@ using TMPro;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using UnityEngine.TextCore;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -1890,26 +1892,148 @@ exit";
             References.InputPoller.rightControllerIndexFloat += rightTrigger ? 1f : 0f;
         }
 
-        private static readonly int[] ChristmasLightIndexes = { 3, 4, 5, 18, 19, 28, 30 };
+        private static readonly List<Renderer> hiddenChristmasLights = new List<Renderer>();
+        private static readonly Dictionary<MeshFilter, (Mesh Original, Mesh Cut)> cutChristmasLights = new Dictionary<MeshFilter, (Mesh Original, Mesh Cut)>();
+        private static bool christmasLightsDisabled;
+        private static Material christmasWire;
 
-        private static void SetChristmasLights(bool active)
+        // The game merges the lights into bigger meshes with made up names, but how their colors blink stays in the material
+        private static bool IsChristmasLight(Material material)
         {
-            try
-            {
-                var lights = GetObject("Environment Objects/LocalObjects_Prefab/Forest").transform.Children()
-                    .Where(child => child.name.StartsWith("UnityTempFile"))
-                    .ToList();
+            if (material.name.StartsWith("HolidayLightString")) return true;
+            if (!material.HasProperty("_UvShiftSteps") || !material.HasProperty("_UvShiftOffset")) return false;
 
-                foreach (int index in ChristmasLightIndexes)
-                    if (index < lights.Count)
-                        lights[index].SetActive(active);
-            }
-            catch (Exception swallowed) { Logs.Debug(swallowed); }
+            Vector2 steps = material.GetVector("_UvShiftSteps"), offset = material.GetVector("_UvShiftOffset");
+            return steps == new Vector2(100f, 100f) || steps == new Vector2(4f, 1f) && offset == new Vector2(0.25f, 0f);
         }
 
-        public static void DisableChristmasLights() => SetChristmasLights(false);
+        private static void HideChristmasLight(Renderer renderer)
+        {
+            if (renderer.forceRenderingOff) return;
+            renderer.forceRenderingOff = true;
+            hiddenChristmasLights.Add(renderer);
+        }
 
-        public static void EnableChristmasLights() => SetChristmasLights(true);
+        private static void HideChristmasLights(IEnumerable<MeshRenderer> renderers)
+        {
+            Dictionary<Material, bool> lights = new Dictionary<Material, bool>();
+            HashSet<Transform> parents = new HashSet<Transform>();
+            foreach (MeshRenderer renderer in renderers)
+            {
+                Material material = PotatoMaterials.Original(renderer);
+                if (material == null) continue;
+
+                if (!lights.TryGetValue(material, out bool light))
+                {
+                    lights[material] = light = IsChristmasLight(material);
+                    if (material.name.StartsWith("dullgreen")) christmasWire = material;
+                }
+
+                if (light)
+                {
+                    HideChristmasLight(renderer);
+                    if (renderer.transform.parent != null) parents.Add(renderer.transform.parent);
+                }
+                else if (material == christmasWire && (renderer.name.StartsWith("lightstring") || renderer.name.StartsWith("dullgreen")))
+                    HideChristmasLight(renderer);
+            }
+
+            if (christmasWire == null) return;
+            var wire = RealisticTextures.MapTexture(christmasWire);
+
+            foreach (Transform child in parents.SelectMany(parent => parent.Children()).Select(child => child.transform))
+            {
+                if (!child.TryGetComponent(out MeshRenderer renderer) || renderer.forceRenderingOff || renderer.isPartOfStaticBatch || !child.TryGetComponent(out MeshFilter filter)) continue;
+
+                Material material = PotatoMaterials.Original(renderer);
+                if (material != null && material.HasProperty("_BaseMap_Atlas") && RealisticTextures.MapTexture(material).Atlas == wire.Atlas)
+                    CutChristmasWires(renderer, filter, filter.sharedMesh, (int)wire.Slice);
+            }
+        }
+
+        // The wires share a mesh with other things, where every corner knows which texture it has
+        private static void CutChristmasWires(Renderer renderer, MeshFilter filter, Mesh mesh, int slice)
+        {
+            if (mesh == null || mesh.vertexCount == 0 || mesh.GetVertexAttributeDimension(VertexAttribute.TexCoord0) < 3) return;
+
+            bool half = mesh.GetVertexAttributeFormat(VertexAttribute.TexCoord0) == VertexAttributeFormat.Float16;
+            int offset = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0) + (half ? 4 : 8), stream = mesh.GetVertexAttributeStream(VertexAttribute.TexCoord0), stride = mesh.GetVertexBufferStride(stream);
+            GraphicsBuffer buffer = mesh.GetVertexBuffer(stream);
+            AsyncGPUReadback.Request(buffer, request =>
+            {
+                buffer.Dispose();
+                if (request.hasError || !christmasLightsDisabled || renderer == null || renderer.forceRenderingOff || filter.sharedMesh != mesh) return;
+
+                byte[] data = request.GetData<byte>().ToArray();
+                bool IsWire(int vertex) => Mathf.RoundToInt(half ? Mathf.HalfToFloat(BitConverter.ToUInt16(data, vertex * stride + offset)) : BitConverter.ToSingle(data, vertex * stride + offset)) == slice;
+
+                int wires = Enumerable.Range(0, mesh.vertexCount).Count(IsWire);
+                if (wires == mesh.vertexCount) HideChristmasLight(renderer);
+                if (wires == 0 || wires == mesh.vertexCount) return;
+
+                Mesh cut = new Mesh { name = mesh.name, indexFormat = mesh.indexFormat };
+                cut.SetVertexBufferParams(mesh.vertexCount, mesh.GetVertexAttributes());
+                for (int i = 0; i < mesh.vertexBufferCount; i++)
+                {
+                    using GraphicsBuffer source = mesh.GetVertexBuffer(i);
+                    byte[] bytes = new byte[source.count * source.stride];
+                    source.GetData(bytes);
+                    cut.SetVertexBufferData(bytes, 0, 0, bytes.Length, i);
+                }
+
+                int[][] parts = Rig.ReadSurfaceFromGpu(mesh).SubMeshes;
+                cut.subMeshCount = parts.Length;
+                for (int i = 0; i < parts.Length; i++)
+                    cut.SetTriangles(parts[i].Where((_, corner) => !IsWire(parts[i][corner - corner % 3])).ToArray(), i, false);
+                cut.bounds = mesh.bounds;
+                cut.UploadMeshData(true);
+
+                filter.sharedMesh = cut;
+                cutChristmasLights[filter] = (mesh, cut);
+            });
+        }
+
+        private static void OnChristmasSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            hiddenChristmasLights.RemoveAll(renderer => renderer == null);
+            foreach (MeshFilter gone in cutChristmasLights.Keys.Where(filter => filter == null).ToArray())
+            {
+                Object.Destroy(cutChristmasLights[gone].Cut);
+                cutChristmasLights.Remove(gone);
+            }
+
+            HideChristmasLights(scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true)));
+        }
+
+        public static void DisableChristmasLights()
+        {
+            EnableChristmasLights();
+            christmasLightsDisabled = true;
+            SceneManager.sceneLoaded += OnChristmasSceneLoaded;
+            HideChristmasLights(Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+        }
+
+        public static void EnableChristmasLights()
+        {
+            christmasLightsDisabled = false;
+            SceneManager.sceneLoaded -= OnChristmasSceneLoaded;
+
+            foreach (Renderer renderer in hiddenChristmasLights)
+            {
+                if (renderer != null)
+                    renderer.forceRenderingOff = false;
+            }
+
+            foreach (var pair in cutChristmasLights)
+            {
+                if (pair.Key != null && pair.Key.sharedMesh == pair.Value.Cut)
+                    pair.Key.sharedMesh = pair.Value.Original;
+                Object.Destroy(pair.Value.Cut);
+            }
+
+            hiddenChristmasLights.Clear();
+            cutChristmasLights.Clear();
+        }
 
         public static void DisableAprilFoolsFX()
         {

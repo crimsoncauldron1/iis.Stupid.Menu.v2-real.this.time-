@@ -88,6 +88,9 @@ namespace iiMenu.Modules.Classes
             averages.Clear();
         }
 
+        public static Material Original(Renderer renderer) =>
+            originals.TryGetValue(renderer, out Material[] materials) ? materials[0] : renderer.sharedMaterial;
+
         /// <summary>Players change material and color all the time, so they are kept up more often than the map.</summary>
         public static void UpdateRigs()
         {

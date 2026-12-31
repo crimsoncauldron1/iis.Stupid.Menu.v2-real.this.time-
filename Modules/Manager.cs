@@ -2230,7 +2230,7 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Seasonal Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page."},
 
-                new Module { name = "Disable Christmas Lights", enableMethod = Important.DisableChristmasLights, disableMethod = Important.EnableChristmasLights, toolTip = "Disables the Christmas lights in forest."},
+                new Module { name = "Disable Christmas Lights", enableMethod = Important.DisableChristmasLights, disableMethod = Important.EnableChristmasLights, toolTip = "Hides the Christmas lights and their wires on every map."},
 
                 // Halloween (Lucy)
                 new Module { name = "Spawn Red Lucy", method = Fun.SpawnRedLucy, isTogglable = false, toolTip = "Summons the red lucy in forest." },

@@ -1143,7 +1143,7 @@ namespace iiMenu.Modules.Categories
             return data;
         }
 
-        private static (Vector3[] Vertices, int[][] SubMeshes) ReadSurfaceFromGpu(Mesh mesh)
+        internal static (Vector3[] Vertices, int[][] SubMeshes) ReadSurfaceFromGpu(Mesh mesh)
         {
             int stream = mesh.GetVertexAttributeStream(VertexAttribute.Position);
             int offset = mesh.GetVertexAttributeOffset(VertexAttribute.Position);
