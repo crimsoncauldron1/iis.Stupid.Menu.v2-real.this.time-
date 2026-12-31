@@ -290,7 +290,7 @@ namespace iiMenu.Modules.Classes
                     continue;
                 number.age += delta;
                 Transform label = number.text.transform;
-                label.position = number.position + Vector3.up * (number.age * 0.5f);
+                label.position = number.position + Vector3.up * (Mathf.Max(0f, number.age) * 0.5f);
                 label.rotation = Quaternion.LookRotation(label.position - ToyPlayer.Camera.position);
                 number.text.alpha = Mathf.Clamp01(2.5f - number.age * 2.5f);
                 number.text.enabled = number.age <= 1f;
@@ -495,7 +495,7 @@ namespace iiMenu.Modules.Classes
             instance.lamps.Add(new Lamp { light = light, life = life, strength = 4f });
         }
 
-        public static void Say(Vector3 position, string text, Color color, float size = 1f)
+        public static void Say(Vector3 position, string text, Color color, float size = 1f, float hold = 0f)
         {
             int slot = instance.nextNumber++ % instance.numbers.Length;
             Number number = instance.numbers[slot];
@@ -509,7 +509,7 @@ namespace iiMenu.Modules.Classes
                 number = instance.numbers[slot] = new Number { text = made };
             }
             number.position = position;
-            number.age = 0f;
+            number.age = -hold;
             number.text.fontSize = 2.2f * size;
             number.text.color = color;
             number.text.enabled = true;

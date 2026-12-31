@@ -1549,7 +1549,7 @@ namespace iiMenu.Modules
                 new Module { name = "Fullbright", method =() => Visual.SetFullbrightStatus(true), disableMethod =() => Visual.SetFullbrightStatus(false), toolTip = "Lights up every map by removing its shadows and darkness."},
                 new Module { name = "Time Freeze", method = Visual.TimeFreeze, disableMethod = Visual.DisableTimeFreeze, toolTip = "Allows you to Freeze Time which turns your screen gray and freezes all rigs when you click <color=green>right trigger</color>.", settings = "timeFreezeHand"},
                 new Module { name = "Shaders", settings = "Exclude Menu From Shaders", aliases = new[] { "Lighting", "Gorilla Lighting" }, enableMethod = Visual.EnableShaders, disableMethod = Visual.DisableShaders, toolTip = "Adds ambient occlusion, sun shadows, light shafts, fog, bloom, water reflections, custom rain, custom skies, depth of field and color grading, client sided. Change them in Visual Settings."},
-                new Module { name = "Realistic Textures", aliases = new[] { "HD Textures", "Texture Pack" }, enableMethod = Visual.EnableRealisticTextures, disableMethod = Visual.DisableRealisticTextures, toolTip = "Redraws the map's textures with real looking rock, wood, metal, grass and more, with bumps, shine and shading, client sided. They load in over a few seconds. Change them in Visual Settings."},
+                new Module { name = "Realistic Textures", aliases = new[] { "HD Textures", "Texture Pack" }, settings = "Change Realistic Texture Quality", enableMethod = Visual.EnableRealisticTextures, disableMethod = Visual.DisableRealisticTextures, toolTip = "Redraws the map's textures with real looking rock, wood, metal, grass and more, with bumps, shine and shading, client sided. They load in over a few seconds. Change them in Visual Settings."},
                 new Module { name = "Wet World", enableMethod = Visual.EnableWetWorld, disableMethod = Visual.DisableWetWorld, toolTip = "Makes floors wet and mirror-like with live reflections and adds a light haze over the map, client sided."},
                 new Module { name = "Realistic Fur", enableMethod = RealisticFur.Enable, disableMethod = RealisticFur.Disable, excludeFromSave = true, toolTip = "Adds layered fur to gorillas while keeping lava, paintbrawl, rock and hunt skins visible. Client sided."},
                 new Module { name = "Rig Glow", enableMethod = Visual.EnableRigGlow, disableMethod = Visual.DisableRigGlow, toolTip = "Makes every rig glow its own color with a bloom halo and soft colored light on nearby surfaces, client sided."},
@@ -2161,8 +2161,7 @@ namespace iiMenu.Modules
                 new Module { name = "Shinigami Eyes", aliases = new[] { "Death Note", "Ryuk" }, enableMethod = Anime.EyesEnable, method = Anime.ShinigamiEyes, disableMethod = Anime.EyesDisable, toolTip = "Shows names and lifespans over everyone. The numbers are made up.", legal = true},
                 new Module { name = "Menacing", aliases = new[] { "JoJo", "Gogogo", "Jotaro", "Dio" }, enableMethod = Anime.MenacingEnable, method = Anime.Menacing, disableMethod = Anime.MenacingDisable, toolTip = "Puts the floating JoJo letters behind you.", legal = true},
                 new Module { name = "Water Breathing", displayName = $"Water Breathing {Bracket("green", "T")}", aliases = new[] { "Demon Slayer", "Tanjiro" }, enableMethod = Anime.WaterEnable, method = Anime.WaterBreathing, disableMethod = Anime.WaterDisable, toolTip = "Hold <color=green>trigger</color> and swing your hands to leave water behind them.", legal = true},
-                new Module { name = "Anime Pet", displayName = $"Anime Pet {Bracket("green", "B")}", aliases = new[] { "Fabulous Beasts", "You Shou Yan", "Tianlu", "Bixie", "Pixiu Pet", "Chomusuke", "KonoSuba", "Megumin", "Cat" }, enableMethod = Anime.PetEnable, method = Anime.Pet, disableMethod = Anime.PetDisable, toolTip = "Tianlu or Bixie from Fabulous Beasts, or Megumin's cat Chomusuke, follows you around. Rub it to pet it. Hold both <color=green>grips</color> under its front legs to pick it up. Hold <color=green>B</color> and let go to throw the beasts some gold, or the cat a fish.", settings = "Change Anime Pet", legal = true},
-                ButtonHelper.Create("Change Anime Pet", () => Anime.PetNames, 0, Anime.ChangePet, "Changes which pet follows you.", legal: true),
+                new Module { name = "Anime Pet", displayName = $"Anime Pet {Bracket("green", "B")}", aliases = new[] { "Fabulous Beasts", "You Shou Yan", "Tianlu", "Bixie", "Pixiu Pet", "Chomusuke", "KonoSuba", "Megumin", "Cat", "Wheatley", "Portal 2", "Personality Core", "Robot" }, enableMethod = Anime.PetEnable, method = Anime.Pet, disableMethod = Anime.PetDisable, toolTip = "Tianlu or Bixie from Fabulous Beasts, Megumin's cat Chomusuke, or Wheatley from Portal 2, follows you around. Rub it to pet it. Hold both <color=green>grips</color> around its chest to pick it up, or press one <color=green>grip</color> on the back of its neck to lift it by the scruff. Wheatley rolls around, and you grab him by his handles with either <color=green>grip</color>, or both. Hold <color=green>B</color> and let go to throw the beasts some gold, the cat a fish, or Wheatley a battery.", settings = "Change Anime Pet", legal = true},
 
                 new Module { name = "No Anime Music", enableMethod =() => Anime.ToggleMusic(false), disableMethod =() => Anime.ToggleMusic(true), toolTip = "Turns off the music of the auras and domains. Works on the next one you make.", legal = true},
                 new Module { name = "No Explosion Collapse", enableMethod =() => Anime.CollapseAfter = false, disableMethod =() => Anime.CollapseAfter = true, toolTip = "Stops you from falling over after a full Explosion Magic.", legal = true}
@@ -3532,6 +3531,20 @@ namespace iiMenu.Modules
                 new Module { name = "Realistic Texture Hex Tiling", enabled = true, enableMethod =() => RealisticTextures.Set(() => RealisticTextures.HexTiling = true), disableMethod =() => RealisticTextures.Set(() => RealisticTextures.HexTiling = false), toolTip = "Shuffles repeating textures like rock, snow, sand and grass so you can't see them repeat.", legal = true}
             },
 
+            ["Anime Pet Settings"] = new[]
+            {
+                new Module { name = "Exit Anime Pet Settings", method =() => CurrentCategoryName = "Fun Settings", isTogglable = false, toolTip = "Returns you back to the fun settings menu.", legal = true},
+
+                ButtonHelper.Create("Change Anime Pet", () => Anime.PetNames, 0, Anime.ChangePet, "Changes which pet follows you.", legal: true),
+                ButtonHelper.CreateNumeric("Change Pet Scale", 1, 50, 10, v => Anime.PetScale = v * 0.1f, v => (v * 10) + "%", "Changes how big your pet is. Other people with the menu see it too.", legal: true),
+                ButtonHelper.CreateNumeric("Change Pet Speed", 1, 30, 10, v => Anime.PetSpeed = v * 0.1f, v => (v * 10) + "%", "Changes how fast your pet walks and runs.", legal: true),
+                ButtonHelper.CreateNumeric("Change Pet Distance", 5, 50, 10, v => Anime.PetDistance = v * 0.1f, v => (v * 10) + "%", "Changes how far away from you your pet stays, and how far it wanders.", legal: true),
+                ButtonHelper.Create("Change Pet Behavior", () => Anime.PetHabits, 0, v => Anime.PetHabit = v, "Follow stays next to you, Wander walks around you, and Stay waits where you put it.", legal: true),
+                ButtonHelper.Create("Change Pet Color", () => Anime.PetColors.Select(color => color.name).ToArray(), 0, v => Anime.PetColor = v, "Tints your pet. Only you see the color.", legal: true),
+                ButtonHelper.CreateNumeric("Change Pet Purr Volume", 0, 20, 10, v => AnimeFx.PurrVolume = v * 0.1f, v => v == 0 ? "Off" : (v * 10) + "%", "Changes how loud pets purr.", legal: true),
+                new Module { name = "No Pet Naps", enableMethod =() => Anime.PetNaps = false, disableMethod =() => Anime.PetNaps = true, toolTip = "Stops your pet from falling asleep when you stand still.", legal = true}
+            },
+
             ["Match Settings"] = new[]
             {
                 new Module { name = "Exit Match Settings", method =() => CurrentCategoryName = "Visual Settings", isTogglable = false, toolTip = "Returns you back to the visual settings.", legal = true},
@@ -4034,6 +4047,7 @@ namespace iiMenu.Modules
             ["Fun Settings"] = new[]
             {
                 new Module { name = "Exit Fun Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu.", legal = true},
+                new Module { name = "Anime Pet Settings", method =() => CurrentCategoryName = "Anime Pet Settings", isTogglable = false, toolTip = "Opens the settings for Anime Pet.", legal = true},
 
                 ButtonHelper.Create("Change Echolocation Mode", () => Echolocation.ModeNames, Echolocation.modeIndex, Echolocation.ApplyMode, "Sound reacts to talking and hand taps. Movement only reacts to players moving."),
                 ButtonHelper.CreateNumeric("Change Toy Volume", 0, 10, 6, v => ToyWorld.Volume = v / 10f, v => v * 10 + "%", "Changes how loud the weapons, monsters and the phone are.", legal: true),

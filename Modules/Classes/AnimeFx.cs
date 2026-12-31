@@ -39,7 +39,7 @@ namespace iiMenu.Modules.Classes
         KameCharge, KameBeam, BlackCharge, BlackBeam, SpecialCharge, SpecialBeam,
         Blue, Red, Purple, PurpleShot, Void, Shrine, Mahito,
         Rasengan, Chidori, SpiritBomb, Rubber, Circles, Menacing, Water,
-        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish
+        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery
     }
 
     public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion }
@@ -51,7 +51,7 @@ namespace iiMenu.Modules.Classes
         public readonly ushort Id;
         public readonly bool Guest;
         public float SeenAt;
-        public Pixiu Pet { get; private set; }
+        public AnimePet Pet { get; private set; }
         public Vector3 Position { get; private set; }
         public Quaternion Rotation { get; private set; } = Quaternion.identity;
         public float Size { get; private set; } = 1f;
@@ -191,11 +191,19 @@ namespace iiMenu.Modules.Classes
                 case AnimeKind.Chomusuke:
                     Pet = new Pixiu(holder.transform, Kind == AnimeKind.Chomusuke ? 2 : Kind - AnimeKind.Tianlu);
                     return;
+                case AnimeKind.Wheatley:
+                    Pet = new Wheatley(holder.transform);
+                    return;
                 case AnimeKind.Fish:
                     Color32 scales = ToyKit.Rgb(150, 178, 190), fin = ToyKit.Rgb(108, 138, 152);
                     new ToyMesh().Ball(new Vector3(0f, 0.025f, 0f), new Vector3(0.075f, 0.024f, 0.015f), scales).Ball(new Vector3(0f, 0.018f, 0f), new Vector3(0.066f, 0.017f, 0.0155f), ToyKit.Rgb(226, 234, 236))
                         .Tube(new Vector3(-0.06f, 0.025f, 0f), new Vector3(-0.1f, 0.05f, 0f), 0.006f, 0.011f, fin).Tube(new Vector3(-0.06f, 0.025f, 0f), new Vector3(-0.1f, 0.002f, 0f), 0.006f, 0.011f, fin)
                         .Ball(new Vector3(0.05f, 0.03f, 0f), new Vector3(0.006f, 0.006f, 0.0155f), ToyKit.Rgb(30, 34, 40)).Make("Fish", holder.transform);
+                    return;
+                case AnimeKind.Battery:
+                    Color32 metal = ToyKit.Rgb(196, 202, 206);
+                    new ToyMesh().Tube(new Vector3(-0.045f, 0.022f, 0f), new Vector3(0.02f, 0.022f, 0f), 0.022f, 0.022f, ToyKit.Rgb(44, 52, 62), 12).Tube(new Vector3(0.02f, 0.022f, 0f), new Vector3(0.045f, 0.022f, 0f), 0.022f, 0.022f, ToyKit.Rgb(240, 150, 50), 12)
+                        .Tube(new Vector3(-0.049f, 0.022f, 0f), new Vector3(-0.045f, 0.022f, 0f), 0.019f, 0.019f, metal, 12).Tube(new Vector3(0.045f, 0.022f, 0f), new Vector3(0.054f, 0.022f, 0f), 0.008f, 0.008f, metal).Make("Battery", holder.transform);
                     return;
                 case AnimeKind.Gold:
                     Color32 gold = ToyKit.Rgb(255, 200, 50);
@@ -275,6 +283,7 @@ namespace iiMenu.Modules.Classes
                 case AnimeKind.Tianlu:
                 case AnimeKind.Bixie:
                 case AnimeKind.Chomusuke:
+                case AnimeKind.Wheatley:
                     Pet.Animate(delta, Size);
                     return;
                 case AnimeKind.Water:
@@ -390,6 +399,7 @@ namespace iiMenu.Modules.Classes
         private static Mesh crescent;
         private static bool mapHidden;
 
+        public static float PurrVolume = 1f;
         public static bool Music = true;
         public static string Share(bool guest) => guest ? null : SharedSounds.Anime;
         public static IReadOnlyList<AnimeThing> Own => own;
@@ -769,16 +779,25 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Play("growl", position, 0.9f, 0.6f, share: Share(guest));
                     return;
                 case AnimeMoment.Love:
+                    bool purrs = true;
                     foreach (AnimeThing thing in guest ? guests : own)
                         if (thing.Pet != null && (thing.Position - position).sqrMagnitude < 1.5f * size)
+                        {
                             thing.Pet.Happy();
+                            purrs = thing.Pet.Purrs;
+                        }
                     ToyWorld.Say(position, "<3", new Color(1f, 0.4f, 0.6f), 0.7f);
                     for (int i = 0; i < 5; i++)
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.12f, Vector3.up * 0.5f, new Color(1f, 0.5f, 0.7f, 0.8f), 0.05f, 0.7f);
+                    if (!purrs)
+                    {
+                        ToyWorld.Play("click", position, 0.3f, 1.8f, share: Share(guest));
+                        return;
+                    }
                     if (Time.time < purrEnds)
                         return;
                     purrEnds = Time.time + PurrSeconds;
-                    ToyWorld.Play("purr", position, 0.6f, 1f, share: Share(guest));
+                    ToyWorld.Play("purr", position, 0.6f * PurrVolume, 1f, share: Share(guest));
                     return;
                 case AnimeMoment.Explosion:
                     ExplosionFx.Begin(position, size, ExplosionFx.Unpack(rotation), guest);
@@ -954,6 +973,7 @@ namespace iiMenu.Modules.Classes
         {
             ShowMap();
             Pixiu.Free();
+            Wheatley.Free();
             ExplosionFx.Free();
             AnimeArt.Free();
             own.Clear();

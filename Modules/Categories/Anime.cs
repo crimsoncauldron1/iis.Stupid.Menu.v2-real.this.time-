@@ -1179,13 +1179,29 @@ namespace iiMenu.Modules.Categories
 
         #region Fabulous Beasts
 
-        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke" };
-        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke };
+        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley" };
+        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley };
         private static AnimeThing pet, gold;
         private static int petIndex;
         private static float petStuck, petLoveAt, petFacing, petGrip;
         private static Vector3 goldWay, petWay, petSwing;
-        private static readonly Vector3 Pits = new Vector3(0f, 0.135f, 0.045f);
+
+        public static readonly string[] PetHabits = { "Follow", "Wander", "Stay" };
+        public static readonly (string name, Color color)[] PetColors =
+        {
+            ("Normal", Color.white), ("Red", new Color32(255, 120, 110, 255)), ("Orange", new Color32(255, 180, 100, 255)), ("Yellow", new Color32(255, 240, 120, 255)),
+            ("Green", new Color32(140, 255, 140, 255)), ("Blue", new Color32(120, 180, 255, 255)), ("Purple", new Color32(200, 140, 255, 255)), ("Pink", new Color32(255, 160, 220, 255)),
+            ("Dark", new Color32(110, 110, 110, 255)), ("Rainbow", Color.white)
+        };
+        public static float PetScale = 1f, PetSpeed = 1f, PetDistance = 1f;
+        public static int PetHabit, PetColor;
+        public static bool PetNaps = true;
+        private static float PetSize => Scale * PetScale;
+        private static float petRoamAt;
+        private static Vector3 petRoam;
+        private static int petScruff;
+        private static Quaternion petTurn, petHand;
+        private static readonly bool[] petGrips = new bool[2];
 
         public static void ChangePet(int index)
         {
@@ -1197,7 +1213,7 @@ namespace iiMenu.Modules.Categories
         public static void PetEnable()
         {
             ToyWorld.Use("Pixiu");
-            ToyKit.Warm("purr", "step", "clang");
+            ToyKit.Warm("purr", "step", "clang", "click");
         }
 
         private static bool Ground(Vector3 from, float depth, out Vector3 floor)
@@ -1212,16 +1228,23 @@ namespace iiMenu.Modules.Categories
             if (!Ready)
                 return;
             Vector3 head = ToyPlayer.Head, way = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up).normalized;
-            Vector3 beside = head + (way * 0.8f + Vector3.Cross(Vector3.up, way) * 0.6f) * Scale;
-            if (pet == null || !pet.Alive || Vector3.Distance(pet.Position, head) > 12f * Scale || petStuck > 1.5f)
+            float size = PetSize, near = Mathf.Max(Scale, size);
+            Vector3 beside = head + (way * 0.8f + Vector3.Cross(Vector3.up, way) * 0.6f) * (PetDistance * Scale + near - Scale);
+            if (pet == null || !pet.Alive || !petHeld && PetHabit != 2 && Vector3.Distance(pet.Position, head) > (10f + 2f * PetDistance) * near || petStuck > 1.5f)
             {
                 petStuck = 0f;
                 if (!Ground(beside, 8f * Scale, out Vector3 spot) && !Ground(head, 8f * Scale, out spot))
                     return;
                 if (pet == null || !pet.Alive)
-                    pet = AnimeFx.Spawn(petKinds[petIndex], spot, Quaternion.LookRotation(-way + Vector3.forward * 0.001f), Scale);
-                pet.Set(spot, pet.Rotation, Scale);
-                ToyWorld.Puff(spot + Vector3.up * (0.15f * Scale), Vector3.zero, new Color(1f, 1f, 1f, 0.7f), 0.4f * Scale, 0.4f);
+                    pet = AnimeFx.Spawn(petKinds[petIndex], spot, Quaternion.LookRotation(-way + Vector3.forward * 0.001f), size);
+                pet.Set(spot, pet.Rotation, size);
+                ToyWorld.Puff(spot + Vector3.up * (0.15f * size), Vector3.zero, new Color(1f, 1f, 1f, 0.7f), 0.4f * size, 0.4f);
+            }
+
+            if (pet.Pet != null)
+            {
+                pet.Pet.Naps = PetNaps;
+                pet.Pet.Paint(PetColor == PetColors.Length - 1 ? Color.HSVToRGB(Mathf.Repeat(Time.time * 0.15f, 1f), 0.6f, 1f) : PetColors[PetColor].color);
             }
 
             petHands[0].Track();
@@ -1231,25 +1254,32 @@ namespace iiMenu.Modules.Categories
                 return;
 
             bool hungry = gold != null && goldWay == Vector3.zero;
-            Vector3 goal = hungry ? gold.Position : beside, flat = Vector3.ProjectOnPlane(goal - pet.Position, Vector3.up);
+            if (PetHabit == 1 && (Time.time > petRoamAt || petStuck > 0.4f))
+            {
+                Vector2 roam = Random.insideUnitCircle * (3.5f * PetDistance * Scale);
+                petRoam = head + new Vector3(roam.x, 0f, roam.y);
+                petRoamAt = Time.time + Random.Range(4f, 10f);
+                petStuck = 0f;
+            }
+            Vector3 goal = hungry ? gold.Position : PetHabit == 2 ? pet.Position : PetHabit == 1 ? petRoam : beside, flat = Vector3.ProjectOnPlane(goal - pet.Position, Vector3.up);
             float away = flat.magnitude / Scale;
-            Vector3 at = pet.Position, middle = at + Vector3.up * (0.2f * Scale);
-            bool reached = !hungry && Mathf.Min(Vector3.Distance(HandAt(true), middle), Vector3.Distance(HandAt(false), middle)) < 0.45f * Scale;
+            Vector3 at = pet.Position, middle = at + Vector3.up * (0.2f * size);
+            bool reached = !hungry && Mathf.Min(Vector3.Distance(HandAt(true), middle), Vector3.Distance(HandAt(false), middle)) < 0.45f * near;
             Vector3 look = Vector3.ProjectOnPlane(head - at, Vector3.up);
             if (hungry && away < 0.22f)
             {
-                AnimeFx.Play(AnimeMoment.Love, at + Vector3.up * (0.45f * Scale), Quaternion.identity, 1f);
+                AnimeFx.Play(AnimeMoment.Love, at + Vector3.up * (0.45f * size), Quaternion.identity, near);
                 AnimeFx.Remove(ref gold);
             }
             else if (!reached && (away > (hungry ? 0.2f : 1.1f) || petMoves && away > 0.25f))
             {
                 petMoves = true;
                 look = flat;
-                Vector3 step = flat.normalized * (Mathf.Min(away * 1.6f + 0.8f, 7f) * Scale * Time.deltaTime);
-                bool wall = Physics.Raycast(at + Vector3.up * (0.25f * Scale), step, 0.2f * Scale, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
-                if (!wall && Ground(at + step + Vector3.up * (0.5f * Scale), 2.5f * Scale, out Vector3 floor))
+                Vector3 step = flat.normalized * (Mathf.Min(away * 1.6f + 0.8f, PetHabit == 1 && !hungry ? 1.2f : 7f) * PetSpeed * Scale * Time.deltaTime);
+                bool wall = Physics.Raycast(at + Vector3.up * (0.25f * size), step, 0.2f * size, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+                if (!wall && Ground(at + step + Vector3.up * (0.5f * near), 2.5f * near, out Vector3 floor))
                 {
-                    at = new Vector3(floor.x, Mathf.MoveTowards(at.y, floor.y, 4f * Scale * Time.deltaTime), floor.z);
+                    at = new Vector3(floor.x, Mathf.MoveTowards(at.y, floor.y, 4f * Scale * PetSpeed * Time.deltaTime), floor.z);
                     petStuck = 0f;
                 }
                 else
@@ -1259,95 +1289,208 @@ namespace iiMenu.Modules.Categories
                 petMoves = false;
 
             Quaternion turn = look.sqrMagnitude > 0.001f ? Quaternion.Slerp(pet.Rotation, Quaternion.LookRotation(look), 1f - Mathf.Exp(-8f * Time.deltaTime)) : pet.Rotation;
-            pet.Set(at, turn, Scale);
+            pet.Set(at, turn, size);
 
-            Vector3 top = at + turn * new Vector3(0f, 0.32f, 0.1f) * Scale, rump = at + turn * new Vector3(0f, 0.17f, -0.13f) * Scale;
+            Vector3 top = at + turn * new Vector3(0f, 0.32f, 0.1f) * size, rump = at + turn * new Vector3(0f, 0.17f, -0.13f) * size;
             for (int i = 0; i < 2; i++)
             {
                 bool left = i == 0;
                 Vector3 hand = HandAt(left), back = top - rump;
-                Vector3 near = rump + back * Mathf.Clamp01(Vector3.Dot(hand - rump, back) / back.sqrMagnitude);
-                if (Vector3.Distance(hand, near) > 0.22f * Scale || petHands[i].Speed < 0.12f)
+                Vector3 fur = rump + back * Mathf.Clamp01(Vector3.Dot(hand - rump, back) / back.sqrMagnitude);
+                if (Vector3.Distance(hand, fur) > Mathf.Max(0.22f * size, 0.1f * Scale) || petHands[i].Speed < 0.12f)
                     continue;
                 pet.Pet?.Touch(hand);
                 ToyPlayer.Vibrate(left, 0.15f, 0.05f);
                 if (Time.time < petLoveAt)
                     continue;
                 petLoveAt = Time.time + 1.2f;
-                AnimeFx.Play(AnimeMoment.Love, top + Vector3.up * (0.2f * Scale), Quaternion.identity, 1f);
+                AnimeFx.Play(AnimeMoment.Love, top + Vector3.up * (0.2f * size), Quaternion.identity, near);
             }
+        }
+
+        private static readonly bool[] petHolding = new bool[2];
+        private static readonly Vector3[] petHolds = new Vector3[2];
+        private static readonly Quaternion[] petWrists = new Quaternion[2];
+
+        private static bool CarryHandles()
+        {
+            float size = PetSize;
+            bool changed = false;
+            Vector3[] spots = new Vector3[2];
+            Quaternion[] turns = new Quaternion[2];
+            for (int i = 0; i < 2; i++)
+            {
+                bool isLeft = i == 0, grip = ToyPlayer.Grip(isLeft), pressed = grip && !petGrips[i];
+                petGrips[i] = grip;
+                ToyPlayer.Hand(isLeft, out spots[i], out turns[i]);
+                if (petHolding[i] && !grip)
+                {
+                    petHolding[i] = false;
+                    changed = true;
+                }
+                else if (pressed && pet.Pet.Grab(spots[i], Mathf.Max(0.07f * size, 0.1f * Scale), out Vector3 held, out Quaternion pose))
+                {
+                    if (!petHeld)
+                    {
+                        PickUp(i + 1);
+                        petTurn = pose;
+                    }
+                    else
+                        ToyPlayer.Vibrate(isLeft, 0.4f, 0.08f);
+                    petHolding[i] = changed = true;
+                    petHolds[i] = held;
+                }
+            }
+            if (!petHeld)
+                return false;
+            bool both = petHolding[0] && petHolding[1];
+            int one = petHolding[0] ? 0 : 1;
+            if (!petHolding[one])
+            {
+                petHeld = false;
+                petFalls = true;
+                petStuck = 0f;
+                petWay = Vector3.ClampMagnitude(petSwing, 6f * Scale);
+                return false;
+            }
+            if (changed)
+                for (int i = 0; i < 2; i++)
+                    petWrists[i] = Quaternion.Inverse(turns[i]) * petTurn;
+
+            petSwing = (both ? (petHands[0].Velocity + petHands[1].Velocity) * 0.5f : petHands[one].Velocity) + ToyPlayer.Velocity;
+            petGrip = Mathf.MoveTowards(petGrip, 1f, Time.deltaTime * 5f);
+            Vector3 spot = both ? (spots[0] + spots[1]) * 0.5f : spots[one], hold = both ? (petHolds[0] + petHolds[1]) * 0.5f : petHolds[one];
+            petTurn = turns[one] * petWrists[one];
+            if (both)
+            {
+                petTurn = Quaternion.Slerp(petTurn, turns[1] * petWrists[1], 0.5f);
+                Vector3 bar = petHolds[1] - petHolds[0], between = spots[1] - spots[0];
+                if (bar.magnitude > 0.04f && between.magnitude > 0.04f * Scale)
+                    petTurn = Quaternion.FromToRotation(petTurn * bar, between) * petTurn;
+            }
+
+            // Always tipped a bit, that is how other players see that it is held
+            Vector3 up = petTurn * Vector3.up, axis = Vector3.Cross(Vector3.up, up);
+            float tilt = Vector3.Angle(Vector3.up, up);
+            Quaternion turn = tilt < 9f ? Quaternion.AngleAxis(9f - tilt, axis.sqrMagnitude > 0.0001f ? axis : petTurn * Vector3.left) * petTurn : petTurn;
+            turn = Quaternion.Slerp(pet.Rotation, turn, 1f - Mathf.Exp(-24f * Time.deltaTime));
+            pet.Set(Vector3.Lerp(pet.Position, spot - turn * hold * size, petGrip), turn, size);
+            petStuck = 0f;
+            return true;
         }
 
         private static bool CarryPet()
         {
+            if (pet.Pet != null && pet.Pet.HasHandles)
+                return CarryHandles();
             Vector3 left = HandAt(true), right = HandAt(false), between = right - left;
-            bool grips = ToyPlayer.Grip(true) && ToyPlayer.Grip(false);
-            Vector3 moving = (petHands[0].Velocity + petHands[1].Velocity) * 0.5f + ToyPlayer.Velocity;
-            if (petHeld && (!grips || between.magnitude > 0.65f * Scale))
+            bool leftGrip = ToyPlayer.Grip(true), rightGrip = ToyPlayer.Grip(false);
+            float size = PetSize, near = Mathf.Max(Scale, size);
+            Vector3 moving = (petScruff == 1 ? petHands[0].Velocity : petScruff == 2 ? petHands[1].Velocity : (petHands[0].Velocity + petHands[1].Velocity) * 0.5f) + ToyPlayer.Velocity;
+            if (petHeld && (petScruff == 1 ? !leftGrip : petScruff == 2 ? !rightGrip : !leftGrip || !rightGrip || between.magnitude > 0.65f * near))
             {
                 petHeld = false;
                 petFalls = true;
                 petStuck = 0f;
                 petWay = Vector3.ClampMagnitude(moving, 6f * Scale);
             }
-            else if (!petHeld && grips)
+            else if ((!petHeld || petScruff != 0) && leftGrip && rightGrip && pet.Pet != null)
             {
-                Vector3 pits = pet.Position + pet.Rotation * Pits * Scale, across = pet.Rotation * Vector3.right;
-                float leftSide = Vector3.Dot(left - pits, across), rightSide = Vector3.Dot(right - pits, across);
-                if (leftSide * rightSide < 0f && Mathf.Max(Vector3.Distance(left, pits), Vector3.Distance(right, pits)) < 0.28f * Scale)
+                Vector3 ribs = pet.Position + pet.Rotation * pet.Pet.Ribs * size, across = pet.Rotation * Vector3.right;
+                float leftSide = Vector3.Dot(left - ribs, across), rightSide = Vector3.Dot(right - ribs, across);
+                if (leftSide * rightSide < 0f && Mathf.Max(Vector3.Distance(left, ribs), Vector3.Distance(right, ribs)) < Mathf.Max(0.28f * size, 0.14f * Scale))
                 {
-                    petHeld = true;
-                    petFalls = petMoves = false;
                     petFacing = Mathf.Sign(rightSide);
-                    petGrip = 0f;
-                    petSwing = Vector3.zero;
-                    petLoveAt = Time.time + 1.5f;
-                    ToyPlayer.Vibrate(true, 0.4f, 0.08f);
-                    ToyPlayer.Vibrate(false, 0.4f, 0.08f);
+                    PickUp(0);
                 }
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                bool isLeft = i == 0, grip = isLeft ? leftGrip : rightGrip, pressed = grip && !petGrips[i];
+                petGrips[i] = grip;
+                if (!pressed || petHeld || pet.Pet == null)
+                    continue;
+                ToyPlayer.Hand(isLeft, out Vector3 hand, out Quaternion turned);
+                Vector3 scruff = pet.Pet.Scruff;
+                if (Vector3.Distance(hand, scruff) > Mathf.Max(0.16f * size, 0.13f * Scale) || hand.y < scruff.y - 0.03f * size)
+                    continue;
+                Vector3 facing = Vector3.ProjectOnPlane(pet.Rotation * Vector3.forward, Vector3.up);
+                petTurn = facing.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(facing) : Quaternion.identity;
+                petHand = Quaternion.Inverse(turned);
+                PickUp(i + 1);
             }
             if (!petHeld)
                 return false;
 
             petGrip = Mathf.MoveTowards(petGrip, 1f, Time.deltaTime * 5f);
-            petSwing = Vector3.Lerp(petSwing, Vector3.ClampMagnitude(Vector3.ProjectOnPlane(moving, Vector3.up) / Scale * 0.25f, 0.8f), 1f - Mathf.Exp(-6f * Time.deltaTime));
-            Vector3 side = between.sqrMagnitude > 0.0001f ? between.normalized * petFacing : pet.Rotation * Vector3.right;
-            Vector3 spine = Vector3.ProjectOnPlane(Vector3.up + petSwing, side);
-            if (spine.sqrMagnitude < 0.01f)
-                spine = Vector3.ProjectOnPlane(pet.Rotation * new Vector3(0f, 0.56f, 0.83f), side);
-            Quaternion turn = Quaternion.LookRotation(Vector3.Cross(side, spine), spine) * Quaternion.Euler(-56f, 0f, 0f);
+            petSwing = Vector3.Lerp(petSwing, Vector3.ClampMagnitude(Vector3.ProjectOnPlane(moving, Vector3.up) / Scale * 0.25f, petScruff == 0 ? 0.8f : 0.3f), 1f - Mathf.Exp(-6f * Time.deltaTime));
+            Quaternion turn;
+            Vector3 spot, hold;
+            if (petScruff == 0)
+            {
+                Vector3 side = between.sqrMagnitude > 0.0001f ? between.normalized * petFacing : pet.Rotation * Vector3.right;
+                Vector3 spine = Vector3.ProjectOnPlane(Vector3.up + petSwing, side);
+                if (spine.sqrMagnitude < 0.01f)
+                    spine = Vector3.ProjectOnPlane(pet.Rotation * new Vector3(0f, 0.56f, 0.83f), side);
+                turn = Quaternion.LookRotation(Vector3.Cross(side, spine), spine) * Quaternion.Euler(pet.Pet.RibsTilt, 0f, 0f);
+                spot = (left + right) * 0.5f;
+                hold = pet.Pet.Ribs;
+            }
+            else
+            {
+                ToyPlayer.Hand(petScruff == 1, out spot, out Quaternion wrist);
+                wrist *= petHand;
+                float spin = 2f * Mathf.Atan2(wrist.y, wrist.w) * Mathf.Rad2Deg;
+                turn = Quaternion.FromToRotation(Vector3.up, Vector3.up + petSwing) * Quaternion.Euler(0f, spin, 0f) * petTurn * Quaternion.Euler(pet.Pet.ScruffTilt, 0f, 0f);
+                hold = pet.Pet.ScruffPoint;
+            }
             turn = Quaternion.Slerp(pet.Rotation, turn, 1f - Mathf.Exp(-16f * Time.deltaTime));
-            pet.Set(Vector3.Lerp(pet.Position, (left + right) * 0.5f - turn * Pits * Scale, petGrip), turn, Scale);
+            pet.Set(Vector3.Lerp(pet.Position, spot - turn * hold * size, petGrip), turn, size);
             petStuck = 0f;
 
-            if (Time.time < petLoveAt || moving.magnitude > 0.5f * Scale)
+            if (petScruff != 0 || Time.time < petLoveAt || moving.magnitude > 0.5f * Scale)
                 return true;
             petLoveAt = Time.time + 4f;
-            AnimeFx.Play(AnimeMoment.Love, pet.Position + turn * new Vector3(0f, 0.3f, 0.25f) * Scale, Quaternion.identity, 1f);
+            AnimeFx.Play(AnimeMoment.Love, pet.Position + turn * new Vector3(0f, 0.3f, 0.25f) * size, Quaternion.identity, near);
             return true;
+        }
+
+        private static void PickUp(int scruff)
+        {
+            petHeld = true;
+            petFalls = petMoves = false;
+            petScruff = scruff;
+            petGrip = 0f;
+            petSwing = Vector3.zero;
+            petLoveAt = Time.time + 1.5f;
+            if (scruff != 2)
+                ToyPlayer.Vibrate(true, 0.4f, 0.08f);
+            if (scruff != 1)
+                ToyPlayer.Vibrate(false, 0.4f, 0.08f);
         }
 
         private static bool DropPet()
         {
             if (!petFalls)
                 return false;
+            float size = PetSize;
             petWay += Physics.gravity * Time.deltaTime;
             petStuck += Time.deltaTime * 0.4f;
-            Vector3 at = pet.Position, step = petWay * Time.deltaTime, lift = Vector3.up * (0.2f * Scale);
+            Vector3 at = pet.Position, step = petWay * Time.deltaTime, lift = Vector3.up * (0.2f * size);
             Vector3 way = Vector3.ProjectOnPlane(pet.Rotation * Vector3.forward, Vector3.up);
             Quaternion turn = Quaternion.Slerp(pet.Rotation, Quaternion.LookRotation(way.sqrMagnitude > 0.0001f ? way : Vector3.forward), 1f - Mathf.Exp(-10f * Time.deltaTime));
-            if (petWay.y <= 0f && Ground(at + Vector3.up * (0.5f * Scale), 0.5f * Scale - step.y, out Vector3 floor))
+            if (petWay.y <= 0f && Ground(at + Vector3.up * (0.5f * size), 0.5f * size - step.y, out Vector3 floor))
             {
                 petFalls = false;
                 petStuck = 0f;
                 at = floor;
                 ToyWorld.Play("step", floor, 0.25f, 2f, share: SharedSounds.Anime);
             }
-            else if (HitsMap(at + lift, at + lift + step, 0.08f * Scale, out RaycastHit hit))
+            else if (HitsMap(at + lift, at + lift + step, 0.08f * size, out RaycastHit hit))
                 petWay = Vector3.ProjectOnPlane(petWay, hit.normal);
             else
                 at += step;
-            pet.Set(at, turn, Scale);
+            pet.Set(at, turn, size);
             return true;
         }
 
@@ -1361,7 +1504,7 @@ namespace iiMenu.Modules.Categories
             if (held)
             {
                 if (gold == null)
-                    gold = AnimeFx.Spawn(petKinds[petIndex] == AnimeKind.Chomusuke ? AnimeKind.Fish : AnimeKind.Gold, hand, Quaternion.identity, Scale);
+                    gold = AnimeFx.Spawn(petKinds[petIndex] == AnimeKind.Chomusuke ? AnimeKind.Fish : petKinds[petIndex] == AnimeKind.Wheatley ? AnimeKind.Battery : AnimeKind.Gold, hand, Quaternion.identity, Scale);
                 gold.Set(hand, gold.Rotation, Scale);
                 goldWay = Vector3.up;
             }
@@ -1388,7 +1531,7 @@ namespace iiMenu.Modules.Categories
         {
             AnimeFx.Remove(ref pet);
             AnimeFx.Remove(ref gold);
-            goldHeld = petMoves = petHeld = petFalls = false;
+            goldHeld = petMoves = petHeld = petFalls = petHolding[0] = petHolding[1] = false;
             petStuck = 0f;
             ToyWorld.Drop("Pixiu");
         }

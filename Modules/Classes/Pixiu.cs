@@ -27,10 +27,34 @@ using Object = UnityEngine.Object;
 
 namespace iiMenu.Modules.Classes
 {
-    /// <summary>Tianlu and Bixie from Fabulous Beasts, and Chomusuke from KonoSuba. Every part is a smooth shape that gets painted, with a drawn line around it.</summary>
-    public sealed class Pixiu
+    /// <summary>A pet of the Anime Pet mod. The mod moves the holder, and the pet works out everything else from that.</summary>
+    public abstract class AnimePet
     {
-        private sealed class Part
+        public bool Naps = true;
+        public virtual Vector3 Scruff => Vector3.zero;
+        public virtual Vector3 Ribs => new Vector3(0f, 0.104f, -0.001f);
+        public virtual Vector3 ScruffPoint => new Vector3(0f, 0.206f, 0.012f);
+        public virtual float RibsTilt => -56f;
+        public virtual float ScruffTilt => -84f;
+        public virtual bool Purrs => true;
+        public virtual bool HasHandles => false;
+        /// <summary>Finds the handle at a hand. The hold is where that is on a carried pet, and the pose is how the pet is turned right now.</summary>
+        public virtual bool Grab(Vector3 hand, float reach, out Vector3 hold, out Quaternion pose)
+        {
+            hold = Vector3.zero;
+            pose = Quaternion.identity;
+            return false;
+        }
+        public abstract void Paint(Color color);
+        public abstract void Happy();
+        public abstract void Touch(Vector3 hand);
+        public abstract void Animate(float delta, float size);
+    }
+
+    /// <summary>Tianlu and Bixie from Fabulous Beasts, and Chomusuke from KonoSuba. Every part is a smooth shape that gets painted, with a drawn line around it.</summary>
+    public sealed class Pixiu : AnimePet
+    {
+        internal sealed class Part
         {
             public string name;
             public Vector3 center;
@@ -62,7 +86,22 @@ namespace iiMenu.Modules.Classes
         private MeshRenderer faceRenderer;
         private Material[] faces;
         private Vector3 last;
-        private float age, touched, pace, stride, rest, happyUntil, snoreAt, touchUntil, lean;
+        private float age, touched, pace, stride, rest, happyUntil, snoreAt, touchUntil, lean, cuddled, scruffed;
+        private readonly List<MeshRenderer> painted = new List<MeshRenderer>();
+        private Color tint = Color.white;
+
+        public override Vector3 Scruff => head != null ? head.parent.TransformPoint(ScruffPoint) : holder.TransformPoint(ScruffPoint);
+
+        public override void Paint(Color color)
+        {
+            if (body == null || color == tint)
+                return;
+            tint = color;
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", color);
+            foreach (MeshRenderer renderer in painted)
+                renderer.SetPropertyBlock(block);
+        }
 
         public Pixiu(Transform holder, int breed)
         {
@@ -75,13 +114,13 @@ namespace iiMenu.Modules.Classes
                 models[breed] = Task.Run(() => breed == 2 ? SculptCat() : Sculpt(breed == 1));
         }
 
-        public void Happy()
+        public override void Happy()
         {
             happyUntil = Time.time + 1.6f;
             rest = Mathf.Min(rest, 3f);
         }
 
-        public void Touch(Vector3 hand)
+        public override void Touch(Vector3 hand)
         {
             touchUntil = Time.time + 0.25f;
             lean = Mathf.Clamp(holder.InverseTransformPoint(hand).x * 160f, -16f, 16f);
@@ -90,7 +129,7 @@ namespace iiMenu.Modules.Classes
 
         #region Shapes
 
-        private static float Oval(Vector3 p, Vector3 center, Vector3 radius)
+        internal static float Oval(Vector3 p, Vector3 center, Vector3 radius)
         {
             p -= center;
             float near = new Vector3(p.x / radius.x, p.y / radius.y, p.z / radius.z).magnitude;
@@ -112,19 +151,19 @@ namespace iiMenu.Modules.Classes
         }
 
         private static Vector3 Mirror(Vector3 p) => new Vector3(Mathf.Abs(p.x), p.y, p.z);
-        private static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
-        private static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
+        internal static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+        internal static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
 
         #endregion
 
         #region Paint
 
         private const float Edge = 0.0007f;
-        private static float Fill(float distance) => Mathf.Clamp01(0.5f - distance / Edge);
+        internal static float Fill(float distance) => Mathf.Clamp01(0.5f - distance / Edge);
         private static float Ring(float x, float y, float cx, float cy, float rx, float ry) =>
             (new Vector2((x - cx) / rx, (y - cy) / ry).magnitude - 1f) * Mathf.Min(rx, ry);
 
-        private static float Stroke(float x, float y, float ax, float ay, float bx, float by, float start, float end)
+        internal static float Stroke(float x, float y, float ax, float ay, float bx, float by, float start, float end)
         {
             Vector2 way = new Vector2(bx - ax, by - ay), at = new Vector2(x - ax, y - ay);
             float along = Mathf.Clamp01(Vector2.Dot(at, way) / way.sqrMagnitude);
@@ -489,7 +528,7 @@ namespace iiMenu.Modules.Classes
             return V(shape(p + Vector3.right * e) - shape(p - Vector3.right * e), shape(p + Vector3.up * e) - shape(p - Vector3.up * e), shape(p + Vector3.forward * e) - shape(p - Vector3.forward * e)).normalized;
         }
 
-        private static void Shape(Part part)
+        internal static void Shape(Part part)
         {
             int columns = part.columns, rows = part.rows, wide = columns + 1;
             List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
@@ -643,7 +682,14 @@ namespace iiMenu.Modules.Classes
 
         private static readonly Dictionary<Part, Mesh> hulls = new Dictionary<Part, Mesh>();
 
-        private static MeshRenderer Add(Part part, Transform parent)
+        private MeshRenderer Add(Part part, Transform parent)
+        {
+            MeshRenderer renderer = Assemble(part, parent);
+            painted.Add(renderer);
+            return renderer;
+        }
+
+        internal static MeshRenderer Assemble(Part part, Transform parent)
         {
             Finish(part);
             if (!hulls.TryGetValue(part, out Mesh hull))
@@ -661,7 +707,7 @@ namespace iiMenu.Modules.Classes
             return Place(part, part.name, parent, part.mesh, part.materials[0]);
         }
 
-        private static Transform Joint(string name, Transform parent, Vector3 position)
+        internal static Transform Joint(string name, Transform parent, Vector3 position)
         {
             Transform joint = new GameObject(name).transform;
             joint.SetParent(parent, false);
@@ -704,7 +750,7 @@ namespace iiMenu.Modules.Classes
         #endregion
 
         // Only the place is sent, so the way it moves is worked out from that on both ends
-        public void Animate(float delta, float size)
+        public override void Animate(float delta, float size)
         {
             if (body == null)
             {
@@ -723,9 +769,12 @@ namespace iiMenu.Modules.Classes
             last = holder.position;
             age += delta;
             pace = Mathf.Lerp(pace, speed > 20f ? 0f : speed, 1f - Mathf.Exp(-10f * delta));
+            // How far it is tipped back tells how it is held: 56 degrees under the front legs, 84 by the scruff
             float held = Mathf.InverseLerp(0.25f, 0.65f, holder.forward.y);
+            scruffed = Mathf.Lerp(scruffed, Mathf.InverseLerp(0.87f, 0.93f, holder.forward.y), 1f - Mathf.Exp(-10f * delta));
+            cuddled = held > 0.5f && scruffed < 0.5f ? cuddled + delta : 0f;
             pace *= 1f - held;
-            rest = pace > 0.15f || held > 0f ? 0f : rest + delta;
+            rest = pace > 0.15f || held > 0f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
             touched = Mathf.Lerp(touched, Time.time < touchUntil ? lean : 0f, 1f - Mathf.Exp(-8f * delta));
             bool happy = Time.time < happyUntil;
             float run = Mathf.Clamp01(pace / 1.5f), sit = Mathf.SmoothStep(0f, 1f, (rest - 1.2f) * 2f), sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f);
@@ -737,14 +786,14 @@ namespace iiMenu.Modules.Classes
             body.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             body.localScale = V(1f + breath * 0.008f + sit * (cat ? 0.2f : 0.1f), 1f + breath * 0.012f, 1f);
             head.localScale = V(1f / body.localScale.x, 1f, 1f);
-            head.localRotation = Quaternion.Euler(-pitch + sleep * 14f - swing * 4f + (happy ? -8f : 0f) + held * 52f, sleep * 14f, -touched + Mathf.Sin(age * (happy ? 7f : 0.8f)) * 6f * (1f - sleep) * (1f - run));
+            head.localRotation = Quaternion.Euler(-pitch + sleep * 14f - swing * 4f + (happy ? -8f : 0f) + held * Mathf.Lerp(52f, 78f, scruffed), sleep * 14f, -touched + Mathf.Sin(age * (happy ? 7f : 0.8f)) * 6f * (1f - sleep) * (1f - run));
             tail.localRotation = Quaternion.Euler(-pitch * 0.6f - sit * 18f - sleep * 38f + run * 8f - held * 40f, Mathf.Sin(age * (happy || run > 0.3f ? 9f : 2.2f)) * 13f * (1f - sleep) + sit * (red ? 32f : -32f), 0f);
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2, first = i % 3 == 0;
                 legs[i].localRotation = Quaternion.Euler((first ? swing : -swing) * 40f + sit * (front ? 30f : 32f) + sleep * (front ? -78f : -80f), sit * (front ? 0f : i % 2 == 0 ? -20f : 20f), 0f);
                 if (held > 0f)
-                    legs[i].localRotation = Quaternion.Slerp(legs[i].localRotation, front ? Quaternion.Euler(-14f, 0f, i % 2 == 0 ? -30f : 30f) : Quaternion.Euler(30f + Mathf.Sin(age * 3f + i * 2f) * 7f, 0f, i % 2 == 0 ? -8f : 8f), held);
+                    legs[i].localRotation = Quaternion.Slerp(legs[i].localRotation, front ? Quaternion.Euler(Mathf.Lerp(2f, 52f, scruffed), 0f, (i % 2 == 0 ? -1f : 1f) * Mathf.Lerp(14f, 5f, scruffed)) : Quaternion.Euler(Mathf.Lerp(30f, 22f, scruffed) + Mathf.Sin(age * 2f + i * 2f) * Mathf.Lerp(7f, 3f, scruffed), 0f, i % 2 == 0 ? -8f : 8f), held);
                 float thin = cat && front ? 1f - sit * 0.2f : 1f;
                 if (cat && front)
                     legs[i].localRotation *= Quaternion.Euler(0f, 0f, sit * (i == 0 ? 9f : -9f));
@@ -754,12 +803,12 @@ namespace iiMenu.Modules.Classes
             if (cat)
                 for (int i = 0; i < 2; i++)
                 {
-                    float flap = happy || run > 0.3f || held > 0.5f ? Mathf.Sin(age * 22f) * 28f : Mathf.Sin(age * 2.2f) * 5f;
+                    float flap = (happy && held < 0.5f) || run > 0.3f ? Mathf.Sin(age * 22f) * 28f : Mathf.Sin(age * 2.2f) * 5f;
                     wings[i].localRotation = Quaternion.Euler(-pitch * 0.5f, 0f, 0f) * Quaternion.Euler(0f, i == 0 ? -24f : 24f, 0f) * Quaternion.Euler(0f, 0f, (i == 0 ? -1f : 1f) * (flap + 6f - sleep * 30f));
                 }
 
             bool closed = sleep > 0.5f || Mathf.Repeat(age, 3.7f) < 0.13f;
-            Material face = faces[happy ? 2 : closed ? 1 : 0];
+            Material face = faces[happy || cuddled > 0.5f ? 2 : closed ? 1 : 0];
             if (faceRenderer.sharedMaterial != face)
                 faceRenderer.sharedMaterial = face;
 
