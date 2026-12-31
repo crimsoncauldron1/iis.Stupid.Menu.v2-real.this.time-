@@ -20,7 +20,6 @@
  */
 
 using iiMenu.Core;
-using iiMenu.Libraries.Interface;
 using static iiMenu.Libraries.Core.Assets;
 using System;
 using System.Collections.Concurrent;
@@ -198,7 +197,7 @@ namespace iiMenu.Modules.Classes
 
         private readonly Dictionary<Texture, Atlas> atlases = new Dictionary<Texture, Atlas>();
         private readonly Dictionary<Material, Swapped> materials = new Dictionary<Material, Swapped>();
-        private readonly HashSet<Material> ignored = new HashSet<Material>();
+        private readonly HashSet<Material> ignored = new HashSet<Material>(), worn = new HashSet<Material>();
         private readonly Dictionary<long, Slot> slots = new Dictionary<long, Slot>();
         private readonly Dictionary<Mesh, MeshSlices> meshes = new Dictionary<Mesh, MeshSlices>();
         private readonly List<Waiting> waiting = new List<Waiting>();
@@ -207,8 +206,8 @@ namespace iiMenu.Modules.Classes
         private List<Use> uses = new List<Use>(), found = new List<Use>();
         private int counted;
         private bool scanning, scanned;
-        private float nextScan, nextProgress, busyUntil, doneUntil, nextPace, nextMost;
-        private bool showing, finished;
+        private float nextScan, nextProgress, busyUntil, nextPace, nextMost;
+        private int logged;
         private int pace = 1, mostPace = 8;
 
         private readonly Queue<Action> work = new Queue<Action>();
@@ -246,7 +245,8 @@ namespace iiMenu.Modules.Classes
         {
             active = this;
             folder ??= Task.Run(FindSaved);
-            ready = scanning = scanned = showing = finished = false;
+            ready = scanning = scanned = false;
+            logged = 0;
             work.Clear();
             work.Enqueue(() => mapShader = LoadAsset<Shader>("RealisticMap"));
             work.Enqueue(() =>
@@ -283,7 +283,6 @@ namespace iiMenu.Modules.Classes
 
         private void OnDisable()
         {
-            Notifications.information.Remove(ProgressName);
             SceneManager.sceneLoaded -= OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering -= OnCamera;
             foreach (Swapped swapped in materials.Values)
@@ -380,6 +379,8 @@ namespace iiMenu.Modules.Classes
                     meshes.Remove(gone);
                 foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     queue.Enqueue(renderer);
+                foreach (SkinnedMeshRenderer renderer in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    queue.Enqueue(renderer);
                 return;
             }
 
@@ -423,7 +424,7 @@ namespace iiMenu.Modules.Classes
                 Bake();
                 if (baking == null || loading != null) break;
             }
-            ShowProgress();
+            LogProgress();
             if (scanned) RenderProbe();
         }
 
@@ -449,12 +450,11 @@ namespace iiMenu.Modules.Classes
             nextPace = now + 0.3f;
         }
 
-        private const string ProgressName = "Realistic Textures";
-        private void ShowProgress()
+        private void LogProgress()
         {
             if (baking != null || work.Count > 0) busyUntil = Time.unscaledTime + 5f;
             if (Time.unscaledTime < nextProgress) return;
-            nextProgress = Time.unscaledTime + 0.25f;
+            nextProgress = Time.unscaledTime + 5f;
             int done = 0, all = 0;
             foreach (Slot slot in slots.Values)
             {
@@ -462,26 +462,19 @@ namespace iiMenu.Modules.Classes
                 all++;
                 if (slot.Near >= 0 || slot.Far >= 0) done++;
             }
-            // Once memory is full some never get a texture, so also stop when nothing is being made
-            if (!scanned || done < all && Time.unscaledTime <= busyUntil)
-            {
-                // A few new ones while walking are not worth a message
-                showing |= !finished || all - done >= 5;
-                if (showing)
-                {
-                    Notifications.information[ProgressName] = scanned ? $"{done} of {all} loaded" : "finding what to replace";
-                    return;
-                }
-            }
-            else if (showing)
-            {
-                showing = false;
-                finished = true;
-                doneUntil = Time.unscaledTime + 5f;
-                Logs.Log($"Realistic Textures: {done} of {all} textures loaded, {materials.Values.Count(swapped => swapped.Material != null && swapped.Material.shader == mapShader)} of {materials.Count} materials use them");
-                Notifications.information[ProgressName] = done == all ? $"done, all {all} loaded" : $"done, {done} loaded, {all - done} kept the normal look";
-            }
-            if (Time.unscaledTime > doneUntil) Notifications.information.Remove(ProgressName);
+            if (!scanned || scanning || done < all && Time.unscaledTime <= busyUntil || Mathf.Abs(all - logged) < 5) return;
+            logged = all;
+            Material[] alive = materials.Values.Where(swapped => swapped.Material != null).Select(swapped => swapped.Material).ToArray();
+            string skipped = string.Join(", ", ignored.Where(material => material != null).GroupBy(WhySkipped).OrderByDescending(group => group.Count()).Take(8).Select(group => $"{group.Count()} {group.Key}"));
+            Logs.Log($"Realistic Textures: {done} of {all} textures loaded, {alive.Count(material => material.shader == mapShader)} of {alive.Length} materials use them, {worn.Count} belong to players, quality {QualityNames[Quality]}, skipped: {skipped}");
+        }
+
+        private static string WhySkipped(Material material)
+        {
+            if (!material.shader.name.StartsWith("GorillaTag/UberShader")) return "other shader";
+            if (!material.IsKeywordEnabled(AtlasKeyword) || !material.IsKeywordEnabled("_USE_TEXTURE")) return "no atlas";
+            if (material.GetFloat("_SrcBlend") != 1f || material.GetFloat("_DstBlend") != 0f) return "see through";
+            return "with " + (material.enabledKeywords.Select(keyword => keyword.name).FirstOrDefault(name => !Supported.Contains(name) && !Features.Contains(name)) ?? "no room or texture");
         }
 
         private static Bounds Turned(Matrix4x4 turn, Vector3 low, Vector3 high)
@@ -515,14 +508,25 @@ namespace iiMenu.Modules.Classes
         {
             bool shown = renderer.enabled && renderer.gameObject.activeInHierarchy;
             renderer.GetSharedMaterials(shared);
+            // Players and what they wear keep the game's look, also where the map shows the same material
+            if (renderer.GetComponentInParent<VRRig>(true) != null)
+            {
+                foreach (Material material in shared)
+                {
+                    if (material == null || material.IsKeywordEnabled(MeshSliceKeyword) || !worn.Add(material) || !materials.TryGetValue(material, out Swapped old)) continue;
+                    Restore(old);
+                    materials.Remove(material);
+                }
+                return;
+            }
+            if (renderer is SkinnedMeshRenderer) return;
             for (int i = 0; i < shared.Count; i++)
             {
                 Material material = shared[i];
-                if (material == null || ignored.Contains(material)) continue;
+                if (material == null || ignored.Contains(material) || worn.Contains(material)) continue;
                 // A map that unloads and comes back has the same materials, but with the game's look again
                 if (!materials.TryGetValue(material, out Swapped swapped) || swapped.Material == null || material.shader != (swapped.Simple ? mapShader : swapped.Shader))
                 {
-                    if (renderer.GetComponentInParent<VRRig>() != null) continue;
                     swapped = Swap(material);
                     if (swapped == null)
                     {
@@ -558,7 +562,7 @@ namespace iiMenu.Modules.Classes
 
         private Swapped Swap(Material material)
         {
-            if (!material.shader.name.StartsWith("GorillaTag/UberShader") || !material.IsKeywordEnabled(AtlasKeyword) || !material.IsKeywordEnabled("_USE_TEXTURE")) return null;
+            if (!material.shader.name.StartsWith("GorillaTag/UberShader") || !material.IsKeywordEnabled(AtlasKeyword) || !material.IsKeywordEnabled("_USE_TEXTURE") || material.IsKeywordEnabled("_MOUTHCOMP")) return null;
             if (!(material.GetTexture("_BaseMap_Atlas") is Texture2DArray texture)) return null;
             if (material.GetFloat("_SrcBlend") != 1f || material.GetFloat("_DstBlend") != 0f) return null;
 
@@ -567,7 +571,8 @@ namespace iiMenu.Modules.Classes
                 Material = material, Shader = material.shader, Keywords = material.shaderKeywords, Queue = material.renderQueue,
                 Atlas = texture, Slice = material.GetFloat("_BaseMap_AtlasSlice")
             };
-            bool simple = swapped.Keywords.All(keyword => Supported.Contains(keyword) || Features.Contains(keyword));
+            // The game leaves names in here that its shader doesn't know, only the enabled ones do something
+            bool simple = material.enabledKeywords.Select(keyword => keyword.name).All(keyword => Supported.Contains(keyword) || Features.Contains(keyword));
             if (!simple && material.IsKeywordEnabled(MeshSliceKeyword)) return null;
 
             if (!atlases.TryGetValue(texture, out Atlas atlas))
@@ -638,7 +643,8 @@ namespace iiMenu.Modules.Classes
             long key = atlas.Start + slice;
             if (!slots.TryGetValue(key, out Slot slot))
                 slots[key] = slot = new Slot { Atlas = atlas, Slice = slice };
-            if (slot.Shows.Add(material) && slot.Special) ShowSpecial(slot, material);
+            slot.Shows.Add(material);
+            if (slot.Special) ShowSpecial(slot, material);
             Use use = new Use { Slot = slot, Area = area, Tile = Mathf.Clamp(tile, 0.25f, 8f), Shown = shown };
             found.Add(use);
             slot.Pixels = Mathf.Max(slot.Pixels, Pixels(use, eye));
