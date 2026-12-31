@@ -674,14 +674,26 @@ namespace iiMenu.Modules.Classes
             {
                 if (piece.leaf == null)
                     continue;
-                Vector3 local = piece.leaf.InverseTransformPoint(hand);
-                if (local.x < -0.3f || local.x > 1.8f || local.y < 0f || local.y > 2.6f || Mathf.Abs(local.z) > 0.7f)
+                if (!AtDoor(piece, hand))
                     continue;
                 MoveDoor(piece, piece.door != 0 ? 0 : piece.transform.InverseTransformPoint(ToyPlayer.Head).z > 0f ? 1 : -1);
                 DoorMoved?.Invoke(piece);
                 return true;
             }
             return false;
+        }
+
+        public static void ShowDoors(Vector3 hand)
+        {
+            foreach (FortPiece piece in pieces.Values)
+                if (piece.leaf != null)
+                    FortPrompts.Show(piece.leaf.TransformPoint(new Vector3(0.75f, 1.3f, 0f)), "LG", piece.door != 0 ? "Close Door" : "Open Door", AtDoor(piece, hand));
+        }
+
+        private static bool AtDoor(FortPiece piece, Vector3 hand)
+        {
+            Vector3 local = piece.leaf.InverseTransformPoint(hand);
+            return local.x >= -0.3f && local.x <= 1.8f && local.y >= 0f && local.y <= 2.6f && Mathf.Abs(local.z) <= 0.7f;
         }
 
         private static void MoveDoor(FortPiece piece, int door)

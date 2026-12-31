@@ -302,6 +302,7 @@ namespace iiMenu.Modules.Classes
             if (tickFrame == Time.frameCount || !ToyPlayer.Ready)
                 return;
             tickFrame = Time.frameCount;
+            FortPrompts.Tick();
             if (!ToyPlayer.Grip(true))
                 gripUser = null;
             if (mode == FortMode.Combat && !Busy)

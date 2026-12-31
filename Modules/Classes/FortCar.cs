@@ -588,7 +588,7 @@ namespace iiMenu.Modules.Classes
         }
 
         #region Getting in and out
-        private static bool Near(FortCar car, int seat)
+        public static bool Near(FortCar car, int seat)
         {
             ToyPlayer.Hand(true, out Vector3 hand, out _);
             return Vector3.Distance(hand, car.transform.TransformPoint(car.Drive.kind.doors[seat])) < DoorReach;

@@ -21,7 +21,6 @@
 
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -71,7 +70,7 @@ namespace iiMenu.Modules.Classes
         private static readonly Color32 plain = new Color32(200, 200, 200, 255);
 
         private static Transform root;
-        private static TextMeshPro label;
+        private static string label;
         private static FortDrop labeled;
         private static int labeledCount, nextCheck;
         private static float stickHeld;
@@ -302,7 +301,6 @@ namespace iiMenu.Modules.Classes
             if (root != null)
                 UnityEngine.Object.Destroy(root.gameObject);
             root = null;
-            label = null;
             labeled = null;
             stickHeld = 0f;
         }
@@ -437,7 +435,8 @@ namespace iiMenu.Modules.Classes
                     Want(drop);
             }
 
-            ShowLabel(near, eyes, scale);
+            if (near != null)
+                ShowLabel(near, scale, closest < reach);
             if (grab && near != null && closest < reach)
             {
                 if (!HasRoom(near))
@@ -498,34 +497,15 @@ namespace iiMenu.Modules.Classes
             drop.pool.gameObject.SetActive(false);
         }
 
-        private static void ShowLabel(FortDrop drop, Vector3 eyes, float scale)
+        private static void ShowLabel(FortDrop drop, float scale, bool ready)
         {
-            if (drop == null)
-            {
-                if (label != null && label.enabled)
-                    label.enabled = false;
-                labeled = null;
-                return;
-            }
-            if (label == null)
-            {
-                label = new GameObject("Label").AddComponent<TextMeshPro>();
-                label.transform.SetParent(root, false);
-                label.alignment = TextAlignmentOptions.Center;
-                label.rectTransform.sizeDelta = new Vector2(3f, 1f);
-                label.fontSize = 0.55f;
-            }
             if (labeled != drop || labeledCount != drop.count)
             {
                 labeled = drop;
                 labeledCount = drop.count;
-                label.color = ColorOf(drop);
-                ToyPlayer.StyleText(label, drop.count > 1 ? $"{drop.def.name} x{drop.count}" : drop.def.name);
+                label = drop.count > 1 ? $"{drop.def.name} x{drop.count}" : drop.def.name;
             }
-            label.enabled = true;
-            Vector3 at = drop.position + Vector3.up * (0.42f * scale);
-            label.transform.SetPositionAndRotation(at, Quaternion.LookRotation(at - eyes));
-            label.transform.localScale = Vector3.one * scale;
+            FortPrompts.Show(drop.position + Vector3.up * (0.42f * scale), "LG", label, ready, ColorOf(drop));
         }
 
         private static void DropHeld(float delta, float scale)

@@ -528,6 +528,12 @@ namespace iiMenu.Modules.Classes
         {
             Vector3 hand = ToyPlayer.Finger(true);
             float range = OpenRange * ToyPlayer.Scale;
+            foreach (FortChest chest in chests.Values)
+                if (!chest.open)
+                {
+                    Vector3 middle = chest.transform.position + Vector3.up * 0.2f;
+                    FortPrompts.Show(middle + Vector3.up * 0.35f, "LG", chest.kind == FortChestKind.AmmoBox ? "Open Ammo Box" : "Open Chest", (middle - hand).sqrMagnitude < range * range);
+                }
             if (pressed)
             {
                 float closest = range * range;

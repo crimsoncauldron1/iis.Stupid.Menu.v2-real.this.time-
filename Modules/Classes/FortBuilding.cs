@@ -95,10 +95,11 @@ namespace iiMenu.Modules.Classes
             }
 
             bool building = Fort.Mode == FortMode.Build && Fort.Alive;
-            if (Fort.Mode != FortMode.Build && Fort.Mode != FortMode.Edit && grip && Fort.GripFree)
+            if (Fort.Mode != FortMode.Build && Fort.Mode != FortMode.Edit)
             {
                 ToyPlayer.Hand(true, out Vector3 left, out _);
-                if (FortPieces.UseDoor(left) && Fort.TakeGrip("Door"))
+                FortPieces.ShowDoors(left);
+                if (grip && Fort.GripFree && FortPieces.UseDoor(left) && Fort.TakeGrip("Door"))
                     ToyPlayer.Vibrate(true, 0.5f, 0.05f);
             }
 
