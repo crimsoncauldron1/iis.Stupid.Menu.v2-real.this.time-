@@ -6201,7 +6201,7 @@ namespace iiMenu.Modules.Categories
 
             private static EmoteLibrary.Emote wanted;
 
-            private static void PlayMyself(EmoteLibrary.Emote emote)
+            public static void PlayMyself(EmoteLibrary.Emote emote)
             {
                 if (GTPlayer.Instance == null || References.LocalRig == null || EmoteLibrary.Rig == null)
                     return;

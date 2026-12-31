@@ -102,6 +102,7 @@ namespace iiMenu.Frontend
 
                 shouldBePC = !XRSettings.isDeviceActive;
                 Libraries.Interface.ActionMenu.TakeInput();
+                Modules.Classes.FortEmoteWheel.TakeInput();
             }
             catch (Exception swallowed) { Logs.Debug(swallowed); }
             #endregion

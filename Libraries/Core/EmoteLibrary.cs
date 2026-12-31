@@ -54,6 +54,17 @@ namespace iiMenu.Libraries.Core
             public Emote[] emotes;
         }
 
+        public sealed class Page
+        {
+            public string title, letter, icons;
+            public Emote[] emotes;
+        }
+
+        public sealed class Wheel
+        {
+            public Page[] pages;
+        }
+
         public static Emote[] Emotes = Array.Empty<Emote>();
         public static string[] Versions = Array.Empty<string>();
         public static EmoteMotion.Bone[] Rig;
@@ -64,14 +75,20 @@ namespace iiMenu.Libraries.Core
         internal static readonly List<(string hash, AudioClip clip)> sounds = new List<(string, AudioClip)>();
 
         private static string PathFor(string file) => $"{PluginInfo.BaseDirectory}/Emotes/{file}";
-        private static string IndexFile => $"v/{(Versions.Contains(Version) ? Version : Versions.FirstOrDefault())}/index.json";
+        private static string VersionFile(string file) => $"v/{(Versions.Contains(Version) ? Version : Versions.FirstOrDefault())}/{file}";
+        private static string IndexFile => VersionFile("index.json");
 
         public static Emote Find(string id) => string.IsNullOrEmpty(id) ? null : Array.Find(Emotes, emote => emote.id == id);
 
-        public static void ReadDisk()
+        private static void ReadRig()
         {
             Versions = Read<string[]>("versions.json") ?? Versions;
             Rig = Read<EmoteMotion.Bone[]>("rig.json") ?? Rig;
+        }
+
+        public static void ReadDisk()
+        {
+            ReadRig();
             Emotes = Read<Index>(IndexFile)?.emotes ?? Array.Empty<Emote>();
         }
 
@@ -104,6 +121,52 @@ namespace iiMenu.Libraries.Core
 
                 ReadDisk();
                 done?.Invoke(Rig != null && Emotes.Length > 0);
+            }
+        }
+
+        /// <summary>The emotes sorted into pages of eight. Called right away with the pages on disk, and again with the newest ones, null when there are none.</summary>
+        public static void GetPages(Action<Page[], bool> ready)
+        {
+            Coroutines.instance.StartCoroutine(Load());
+
+            IEnumerator Load()
+            {
+                ReadRig();
+                ready(Read<Wheel>(VersionFile("wheel.json"))?.pages, false);
+                yield return Download("versions.json");
+                yield return Download("rig.json");
+                ReadRig();
+                if (Versions.Length > 0)
+                    yield return Download(VersionFile("wheel.json"));
+
+                ready(Rig == null ? null : Read<Wheel>(VersionFile("wheel.json"))?.pages, true);
+            }
+        }
+
+        /// <summary>A picture of the emote server that the caller destroys. Null when it could not be downloaded.</summary>
+        public static void GetPicture(string hash, Action<Texture2D> ready)
+        {
+            Coroutines.instance.StartCoroutine(Load());
+
+            IEnumerator Load()
+            {
+                string file = "f/" + Path.GetFileName(hash);
+                if (!File.Exists(PathFor(file)))
+                    yield return Download(file);
+
+                Texture2D picture = null;
+                if (File.Exists(PathFor(file)))
+                {
+                    picture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+                    if (!picture.LoadImage(File.ReadAllBytes(PathFor(file)), true))
+                    {
+                        Object.Destroy(picture);
+                        picture = null;
+                        File.Delete(PathFor(file));
+                    }
+                }
+
+                ready(picture);
             }
         }
 
