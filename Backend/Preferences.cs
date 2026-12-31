@@ -107,6 +107,7 @@ namespace iiMenu.Backend
             public List<string> quickActions = new List<string>();
             public List<string> skipButtons = new List<string>();
             public List<string> warnedButtons = new List<string>();
+            public List<string> shaderExtras = new List<string>();
             public Dictionary<string, List<string>> modBindings = new Dictionary<string, List<string>>();
             public Dictionary<string, string> sounds = new Dictionary<string, string>();
             public bool? disableLocalSoundboard;
@@ -158,6 +159,7 @@ namespace iiMenu.Backend
             data.quickActions = quickActions.ToList();
             data.skipButtons = skipButtons.ToList();
             data.warnedButtons = warnedButtons.ToList();
+            data.shaderExtras = Modules.Categories.Presets.ShaderExtras.ToList();
             data.modBindings = ModBindings.ToDictionary(kv => kv.Key, kv => kv.Value);
 
             data.disableLocalSoundboard = Soundboard.disableLocalSoundboard;
@@ -521,6 +523,9 @@ namespace iiMenu.Backend
                 try { Modules.Categories.Settings.Panic(); }
                 catch (Exception e) { Logs.Log("error resetting menu: " + e.Message); }
 
+                Modules.Categories.Presets.ShaderExtras.Clear();
+                Modules.Categories.Presets.ShaderExtras.UnionWith(data.shaderExtras ?? new List<string>());
+
                 foreach (KeyValuePair<string, SavedButtonState> kv in data.buttons ?? new Dictionary<string, SavedButtonState>())
                 {
                     Module b = Manager.GetIndex(kv.Key);
@@ -644,6 +649,7 @@ namespace iiMenu.Backend
                 merged.customCategories = liveSnapshot.customCategories;
                 merged.quickActions = liveSnapshot.quickActions;
                 merged.warnedButtons = liveSnapshot.warnedButtons;
+                merged.shaderExtras = liveSnapshot.shaderExtras;
                 merged.skipButtons = liveSnapshot.skipButtons;
                 merged.modBindings = liveSnapshot.modBindings;
                 merged.sounds = liveSnapshot.sounds;

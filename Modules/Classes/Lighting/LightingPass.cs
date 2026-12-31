@@ -78,6 +78,12 @@ namespace iiMenu.Modules.Classes
 
         private const int BloomLevels = 5;
 
+        // Numbers from LightingDriver.SecretNames that need more than one pass
+        private static class Secret
+        {
+            public const int Notch = 1, Art = 3, Blobs2 = 5, Ntsc = 11, Phosphor = 13, Bits = 16, Green = 18, Blur = 19, Blobs = 21, Creeper = 23, Spider = 24;
+        }
+
         public const int ViewDesktop = 0;
         public const int ViewVR = 1;
         public const int ViewCombined = 2;
@@ -85,6 +91,8 @@ namespace iiMenu.Modules.Classes
         public Material material;
         public int viewMode = ViewCombined;
         public bool composite;
+        public int secret; // 0 is none
+        public int secretPass;
         public bool occlusion;
         public bool volume;
         public bool bloom;
@@ -128,12 +136,14 @@ namespace iiMenu.Modules.Classes
 
         private EffectsPass effectsPass;
         private SkyPass skyPass;
+        private SecretPass secretEffect;
         private OverlayPass overlayPass;
 
         public override void Create()
         {
             effectsPass = new EffectsPass(this);
             skyPass = new SkyPass(this);
+            secretEffect = new SecretPass(this);
             overlayPass = new OverlayPass();
         }
 
@@ -181,7 +191,9 @@ namespace iiMenu.Modules.Classes
                 renderer.EnqueuePass(skyPass);
             if (composite)
                 renderer.EnqueuePass(effectsPass);
-            if (composite && excludeOverlay && HideOverlay(renderer, true))
+            if (secret > 0)
+                renderer.EnqueuePass(secretEffect);
+            if ((composite || secret > 0) && excludeOverlay && HideOverlay(renderer, true))
                 renderer.EnqueuePass(overlayPass);
         }
 
@@ -375,6 +387,12 @@ namespace iiMenu.Modules.Classes
             public static readonly int MaskExact = Shader.PropertyToID("_MaskExact");
             public static readonly int CurrentVP = Shader.PropertyToID("_CurrentVP");
             public static readonly int PreviousVP = Shader.PropertyToID("_PreviousVP");
+            public static readonly int ShadowStrength = Shader.PropertyToID("_ShadowStrength");
+            public static readonly int Rim = Shader.PropertyToID("_Rim");
+            public static readonly int Subsurface = Shader.PropertyToID("_Sss");
+            public static readonly int SecretStep = Shader.PropertyToID("_SecretStep");
+            public static readonly int SecretTex = Shader.PropertyToID("_SecretTex");
+            public static readonly int SecretGlow = Shader.PropertyToID("_SecretGlow");
         }
 
         private sealed class SkyPass : ScriptableRenderPass
@@ -511,6 +529,7 @@ namespace iiMenu.Modules.Classes
                 public bool UseWeather;
                 public bool UseRelief;
                 public bool UseFlare;
+                public bool UseNear;
                 public int Composite;
                 public int Split; // water (1) and shiny surfaces (2) that are drawn on their own
                 public bool UseVolume;
@@ -541,7 +560,7 @@ namespace iiMenu.Modules.Classes
 
             private static Vector4 Texel(Vector2Int size) => new Vector4(1f / size.x, 1f / size.y, size.x, size.y);
 
-            private static TextureHandle Texture(RenderGraph graph, RenderTextureDescriptor descriptor, Vector2Int size, GraphicsFormat format, string name)
+            public static TextureHandle Texture(RenderGraph graph, RenderTextureDescriptor descriptor, Vector2Int size, GraphicsFormat format, string name)
             {
                 descriptor.width = size.x;
                 descriptor.height = size.y;
@@ -582,6 +601,7 @@ namespace iiMenu.Modules.Classes
                 // The bumps and shine of Realistic Textures, for the effects that depend on them
                 data.UseReal = RealisticTextures.Ready && (data.UseRelief || new[] { Ids.Reflection, Ids.RainAmount, Ids.RoughnessAmount }.Any(id => owner.material.GetFloat(id) > 0f));
                 data.UseFlare = owner.material.GetFloat(Ids.FlareAmount) > 0f;
+                data.UseNear = owner.material.GetFloat(Ids.ShadowStrength) > 0f || owner.material.GetFloat(Ids.Rim) > 0f || owner.material.GetFloat(Ids.Subsurface) > 0f;
                 PickComposite(data);
                 owner.reflecting |= data.UseGloss || owner.waterSeen;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
@@ -648,10 +668,13 @@ namespace iiMenu.Modules.Classes
                     builder.UseTexture(data.Flare, AccessFlags.ReadWrite);
                 }
 
-                data.PlayerShadow = Texture(graph, descriptor, data.Half, GraphicsFormat.R8G8B8A8_UNorm, "_LightingPlayerShadowSmall");
-                data.PlayerLight = Texture(graph, descriptor, data.Half, GraphicsFormat.R8_UNorm, "_LightingPlayerLightSmall");
-                builder.UseTexture(data.PlayerShadow, AccessFlags.ReadWrite);
-                builder.UseTexture(data.PlayerLight, AccessFlags.ReadWrite);
+                if (data.UseNear)
+                {
+                    data.PlayerShadow = Texture(graph, descriptor, data.Half, GraphicsFormat.R8G8B8A8_UNorm, "_LightingPlayerShadowSmall");
+                    data.PlayerLight = Texture(graph, descriptor, data.Half, GraphicsFormat.R8_UNorm, "_LightingPlayerLightSmall");
+                    builder.UseTexture(data.PlayerShadow, AccessFlags.ReadWrite);
+                    builder.UseTexture(data.PlayerLight, AccessFlags.ReadWrite);
+                }
 
                 if (data.UseOcclusion)
                 {
@@ -878,9 +901,12 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalTexture(Ids.SmallDepth, depth);
                 }
 
-                DrawTwo(cmd, material, Pass.NearPlayers, data.Stereo, data.PlayerShadow, data.PlayerLight);
-                cmd.SetGlobalTexture(Ids.PlayerShadow, data.PlayerShadow);
-                cmd.SetGlobalTexture(Ids.PlayerLight, data.PlayerLight);
+                if (data.UseNear)
+                {
+                    DrawTwo(cmd, material, Pass.NearPlayers, data.Stereo, data.PlayerShadow, data.PlayerLight);
+                    cmd.SetGlobalTexture(Ids.PlayerShadow, data.PlayerShadow);
+                    cmd.SetGlobalTexture(Ids.PlayerLight, data.PlayerLight);
+                }
 
                 if (data.UseOcclusion)
                     DrawSlow(cmd, material, data, LightingHistory.Occlusion, Pass.Occlusion, data.Occlusion, Ids.Occlusion);
@@ -1023,6 +1049,159 @@ namespace iiMenu.Modules.Classes
 
                 if (data.SprayDrops > 0)
                     cmd.DrawProcedural(Matrix4x4.identity, material, Pass.WaterSpray + (data.Stereo ? 1 : 0), MeshTopology.Triangles, data.SprayDrops * 6, 1);
+            }
+        }
+
+        // One of the Super Secret effects, on top of everything else
+        private sealed class SecretPass : ScriptableRenderPass
+        {
+            private const int Down = 2, Blur = 4, Spread = 6; // after the pass of the effect itself
+            private static readonly float[] spreadSteps = { 0.2f, 0.28f, 0.52f };
+
+            private readonly LightingPass owner;
+            private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+
+            private sealed class Data
+            {
+                public TextureHandle Color;
+                public TextureHandle Source;
+                public TextureHandle Target;
+                public TextureHandle Small;
+                public TextureHandle SmallSpare;
+                public TextureHandle Spots;
+                public TextureHandle SpotsSpare;
+                public Vector2Int Size;
+                public Vector2Int SmallSize;
+                public int Effect;
+                public bool Stereo;
+                public bool Copy;
+                public bool UseSmall;
+                public float Blur; // in picture heights
+                public float Radius; // of the spots in picture heights, negative for dark ones
+                public LightingHistory History;
+                public Vector4 Kept;
+            }
+
+            public SecretPass(LightingPass owner)
+            {
+                this.owner = owner;
+                renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+                requiresIntermediateTexture = true;
+            }
+
+            private static Vector2Int Shrink(Vector2Int size, float rows)
+            {
+                int divisor = Mathf.Max(1, Mathf.RoundToInt(size.y / rows));
+                return new Vector2Int(Mathf.Max(1, size.x / divisor), Mathf.Max(1, size.y / divisor));
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                UniversalResourceData resources = frame.Get<UniversalResourceData>();
+                UniversalCameraData camera = frame.Get<UniversalCameraData>();
+
+                RenderTextureDescriptor descriptor = camera.cameraTargetDescriptor;
+                descriptor.msaaSamples = 1;
+                descriptor.bindMS = false;
+                descriptor.depthStencilFormat = GraphicsFormat.None;
+                descriptor.useMipMap = false;
+
+                using IUnsafeRenderGraphBuilder builder = graph.AddUnsafePass("Lighting Secret", out Data data);
+                data.Effect = owner.secret;
+                data.Stereo = camera.xr != null && camera.xr.singlePassEnabled;
+                data.Size = new Vector2Int(descriptor.width, descriptor.height);
+                data.Blur = data.Effect == Secret.Blur ? 0.04f : data.Effect == Secret.Ntsc ? 0.02f : data.Effect == Secret.Spider || data.Effect == Secret.Art ? 0.022f : 0f;
+                data.Radius = data.Effect == Secret.Art || data.Effect == Secret.Blobs2 ? 0.0145f : data.Effect == Secret.Blobs ? -0.007f : 0f;
+                data.UseSmall = data.Blur > 0f || data.Effect == Secret.Notch || data.Effect == Secret.Bits || data.Effect == Secret.Green || data.Effect == Secret.Creeper;
+
+                data.Color = resources.activeColorTexture;
+                builder.UseTexture(data.Color, AccessFlags.ReadWrite);
+                TextureHandle spare = EffectsPass.Texture(graph, descriptor, data.Size, descriptor.graphicsFormat, "_LightingSecret");
+                builder.UseTexture(spare, AccessFlags.ReadWrite);
+                data.Copy = resources.isActiveTargetBackBuffer || !camera.resolveFinalTarget || camera.cameraTargetDescriptor.msaaSamples > 1;
+                data.Source = data.Copy ? spare : data.Color;
+                data.Target = data.Copy ? data.Color : spare;
+                if (!data.Copy)
+                    resources.cameraColor = spare;
+
+                if (data.UseSmall)
+                {
+                    data.SmallSize = Shrink(data.Size, 270f);
+                    data.Small = EffectsPass.Texture(graph, descriptor, data.SmallSize, GraphicsFormat.R8G8B8A8_UNorm, "_LightingSecretSmall");
+                    builder.UseTexture(data.Small, AccessFlags.ReadWrite);
+                }
+                if (data.Blur > 0f)
+                {
+                    data.SmallSpare = EffectsPass.Texture(graph, descriptor, data.SmallSize, GraphicsFormat.R8G8B8A8_UNorm, "_LightingSecretSmallSpare");
+                    builder.UseTexture(data.SmallSpare, AccessFlags.ReadWrite);
+                }
+                if (data.Radius != 0f)
+                {
+                    Vector2Int size = Shrink(data.Size, 720f);
+                    data.Spots = EffectsPass.Texture(graph, descriptor, size, GraphicsFormat.R8G8B8A8_UNorm, "_LightingSecretSpots");
+                    data.SpotsSpare = EffectsPass.Texture(graph, descriptor, size, GraphicsFormat.R8G8B8A8_UNorm, "_LightingSecretSpotsSpare");
+                    builder.UseTexture(data.Spots, AccessFlags.ReadWrite);
+                    builder.UseTexture(data.SpotsSpare, AccessFlags.ReadWrite);
+                }
+
+                data.History = data.Effect == Secret.Phosphor ? owner.History(camera) : null;
+                if (data.History != null)
+                {
+                    data.History.Allocate(LightingHistory.Picture, descriptor, data.Size, descriptor.graphicsFormat);
+                    // The same trail at every frame rate
+                    float frames = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.1f) * 60f;
+                    data.Kept = new Vector4(Mathf.Pow(0.80f, frames), Mathf.Pow(0.72f, frames), Mathf.Pow(0.76f, frames), data.History.KeepPicture() ? 1f : 0f);
+                }
+
+                builder.AllowPassCulling(false);
+                builder.AllowGlobalStateModification(true);
+                builder.SetRenderFunc((Data pass, UnsafeGraphContext context) => Render(CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), pass));
+            }
+
+            private void Step(CommandBuffer cmd, Data data, int pass, RTHandle source, RTHandle target, Vector4 step)
+            {
+                cmd.SetGlobalVector(Ids.SecretStep, step);
+                Draw(cmd, owner.material, owner.secretPass + pass, data.Stereo, source, target, block);
+            }
+
+            private void Render(CommandBuffer cmd, Data data)
+            {
+                if (owner.material == null)
+                    return;
+
+                if (data.Copy)
+                    Blitter.BlitCameraTexture(cmd, data.Color, data.Source);
+
+                float wide = data.Size.y / (float)data.Size.x;
+                if (data.Radius != 0f)
+                {
+                    bool dark = data.Radius < 0f;
+                    float reach = Mathf.Abs(data.Radius);
+                    for (int i = 0; i < spreadSteps.Length; i++)
+                        Step(cmd, data, Spread, i == 0 ? data.Source : i == 1 ? data.Spots : data.SpotsSpare, i == 1 ? data.SpotsSpare : data.Spots,
+                            new Vector4(reach * spreadSteps[i] * wide, reach * spreadSteps[i], dark ? -4f : i == 2 ? 12f : 8f, i == 0 ? 1f : 0f));
+                    cmd.SetGlobalTexture(Ids.SecretTex, data.Spots);
+                }
+
+                if (data.UseSmall)
+                {
+                    bool glow = data.Effect == Secret.Art;
+                    Step(cmd, data, Down, glow ? data.Spots : data.Source, data.Small, new Vector4(0.25f / data.SmallSize.x, 0.25f / data.SmallSize.y, glow ? 1f : 0f, glow ? 0f : 1f));
+                    if (data.Blur > 0f)
+                    {
+                        Step(cmd, data, Blur, data.Small, data.SmallSpare, new Vector4(data.Blur * wide * 0.25f, 0f));
+                        Step(cmd, data, Blur, data.SmallSpare, data.Small, new Vector4(0f, data.Blur * 0.25f));
+                    }
+                    cmd.SetGlobalTexture(glow ? Ids.SecretGlow : Ids.SecretTex, data.Small);
+                }
+
+                if (data.History != null)
+                    cmd.SetGlobalTexture(Ids.SecretTex, data.History[LightingHistory.Picture]);
+                Step(cmd, data, 0, data.Source, data.Target, data.Kept);
+                if (data.History != null && data.Copy)
+                    Blitter.BlitCameraTexture(cmd, data.Target, data.History[LightingHistory.Picture]);
+                else if (data.History != null)
+                    cmd.CopyTexture(data.Target, data.History[LightingHistory.Picture]);
             }
         }
     }

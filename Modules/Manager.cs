@@ -1013,7 +1013,6 @@ namespace iiMenu.Modules
 
                 new Module { name = $"Rewind {Bracket("green", "T")}", aliases = new[] { "Reverse" }, method = Movement.Rewind, disableMethod = Movement.ClearRewind, toolTip = "Brings you back in time when holding <color=green>trigger</color>."},
                 new Module { name = "Macros", method =() => CurrentCategoryName = "Macros", isTogglable = false, toolTip = "Opens a category to manage your macros."},
-                new Module { name = "Target Macro Record Gun", method = Movement.TargetMacroRecordGun, disableMethod = Movement.DisableTargetMacroRecordGun, toolTip = "Hold <color=green>grip</color> and pull <color=green>trigger</color> on a player to record their movement as a macro. Let go of <color=green>grip</color> to stop and save."},
 
                 new Module { name = $"Wall Walk {Bracket("green", "G")}", postMethod = Movement.WallWalk, toolTip = "Makes you get brought towards any wall you touch when holding <color=green>grip</color>.", settings = "Change Wall Walk Strength"},
                 new Module { name = $"Legitimate Wall Walk {Bracket("green", "G")}", method = Movement.LegitimateWallWalk, toolTip = "Makes you get brought towards any wall you touch when holding <color=green>grip</color>, but less noticable.", settings = "Change Wall Walk Strength"},
@@ -3629,7 +3628,8 @@ namespace iiMenu.Modules
 
                 new Module { name = "Exclude Menu From Shaders", aliases = new[] { "Exclude Notifications From Shaders" }, enableMethod =() => LightingDriver.Set(() => LightingDriver.ExcludeOverlay = true), disableMethod =() => LightingDriver.Set(() => LightingDriver.ExcludeOverlay = false), toolTip = "Keeps the menu, notifications and HUDs sharp and unaffected by the shaders.", legal = true},
                 ButtonHelper.Create("Change Shader Quality", () => LightingDriver.QualityNames, LightingDriver.QualityMedium, v => LightingDriver.Set(() => LightingDriver.Quality = v), "Changes how good the shaders look and how much they cost. Low turns off mirrors, bounced light and depth of field. Potato only keeps the colors, player shadows, sky and rain.", legal: true, aliases: new[] { "Fast Shaders", "Low Quality Shaders" }),
-                ButtonHelper.Create("Change Shader Preset", () => Presets.ShaderPresetNames, 0, Presets.SetShaderPreset, "Overrides every shader setting except quality and view. Your own settings are kept and come back when you pick None.", legal: true),
+                ButtonHelper.Create("Change Shader Preset", () => Presets.ShaderPresetNames, 0, Presets.SetShaderPreset, "Overrides every shader setting except quality and view. Your own settings are kept and come back when you pick None. Nothing looks like the regular game until you change a setting, then it only adds the ones you changed.", legal: true, aliases: new[] { "Plain Shaders", "Vanilla Shaders" }),
+                ButtonHelper.Create("Change Super Secret Shader", () => LightingDriver.SecretNames, 0, v => LightingDriver.Set(() => LightingDriver.Secret = v), "Puts one of the looks of Minecraft's old Super Secret Settings on top of everything else. Flip, Wobble, Phosphor, Spider, NTSC, Green and Scan Pincushion can cause motion sickness in VR.", legal: true, aliases: new[] { "Super Secret Settings", "Minecraft Shaders" }),
                 ButtonHelper.Create("Change Lighting View", () => LightingDriver.ViewNames, LightingDriver.ViewCombined, Visual.ApplyLightingView, "Chooses which view the shaders render on: desktop, VR, or both.", legal: true, overlapText: "Change Shader View"),
                 ButtonHelper.CreateNumeric("Change Lighting Bounce", 0, 40, Mathf.RoundToInt(LightingDriver.Bounce / 0.05f), Visual.ApplyLightingBounce, v => (v * 0.05f).ToString("0.00"), "Changes the strength of the shader bounced light. 0 turns it off.", legal: true, overlapText: "Change Shader Bounce"),
                 ButtonHelper.CreateNumeric("Change Lighting Reflections", 0, 20, Mathf.RoundToInt(LightingDriver.Reflection / 0.05f), Visual.ApplyLightingReflection, v => (v * 0.05f).ToString("0.00"), "Changes the strength of the shader screen-space reflections. 0 turns them off.", legal: true, overlapText: "Change Shader Reflections"),
@@ -4226,6 +4226,7 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Macros", method =() => CurrentCategoryName = "Movement Mods", isTogglable = false, toolTip = "Returns you back to the movement mods.", legal = true},
                 new Module { name = $"Record {Bracket("green", "LT")}", method = Movement.RecordMacro, toolTip = "Record your macros with your <color=green>left trigger</color>." },
+                new Module { name = "Target Macro Record Gun", method = Movement.TargetMacroRecordGun, disableMethod = Movement.DisableTargetMacroRecordGun, toolTip = "Hold <color=green>grip</color> and pull <color=green>trigger</color> on a player to record their movement as a macro. Let go of <color=green>grip</color> to stop and save."},
                 new Module { name = "Reload Macros", method = Movement.LoadMacros, isTogglable = false, toolTip = "Reloads your macros." },
             },
 

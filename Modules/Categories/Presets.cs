@@ -27,6 +27,7 @@ using iiMenu.Modules.Classes;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using static iiMenu.Modules.Manager;
 
 namespace iiMenu.Modules.Categories
@@ -34,7 +35,7 @@ namespace iiMenu.Modules.Categories
     public static class Presets
     {
         #region Shader Presets
-        public static readonly string[] ShaderPresetNames = { "None", "Goldentrophy", "Shiny", "Ultra" };
+        public static readonly string[] ShaderPresetNames = { "None", "Goldentrophy", "Shiny", "Ultra", "Nothing" };
 
         private static readonly Dictionary<string, object> goldentrophyShaders = new Dictionary<string, object>
         {
@@ -120,9 +121,53 @@ namespace iiMenu.Modules.Categories
             ["Change Shader Roughness Mapping"] = 10,
         };
 
-        private static readonly Dictionary<string, object>[] shaderPresets = { null, goldentrophyShaders, shinyShaders, ultraShaders };
+        // Turns off everything that changes the picture. The sky type goes first, because it decides what the settings after it get.
+        private static readonly Dictionary<string, object> nothingShaders = new Dictionary<string, object>
+        {
+            ["Change Shader Sky Type"] = "None",
+            ["Change Shader Sky"] = "Off",
+            ["Change Super Secret Shader"] = "None",
+            ["Change Lighting Bounce"] = 0,
+            ["Change Lighting Reflections"] = 0,
+            ["Change Lighting Aperture"] = 0,
+            ["Change Lighting Exposure"] = 100,
+            ["Change Lighting Saturation"] = 100,
+            ["Change Shader Sharpness"] = 0,
+            ["Change Map Saturation"] = 10,
+            ["Change Lighting Reference Finish"] = 0,
+            ["Change Lighting Shadow Strength"] = 0,
+            ["Change Shader Ambient Occlusion"] = 0,
+            ["Change Shader Sun Shadows"] = 0,
+            ["Change Shader Subsurface Scattering"] = 0,
+            ["Change Shader Rim Light"] = 0,
+            ["Change Shader Water Reflections"] = 0,
+            ["Mirror Floors"] = false,
+            ["Change Shader Water Caustics"] = 0,
+            ["Change Shader Fog"] = 0,
+            ["Change Shader Light Shafts"] = 0,
+            ["Change Shader Bloom"] = 0,
+            ["Change Shader Lens Flare"] = 0,
+            ["Change Shader Light Sparkles"] = 0,
+            ["Disable Smooth Baked Shadows"] = true,
+            ["ACES Tone Mapping"] = false,
+            ["Change Shader Motion Blur"] = 0,
+            ["Change Shader Normal Mapping"] = 0,
+            ["Change Shader Roughness Mapping"] = 0,
+            ["Change Shader Slippery Reflections"] = 0,
+            ["Disable Custom Rain"] = true,
+            ["Rain On Camera"] = false,
+            ["Disable Custom Snow"] = true,
+        };
+
+        private static readonly Dictionary<string, object>[] shaderPresets = { null, goldentrophyShaders, shinyShaders, ultraShaders, nothingShaders };
+        private static readonly string[] shaderSettings = nothingShaders.Keys.Union(goldentrophyShaders.Keys).ToArray();
         private static int shaderPreset;
         private static bool overridingShaders;
+
+        /// <summary>What was changed since the Nothing preset was picked. These settings keep their own value under it.</summary>
+        public static readonly HashSet<string> ShaderExtras = new HashSet<string>();
+        private static readonly Dictionary<string, object> lastShaderValues = new Dictionary<string, object>();
+        public static bool PlainShaders => shaderPresets[shaderPreset] == nothingShaders;
 
         public static void SetShaderSkyType(int index)
         {
@@ -132,8 +177,14 @@ namespace iiMenu.Modules.Categories
 
         public static void SetShaderPreset(int index)
         {
+            bool forget = index != shaderPreset && !Preferences.IsApplyingPreferences && ShaderExtras.Count > 0;
+            if (forget)
+                ShaderExtras.Clear();
             shaderPreset = index;
+            lastShaderValues.Clear();
             RunShaderSettings();
+            if (forget)
+                Preferences.Save();
         }
 
         // Shader settings call this after every change, so the preset and sky type win over whatever was just set
@@ -143,6 +194,23 @@ namespace iiMenu.Modules.Categories
                 RunShaderSettings();
         }
 
+        private static void FindShaderExtras()
+        {
+            bool found = false;
+            foreach (string name in nothingShaders.Keys)
+            {
+                Module setting = GetIndex(name);
+                if (setting == null) continue;
+
+                object value = setting.isTogglable ? setting.enabled : setting.value;
+                if (!Preferences.IsApplyingPreferences && lastShaderValues.TryGetValue(name, out object last) && !Equals(value, last))
+                    found |= ShaderExtras.Add(name);
+                lastShaderValues[name] = value;
+            }
+            if (found)
+                Preferences.Save();
+        }
+
         // Runs every setting with the value of the sky type, then the preset, or its own without either. The settings themselves keep their value and label.
         private static void RunShaderSettings()
         {
@@ -150,12 +218,16 @@ namespace iiMenu.Modules.Categories
             overridingShaders = true;
             try
             {
-                foreach (string name in goldentrophyShaders.Keys)
+                if (PlainShaders)
+                    FindShaderExtras();
+                foreach (string name in shaderSettings)
                 {
                     Module setting = GetIndex(name);
                     if (setting == null) continue;
 
-                    object forced = shaderPresets[shaderPreset]?[name];
+                    object forced = null;
+                    if (!PlainShaders || !ShaderExtras.Contains(name))
+                        shaderPresets[shaderPreset]?.TryGetValue(name, out forced);
                     if (LightingDriver.SkyType != null && LightingDriver.SkyType.Settings.TryGetValue(name, out object sky))
                         forced = sky;
                     if (setting.isTogglable)

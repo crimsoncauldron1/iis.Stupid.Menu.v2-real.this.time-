@@ -74,7 +74,8 @@ namespace iiMenu.Modules.Classes
         public const int QualityMax = 0, QualityHigh = 1, QualityMedium = 2, QualityLow = 3, QualityPotato = 4;
         public static int Quality = QualityMedium;
         public static bool Fast => Quality >= QualityLow;
-        public static float On(float strength) => Quality == QualityPotato ? 0f : strength;
+        // The plain preset only has what was asked for, so a low quality does not turn it off
+        public static float On(float strength) => Quality == QualityPotato && !Modules.Categories.Presets.PlainShaders ? 0f : strength;
         public static float AmbientOcclusion = 0.7f;
         public static float AmbientOcclusionRadius = 0.6f;
         public static float SunShadow = 0.5f;
@@ -123,6 +124,11 @@ namespace iiMenu.Modules.Classes
         public static float MoonPhase = 45f;
         public static bool ExcludeOverlay;
         public static float MapSaturation = 1f;
+
+        // The numbers are used by LightingPass and the names are keywords in the shader, SECRET_ in front and _ for spaces
+        public static readonly string[] SecretNames = { "None", "Notch", "FXAA", "Art", "Bumpy", "Blobs 2", "Pencil", "Color Convolve", "Deconverge", "Flip", "Invert", "NTSC", "Outline",
+            "Phosphor", "Scan Pincushion", "Sobel", "Bits", "Desaturate", "Green", "Blur", "Wobble", "Blobs", "Antialias", "Creeper", "Spider" };
+        public static int Secret;
 
         public static readonly string[] MoonPhaseNames = { "Full", "Gibbous", "Half", "Crescent" };
         private static readonly float[] moonPhaseAngles = { 8f, 45f, 90f, 125f };
@@ -400,11 +406,13 @@ namespace iiMenu.Modules.Classes
             if (material == null || pass == null)
                 return;
 
+            bool plain = Modules.Categories.Presets.PlainShaders;
+            float bounce = Quality >= QualityMedium && !plain ? 0f : Bounce, blur = Fast && !plain ? 0f : Blur;
             material.SetFloat("_Quality", Quality);
-            material.SetFloat("_Bounce", Quality >= QualityMedium ? 0f : Bounce);
+            material.SetFloat("_Bounce", bounce);
             material.SetFloat("_Reflection", On(Reflection));
             material.SetInt("_Steps", Fast ? Mathf.Min(Steps, 6) : Quality == QualityMedium ? Mathf.Min(Steps, 8) : Quality == QualityMax ? Mathf.Min(Steps * 2, 48) : Steps);
-            material.SetFloat("_Blur", Fast ? 0f : Blur);
+            material.SetFloat("_Blur", blur);
             material.SetFloat("_Focus", Focus);
             material.SetFloat("_Exposure", Exposure);
             material.SetFloat("_Saturation", Saturation);
@@ -455,7 +463,11 @@ namespace iiMenu.Modules.Classes
             pass.motionBlur = On(MotionBlur) > 0f;
             pass.playerMask = MapSaturation != 1f;
             pass.composite = pass.playerMask || On(RoughnessMap) > 0f || On(SlipReflection) > 0f || pass.occlusion || pass.bloom || On(Flare) > 0f || pass.sparkle || pass.motionBlur || ToneMap || CustomRain || CustomSnow || On(Planar) > 0f || On(NormalMap) > 0f ||
-                ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || (!Fast && Blur > 0f) || Exposure != 0f || Saturation != 1f || Sharpness > 0f;
+                ShadowStrength > 0f || ReferenceFinish > 0f || On(Bounce) > 0f || On(Reflection) > 0f || blur > 0f || Exposure != 0f || Saturation != 1f || Sharpness > 0f;
+
+            pass.secretPass = material.FindPass("Secret");
+            pass.secret = pass.secretPass < 0 ? 0 : Secret;
+            material.shaderKeywords = pass.secret > 0 ? new[] { "SECRET_" + SecretNames[Secret].ToUpperInvariant().Replace(' ', '_') } : Array.Empty<string>();
 
             material.SetFloat("_UseOcclusion", pass.occlusion ? 1f : 0f);
             material.SetFloat("_UseVolume", pass.volume ? 1f : 0f);

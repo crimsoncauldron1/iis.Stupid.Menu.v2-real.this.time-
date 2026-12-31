@@ -35,6 +35,7 @@ namespace iiMenu.Modules.Classes
     {
         public const int Occlusion = 0, Bounce = 1, Volume = 2, Count = 3;
         public const int VolumeDepth = 3;
+        public const int Picture = 4;
 
         private static readonly int textureId = Shader.PropertyToID("_ReuseTex");
         private static readonly int depthId = Shader.PropertyToID("_ReuseDepth");
@@ -42,13 +43,14 @@ namespace iiMenu.Modules.Classes
         private static readonly int thenId = Shader.PropertyToID("_ReuseThen");
         private static readonly int sizeId = Shader.PropertyToID("_ReuseSize");
 
-        private readonly RTHandle[] textures = new RTHandle[Count + 1];
+        private readonly RTHandle[] textures = new RTHandle[Count + 2];
         private readonly Matrix4x4[][] views = { new Matrix4x4[2], new Matrix4x4[2], new Matrix4x4[2] };
         private readonly Matrix4x4[] now = new Matrix4x4[2];
         private readonly int[] drawn = { -1, -1, -1 };
         private readonly bool[] fresh = new bool[Count];
         private Vector3 eye;
         private int frame;
+        private int pictureFrame = -1;
         private float delta;
 
         public int LastFrame { get; private set; } = -1;
@@ -63,7 +65,18 @@ namespace iiMenu.Modules.Classes
             descriptor.height = size.y;
             descriptor.graphicsFormat = format;
             if (RenderingUtils.ReAllocateHandleIfNeeded(ref textures[texture], descriptor, FilterMode.Bilinear, TextureWrapMode.Clamp, name: "iiMenu_LightingHistory" + texture))
-                drawn[Mathf.Min(texture, Volume)] = -1;
+            {
+                if (texture == Picture) pictureFrame = -1;
+                else drawn[Mathf.Min(texture, Volume)] = -1;
+            }
+        }
+
+        /// <summary>Whether the whole last picture is there and recent. The new one has to be stored in this frame.</summary>
+        public bool KeepPicture()
+        {
+            bool recent = pictureFrame >= 0 && Time.frameCount <= pictureFrame + 1;
+            pictureFrame = LastFrame = Time.frameCount;
+            return recent;
         }
 
         /// <summary>Chooses what to draw this frame. The matrices are world to clip, without the flip for render textures.</summary>
