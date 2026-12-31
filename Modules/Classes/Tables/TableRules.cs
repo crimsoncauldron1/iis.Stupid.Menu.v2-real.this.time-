@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/TableRules.cs
+ * ii's Stupid Menu  Modules/Classes/Tables/TableRules.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace iiMenu.Modules.Classes
 {
@@ -124,9 +125,12 @@ namespace iiMenu.Modules.Classes
         private static readonly Func<TableRules>[] all =
         {
             () => new ChessRules(), () => new CheckersRules(), () => new ConnectRules(), () => new ReversiRules(), () => new BattleshipRules(), () => new MonopolyRules(),
-            () => new UnoRules(), () => new BlackjackRules(), () => new PokerRules(), () => new FishRules(), () => new DeckRules()
+            () => new UnoRules(), () => new BlackjackRules(), () => new PokerRules(), () => new FishRules(), () => new DeckRules(),
+            () => new RouletteRules(), () => new CrapsRules(), () => new BaccaratRules(), () => new SicBoRules(), () => new ThreeCardRules(), () => new WarRules(), () => new BigSixRules(),
+            () => new SlotsRules(), () => new CrashRules(), () => new MinesRules(), () => new PlinkoRules(), () => new DiceRules(), () => new HiLoRules(), () => new KenoRules(), () => new VideoPokerRules(), () => new LimboRules(), () => new CoinRules()
         };
-        public static readonly string[] Names = { "Chess", "Checkers", "Connect Four", "Reversi", "Battleship", "Monopoly", "Uno", "Blackjack", "Texas Hold'em", "Go Fish", "Deck of Cards" };
+        public static readonly string[] Names = { "Chess", "Checkers", "Connect Four", "Reversi", "Battleship", "Monopoly", "Uno", "Blackjack", "Texas Hold'em", "Go Fish", "Deck of Cards", "Roulette", "Craps", "Baccarat", "Sic Bo", "Three Card Poker", "Casino War", "Big Six",
+            "Slots", "Crash", "Mines", "Plinko", "Dice", "Hi-Lo", "Keno", "Video Poker", "Limbo", "Coin Flip" };
 
         public static TableRules Make(int kind) => kind >= 0 && kind < all.Length ? all[kind]() : null;
 
@@ -150,9 +154,17 @@ namespace iiMenu.Modules.Classes
 
         /// <summary>Plays something harmless for a seat nobody sits in.</summary>
         public virtual void Idle(int seat) { }
+        /// <summary>Plays one sensible legal move for a bot in that seat.</summary>
+        public virtual void Think(int seat) => Idle(seat);
         public virtual void Next() { }
+        /// <summary>For games that run on their own clock. True when others have to hear about it.</summary>
+        public virtual bool Tick(float delta) => false;
         /// <summary>Seats that have to do something now.</summary>
         public virtual bool Waiting(int seat) => !Over && seat == Turn;
+        /// <summary>Whether bets are open, so that someone new can join.</summary>
+        public virtual bool Betting => false;
+        /// <summary>Lets someone in between rounds.</summary>
+        public virtual void Welcome(int seat) { }
 
         public void Pack(TablePack pack, int viewer)
         {
@@ -216,6 +228,52 @@ namespace iiMenu.Modules.Classes
             cards.RemoveAt(cards.Count - 1);
             return card;
         }
+
+        #region Bots
+
+        private Task<(int kind, int a, int b)> search;
+        private byte[] searched;
+
+        /// <summary>A bot is still working out its move in the background. Think has to be called again until it is played.</summary>
+        public bool Thinking => search != null;
+
+        private byte[] Copy(int viewer)
+        {
+            using (MemoryStream stream = new MemoryStream())
+            using (BinaryWriter writer = new BinaryWriter(stream))
+            {
+                Pack(new TablePack(writer), viewer);
+                return stream.ToArray();
+            }
+        }
+
+        /// <summary>Looks for a move on another thread, and plays it in a later Think if the game is still the same by then. pick gets the game like that seat sees it, so a bot can't look at anything else.</summary>
+        protected void Search<T>(int seat, Func<T, Random, (int kind, int a, int b)> pick) where T : TableRules, new()
+        {
+            if (search != null && !search.IsCompleted)
+                return;
+            byte[] now = Copy(seat);
+            if (search == null || !searched.SequenceEqual(now))
+            {
+                int seed = Luck.Next();
+                searched = now;
+                search = Task.Run(() =>
+                {
+                    T view = new T();
+                    using (MemoryStream stream = new MemoryStream(now, false))
+                    using (BinaryReader reader = new BinaryReader(stream))
+                        view.Pack(new TablePack(reader), seat);
+                    return pick(view, new Random(seed));
+                });
+                return;
+            }
+            Task<(int kind, int a, int b)> done = search;
+            search = null;
+            if (done.IsFaulted || !Act(seat, done.Result.kind, done.Result.a, done.Result.b))
+                Idle(seat);
+        }
+
+        #endregion
     }
 
     /// <summary>Two players, one board, nothing hidden.</summary>
@@ -248,6 +306,14 @@ namespace iiMenu.Modules.Classes
                 return true;
             }
             return kind == 0 && seat == Turn && Play(seat, a, b);
+        }
+
+        // Only for a bot that has no better idea
+        public override void Idle(int seat)
+        {
+            for (int i = 0, first = Luck.Next(4096); i < 4096; i++)
+                if (Act(seat, 0, (first + i & 4095) >> 6, first + i & 63))
+                    return;
         }
     }
 
@@ -318,6 +384,12 @@ namespace iiMenu.Modules.Classes
                 }
             }
             return false;
+        }
+
+        public override void Think(int seat)
+        {
+            string[] before = seen.ToArray();
+            Search<ChessRules>(seat, (view, luck) => new ChessSearch(view.Board, seat, view.castle, view.passing, luck, before).Best());
         }
 
         private string Position => string.Join(",", Board) + Turn + castle + passing;
@@ -486,6 +558,12 @@ namespace iiMenu.Modules.Classes
             pack.Number(ref To, -1, 63);
         }
 
+        public override void Think(int seat)
+        {
+            string[] before = seen.ToArray();
+            Search<CheckersRules>(seat, (view, luck) => new CheckersSearch(view.Board, seat, view.chain, luck, before).Best());
+        }
+
         private List<int> Reach(int from, bool take)
         {
             List<int> moves = new List<int>();
@@ -565,6 +643,8 @@ namespace iiMenu.Modules.Classes
             pack.Number(ref To, -1, 41);
         }
 
+        public override void Think(int seat) => Search<ConnectRules>(seat, (view, luck) => new ConnectSearch(view.Board, seat, view.To, luck).Best());
+
         protected override bool Play(int seat, int a, int b)
         {
             if (a < 0 || a > 6)
@@ -621,6 +701,8 @@ namespace iiMenu.Modules.Classes
             pack.Numbers(Board, 0, 2);
             pack.Number(ref To, -1, 63);
         }
+
+        public override void Think(int seat) => Search<ReversiRules>(seat, (view, luck) => new ReversiSearch(view.Board, seat, luck).Best());
 
         public List<int> Flips(int square, int seat)
         {
@@ -760,6 +842,7 @@ namespace iiMenu.Modules.Classes
         }
 
         public override bool Waiting(int seat) => !Over && (Placing ? !Ready[seat] : seat == Turn);
+        public override void Think(int seat) => Search<BattleshipRules>(seat, (view, luck) => TableBots.Battleship(view, seat, luck));
 
         public override void Idle(int seat)
         {
@@ -1056,6 +1139,8 @@ namespace iiMenu.Modules.Classes
             else
                 Act(seat, Drew ? 2 : 1, 0, 0);
         }
+
+        public override void Think(int seat) => Search<UnoRules>(seat, (view, luck) => TableBots.Uno(view, seat, luck));
     }
 
     public static class PlayingCards
@@ -1208,8 +1293,10 @@ namespace iiMenu.Modules.Classes
 
         public override bool Waiting(int seat) => Phase == 0 ? Bet[seat] < 0 : seat == Turn;
 
+        public override bool Betting => Phase == 0;
+
         /// <summary>Lets someone in between rounds.</summary>
-        public void Welcome(int seat)
+        public override void Welcome(int seat)
         {
             In[seat] = true;
             Chips[seat] = 500;
@@ -1324,6 +1411,8 @@ namespace iiMenu.Modules.Classes
                 In[seat] = false;
             Act(seat, Phase == 0 ? 0 : 2, 0, 0);
         }
+
+        public override void Think(int seat) => Search<BlackjackRules>(seat, (view, luck) => TableBots.Blackjack(view, seat, luck));
     }
 
     public sealed class PokerRules : TableRules
@@ -1528,6 +1617,8 @@ namespace iiMenu.Modules.Classes
         }
 
         public override void Idle(int seat) => Act(seat, Bet[seat] == High ? 1 : 0, 0, 0);
+
+        public override void Think(int seat) => Search<PokerRules>(seat, (view, luck) => TableBots.Poker(view, seat, luck));
     }
 
     public sealed class FishRules : TableRules
@@ -1538,6 +1629,8 @@ namespace iiMenu.Modules.Classes
         public readonly int[] Books = new int[MostSeats];
         /// <summary>Who laid down all four of each rank, or -1.</summary>
         public readonly int[] Owner = new int[13];
+        /// <summary>seat * 13 + rank, what everyone could hear so far. 1 for holding that rank, 0 when nobody can know, -1 for not, and one less for every card drawn since. Only the owner of the table has it, for the bots.</summary>
+        public readonly int[] Heard = new int[MostSeats * 13];
         public int Left;
 
         public override void Start()
@@ -1550,6 +1643,7 @@ namespace iiMenu.Modules.Classes
             Note = $"{Who(Turn)} asks first";
             for (int i = 0; i < Owner.Length; i++)
                 Owner[i] = -1;
+            Array.Clear(Heard, 0, Heard.Length);
             for (int seat = 0; seat < Seats; seat++)
             {
                 Hand[seat].Clear();
@@ -1578,8 +1672,17 @@ namespace iiMenu.Modules.Classes
                 Hand[seat].RemoveAll(card => card % 13 == rank);
                 Books[seat]++;
                 Owner[rank] = seat;
+                for (int one = 0; one < Seats; one++)
+                    Heard[one * 13 + rank] = -1;
                 Note += $". {Who(seat)} has all four {PlayingCards.Ranks[rank]}s";
             }
+        }
+
+        private void Draw(int seat)
+        {
+            Hand[seat].Add(Take(pond));
+            for (int rank = 0; rank < 13; rank++)
+                Heard[seat * 13 + rank] -= Heard[seat * 13 + rank] < 0 ? 1 : 0;
         }
 
         public override bool Act(int seat, int kind, int a, int b)
@@ -1589,6 +1692,8 @@ namespace iiMenu.Modules.Classes
             List<int> given = Hand[b].Where(card => card % 13 == a).ToList();
             string rank = PlayingCards.Ranks[a];
             bool again = given.Count > 0;
+            Heard[seat * 13 + a] = 1;
+            Heard[b * 13 + a] = -1;
             if (again)
             {
                 Hand[b].RemoveAll(card => card % 13 == a);
@@ -1600,9 +1705,8 @@ namespace iiMenu.Modules.Classes
                 Note = $"{Who(seat)} asked {Who(b)} for {rank}s. Go fish" + (pond.Count > 0 ? "" : ", but no cards are left");
                 if (pond.Count > 0)
                 {
-                    int card = Take(pond);
-                    Hand[seat].Add(card);
-                    again = card % 13 == a;
+                    Draw(seat);
+                    again = Hand[seat][Hand[seat].Count - 1] % 13 == a;
                     if (again)
                         Note += $", and got one";
                 }
@@ -1618,7 +1722,7 @@ namespace iiMenu.Modules.Classes
         {
             for (int seat = 0; seat < Seats; seat++)
                 if (In[seat] && Hand[seat].Count == 0 && pond.Count > 0)
-                    Hand[seat].Add(Take(pond));
+                    Draw(seat);
             Left = pond.Count;
             int[] holding = Enumerable.Range(0, Seats).Where(seat => In[seat] && Hand[seat].Count > 0).ToArray();
             if (holding.Length < 2)
@@ -1639,6 +1743,12 @@ namespace iiMenu.Modules.Classes
             int[] others = Enumerable.Range(0, Seats).Where(one => one != seat && Hand[one].Count > 0).ToArray();
             if (others.Length > 0)
                 Act(seat, 0, Hand[seat][Luck.Next(Hand[seat].Count)] % 13, others[Luck.Next(others.Length)]);
+        }
+
+        public override void Think(int seat)
+        {
+            int[] heard = (int[])Heard.Clone();
+            Search<FishRules>(seat, (view, luck) => TableBots.Fish(view, seat, heard, luck));
         }
     }
 
@@ -1844,9 +1954,15 @@ namespace iiMenu.Modules.Classes
         public readonly bool[] Pledged = new bool[40], Out = new bool[MostSeats];
         public int Phase, DiceA = 1, DiceB = 1, Owed, OwedTo = -1, Want = -1, Give = -1, Money;
         private int doubles;
+        // For the bots: how many turns there were, when the last offer was made, and until when nobody asks for a square again
+        private int turns, offered;
+        private readonly int[] rest = new int[40];
 
         public override void Start()
         {
+            turns = 0;
+            offered = -1;
+            Array.Clear(rest, 0, 40);
             for (int seat = 0; seat < Seats; seat++)
             {
                 Cash[seat] = In[seat] ? 1500 : 0;
@@ -2043,6 +2159,7 @@ namespace iiMenu.Modules.Classes
         private void End()
         {
             doubles = 0;
+            turns++;
             Turn = After(Turn, seat => !Out[seat]);
             Phase = Roll;
             Note += Jailed[Turn] > 0 ? $". {Who(Turn)} is in Jail and needs a double" : $". {Who(Turn)} to roll";
@@ -2157,6 +2274,8 @@ namespace iiMenu.Modules.Classes
                 Want = a & 63;
                 Give = give;
                 Money = b;
+                offered = turns;
+                rest[Want] = turns + Playing * 5;
                 Note = $"{Who(seat)} wants {Deal(Owner[Want])}";
                 return true;
             }
@@ -2261,6 +2380,12 @@ namespace iiMenu.Modules.Classes
                 Act(seat, Cash[seat] >= Owed ? 9 : 10, 0, 0);
             else
                 Act(seat, Phase == Roll ? 0 : Phase == Buy ? 2 : 3, 0, 0);
+        }
+
+        public override void Think(int seat)
+        {
+            bool[] rested = offered == turns ? null : rest.Select(until => until <= turns).ToArray();
+            Search<MonopolyRules>(seat, (view, luck) => TableBots.Monopoly(view, seat, rested, luck));
         }
     }
 }

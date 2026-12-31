@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/TableBoards.cs
+ * ii's Stupid Menu  Modules/Classes/Tables/TableBoards.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -43,6 +43,7 @@ namespace iiMenu.Modules.Classes
             raise = money = 0;
             picked = offered = -1;
             trading = false;
+            ForgetCasino();
         }
 
         private int HeldThing => grips[0].id >= 0 ? grips[0].id : grips[1].id;
@@ -75,6 +76,10 @@ namespace iiMenu.Modules.Classes
                     return DrawFish(fish, text);
                 case DeckRules deck:
                     return DrawDeck(deck, text);
+                case DigitalRules digital:
+                    return DrawDigital(digital);
+                case CasinoRules casino:
+                    return DrawCasino(casino, text);
             }
             return null;
         }
@@ -85,7 +90,7 @@ namespace iiMenu.Modules.Classes
             switch (shown)
             {
                 case ChessRules _:
-                    return seats[1 - seat] < 0 ? "" : seat == 0 ? "\nWhite" : "\nBlack";
+                    return seats[1 - seat] == -1 ? "" : seat == 0 ? "\nWhite" : "\nBlack";
                 case MonopolyRules monopoly:
                     return monopoly.Out[seat] ? "\nBankrupt" : $"\n{monopoly.Cash[seat]}" + (monopoly.Jailed[seat] > 0 ? ", in Jail" : "");
                 case UnoRules uno:
@@ -104,6 +109,10 @@ namespace iiMenu.Modules.Classes
                     return $"\n{reversi.Count(seat)} {(seat == 0 ? "black" : "white")}";
                 case ConnectRules _:
                     return seat == 0 ? "\nRed" : "\nYellow";
+                case DigitalRules digital:
+                    return $"\n{DigitalRules.Money(digital.Chips)} chips";
+                case CasinoRules casino:
+                    return CasinoExtra(casino, seat);
                 default:
                     return "";
             }
@@ -152,7 +161,7 @@ namespace iiMenu.Modules.Classes
             if (Seat >= 0 && !game.Over)
                 Button(0, "Pawn To " + promotions[promotion], () => { promotion = (promotion + 1) % 4; dirty = true; });
             GiveUp();
-            return Seat >= 0 && !game.Over && seats[1 - Seat] < 0 ? game.Note + ". You play both sides" : null;
+            return Seat >= 0 && !game.Over && seats[1 - Seat] == -1 ? game.Note + ". You play both sides" : null;
         }
 
         private string DrawCheckers(CheckersRules game)
@@ -176,7 +185,7 @@ namespace iiMenu.Modules.Classes
             GiveUp();
             if (!turn)
                 return null;
-            return (seats[1 - Seat] < 0 ? game.Note : game.Turn == 0 ? "Your turn, you are red" : "Your turn, you are black") + (must ? "\nYou have to jump with a piece in a green ring" : "");
+            return (seats[1 - Seat] == -1 ? game.Note : game.Turn == 0 ? "Your turn, you are red" : "Your turn, you are black") + (must ? "\nYou have to jump with a piece in a green ring" : "");
         }
 
         private static Vector3 Slot(int cell) => new Vector3((cell % 7 - 3) * TableArt.FrameCell, TableArt.FrameBottom + (cell / 7 + 0.5f) * TableArt.FrameCell, 0f);
@@ -200,7 +209,7 @@ namespace iiMenu.Modules.Classes
                 }
             // The 0 keeps the disc to carry apart from the ones in the frame, those only ever fall down their column
             if (game.Turn == 0 || game.Turn == 1)
-                view.Put(800 + game.Turn, "disc0" + (game.Turn + 1), SeatTurn(seats[game.Turn] >= 0 ? game.Turn : 1 - game.Turn) * new Vector3(0.33f, 0.026f, -0.2f), null, turn ? 0.08f : 0f);
+                view.Put(800 + game.Turn, "disc0" + (game.Turn + 1), SeatTurn(seats[game.Turn] != -1 ? game.Turn : 1 - game.Turn) * new Vector3(0.33f, 0.026f, -0.2f), null, turn ? 0.08f : 0f);
             GiveUp();
             return turn ? game.Note + ". Touch a green dot or carry a disc there" : null;
         }
@@ -789,6 +798,12 @@ namespace iiMenu.Modules.Classes
                     break;
                 case UnoRules _:
                     Act(1);
+                    break;
+                case DigitalRules digital:
+                    TapDigital(digital, spot);
+                    break;
+                case CasinoRules casino:
+                    Bet(casino, spot);
                     break;
                 case MonopolyRules game:
                     if (!trading)

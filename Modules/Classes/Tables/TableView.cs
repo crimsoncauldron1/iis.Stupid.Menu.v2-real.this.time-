@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/TableView.cs
+ * ii's Stupid Menu  Modules/Classes/Tables/TableView.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -50,12 +50,14 @@ namespace iiMenu.Modules.Classes
         public static Mesh MeshOf(string look)
         {
             if (!meshes.TryGetValue(look, out Mesh mesh) || mesh == null)
-                meshes[look] = mesh = IsCard(look) ? CardMesh(int.Parse(look.Substring(1))) : look == "town" ? TownMesh() : Shape(look).Build();
+                meshes[look] = mesh = look[0] == '$' ? CasinoArt.MeshOf(look) : IsCard(look) ? CardMesh(int.Parse(look.Substring(1))) : look == "town" ? TownMesh() : Shape(look).Build();
             return mesh;
         }
 
         public static Material MaterialOf(string look)
         {
+            if (look[0] == '$')
+                return CasinoArt.MaterialOf(look);
             string sheet = look[0] == '#' ? "cards2" : look[0] == '%' ? "uno2" : look == "town" ? "monopoly2" : null;
             if (sheet != null)
             {
@@ -89,6 +91,8 @@ namespace iiMenu.Modules.Classes
                     Object.Destroy(material);
             meshes.Clear();
             materials.Clear();
+            DigitalArt.Free();
+            CasinoArt.Free();
         }
 
         private static Mesh CardMesh(int face)
@@ -380,6 +384,10 @@ namespace iiMenu.Modules.Classes
                         mesh.Quad(middle + a * 0.0085f, middle + b * 0.0085f, middle + b * 0.0055f, middle + a * 0.0055f, dark);
                     }
                     return mesh;
+                case "cabinet":
+                    return DigitalArt.Cabinet(mesh, number);
+                case "push":
+                    return DigitalArt.Push(mesh, number);
                 case "color":
                     return Lathe(mesh, UnoColors[number], 0.076f, 0f, 0.074f, 0.0012f, 0.0005f, 0.0013f);
                 case "way":

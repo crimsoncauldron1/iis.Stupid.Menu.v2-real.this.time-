@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/TableGames.cs
+ * ii's Stupid Menu  Modules/Classes/Tables/TableGames.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Core;
 using iiMenu.Libraries.Audio;
 using System;
 using System.Collections.Generic;
@@ -43,6 +44,8 @@ namespace iiMenu.Modules.Classes
         public static void Enable()
         {
             on = true;
+            DigitalRules.Reset();
+            DigitalArt.Warm();
             TableNet.Enable();
         }
 
@@ -142,6 +145,7 @@ namespace iiMenu.Modules.Classes
             public Vector3 at;
         }
 
+        // The actor number of who sits there, -1 for nobody, and from -2 down for Bot 1, Bot 2 and so on
         private readonly int[] seats = { -1, -1, -1, -1, -1, -1 };
         private readonly bool mine;
         private int owner;
@@ -160,6 +164,7 @@ namespace iiMenu.Modules.Classes
         private TableRules truth, shown;
         private int kind = -1, panelSeat = -1, sure = -1;
         private bool playing, locked, changed, dirty = true;
+        private int waiting = -1, moves;
         private float idleAt, sendAt, heldAt, sureUntil, scale = 1f;
         private Vector3 place;
         private Quaternion facing = Quaternion.identity;
@@ -233,7 +238,7 @@ namespace iiMenu.Modules.Classes
             if (rules == null)
                 return -1;
             int seat = Array.IndexOf(seats, actor, 0, rules.Seats);
-            return seat >= 0 && rules.Open && seats[1 - seat] < 0 && rules.Turn >= 0 ? rules.Turn : seat;
+            return seat >= 0 && rules.Open && seats[1 - seat] == -1 && rules.Turn >= 0 ? rules.Turn : seat;
         }
 
         private int NearestSeat()
@@ -243,13 +248,13 @@ namespace iiMenu.Modules.Classes
             return Mathf.RoundToInt(Mathf.Repeat(angle, 360f) * SeatCount / 360f) % SeatCount;
         }
 
-        private string Name(int seat) => seats[seat] >= 0 ? TableNet.NameOf(seats[seat]) : $"Seat {seat + 1}";
+        private string Name(int seat) => seats[seat] >= 0 ? TableNet.NameOf(seats[seat]) : seats[seat] < -1 ? $"Bot {-1 - seats[seat]}" : $"Seat {seat + 1}";
         private string Fill(string note) => Regex.Replace(note, @"\{([0-5])\}", match => Name(match.Groups[1].Value[0] - '0'));
 
         public void NewRoom(int me)
         {
             for (int i = 0; i < seats.Length; i++)
-                seats[i] = seats[i] == owner ? me : -1;
+                seats[i] = seats[i] == owner ? me : Math.Min(-1, seats[i]);
             owner = me;
             theirs.Clear();
             changed = dirty = true;
@@ -277,9 +282,25 @@ namespace iiMenu.Modules.Classes
             if (seat >= 0)
             {
                 seats[seat] = actor;
-                if (playing && truth.Turn < 0 && !truth.In[seat] && truth is BlackjackRules table && table.Phase == 0)
-                    table.Welcome(seat);
+                if (playing && truth.Betting && !truth.In[seat])
+                    truth.Welcome(seat);
             }
+            changed = dirty = true;
+        }
+
+        private int Bots => seats.Count(actor => actor < -1);
+        private int People => seats.Count(actor => actor >= 0);
+
+        /// <summary>Bots sit as far away from you as they can, and around the table in order.</summary>
+        private void SeatBots(int bots)
+        {
+            int from = Mathf.Max(0, Seat);
+            for (int i = 0; i < seats.Length; i++)
+                seats[i] = Mathf.Max(-1, seats[i]);
+            int[] free = Enumerable.Range(0, SeatCount).Select(i => (from + i) % SeatCount).Where(seat => seats[seat] == -1).OrderBy(seat => Mathf.Abs((seat - from + SeatCount) % SeatCount * 2 - SeatCount)).Take(bots).ToArray();
+            int bot = -2;
+            foreach (int seat in free.OrderBy(seat => (seat - from + SeatCount) % SeatCount))
+                seats[seat] = bot--;
             changed = dirty = true;
         }
 
@@ -293,26 +314,31 @@ namespace iiMenu.Modules.Classes
             playing = false;
             truth = TableRules.Make(kind);
             shown = TableRules.Make(kind);
-            for (int i = SeatCount; i < seats.Length; i++)
-                seats[i] = -1;
+            int bots = Bots;
+            for (int i = 0; i < seats.Length; i++)
+                seats[i] = i < SeatCount ? Mathf.Max(-1, seats[i]) : -1;
             if (Seat < 0)
             {
                 int seat = Enumerable.Range(0, SeatCount).Where(i => seats[i] < 0).DefaultIfEmpty(-1).First();
                 if (seat >= 0)
                     seats[seat] = TableNet.Me;
             }
-            changed = dirty = true;
+            SeatBots(Mathf.Min(bots, MostBots));
         }
+
+        /// <summary>One seat always stays free for a person.</summary>
+        private int MostBots => shown is DeckRules ? 0 : SeatCount - Mathf.Max(1, People);
 
         private void Begin()
         {
-            if (seats.Take(truth.Seats).Count(actor => actor >= 0) < truth.Least)
+            if (seats.Take(truth.Seats).Count(actor => actor != -1) < truth.Least)
                 return;
             for (int i = 0; i < truth.Seats; i++)
-                truth.In[i] = seats[i] >= 0;
+                truth.In[i] = seats[i] != -1;
             truth.Pause = 0f;
             truth.Start();
             playing = locked = true;
+            waiting = -1;
             Forget();
             changed = true;
         }
@@ -321,30 +347,23 @@ namespace iiMenu.Modules.Classes
         {
             if (playing && truth.Pause > 0f)
             {
+                waiting = -1;
                 truth.Pause -= Time.deltaTime;
                 if (truth.Pause <= 0f)
                 {
                     // Anyone who sat down in the meantime is in for the next round
-                    if (truth is BlackjackRules table)
-                        for (int i = 0; i < truth.Seats; i++)
-                            if (seats[i] >= 0 && !truth.In[i])
-                                table.Welcome(i);
+                    for (int i = 0; i < truth.Seats; i++)
+                        if (seats[i] != -1 && !truth.In[i])
+                            truth.Welcome(i);
                     truth.Next();
                     changed = true;
                 }
             }
-            else if (playing && !truth.Over && !truth.Open && seats.Any(actor => actor >= 0))
-            {
-                int empty = Enumerable.Range(0, truth.Seats).Where(i => truth.In[i] && seats[i] < 0 && truth.Waiting(i)).DefaultIfEmpty(-1).First();
-                if (empty < 0)
-                    idleAt = Time.unscaledTime + 1.5f;
-                else if (Time.unscaledTime > idleAt)
-                {
-                    idleAt = Time.unscaledTime + 1.5f;
-                    truth.Idle(empty);
-                    changed = true;
-                }
-            }
+            else if (playing && !truth.Over)
+                Move();
+
+            if (playing && truth.Tick(Time.unscaledDeltaTime))
+                changed = true;
 
             if (!changed || Time.unscaledTime < sendAt)
                 return;
@@ -354,6 +373,50 @@ namespace iiMenu.Modules.Classes
                 Tell(user);
             Show(Copy());
         }
+
+        // Moves for bots, and for seats somebody left, as long as there is a person to play with
+        private void Move()
+        {
+            bool alone = true;
+            int next = -1;
+            for (int i = truth.Seats - 1; i >= 0; i--)
+            {
+                alone &= seats[i] < 0;
+                if (seats[i] < 0 && truth.In[i] && (seats[i] < -1 || !truth.Open) && truth.Waiting(i))
+                    next = i;
+            }
+            if (alone)
+                next = -1;
+            if (next != waiting)
+            {
+                waiting = next;
+                moves = 0;
+                Rest();
+            }
+            if (next < 0 || Time.unscaledTime < idleAt)
+                return;
+
+            // Nobody needs this many moves in a row
+            if (seats[next] == -1 || moves > 80)
+                truth.Idle(next);
+            else
+                try
+                {
+                    truth.Think(next);
+                    if (truth.Thinking)
+                        return;
+                }
+                catch (Exception e)
+                {
+                    Logs.LogError($"A table bot could not move: {e}");
+                    truth.Idle(next);
+                }
+            moves++;
+            Rest();
+            changed = true;
+        }
+
+        private void Rest() => idleAt = Time.unscaledTime + (waiting < 0 || seats[waiting] >= -1 ? 1.5f : truth.Betting ? UnityEngine.Random.Range(0.2f, 0.5f) : UnityEngine.Random.Range(0.8f, 1.6f));
 
         private byte[] Copy()
         {
@@ -552,6 +615,8 @@ namespace iiMenu.Modules.Classes
                 if (Time.unscaledTime < pair.Value.until && pair.Value.id != grips[0].id && pair.Value.id != grips[1].id && view.Find(pair.Value.id) is TableView.Thing thing)
                     thing.transform.localPosition = Vector3.Lerp(thing.transform.localPosition, pair.Value.at, 1f - Mathf.Exp(-12f * Time.deltaTime));
             view.Glide(Busy, grips[0].hover, grips[1].hover);
+            MoveScreen();
+            Cast();
         }
 
         private bool Busy(int id)
@@ -725,20 +790,10 @@ namespace iiMenu.Modules.Classes
             view.Put(1000000, "table", Vector3.zero);
             string text;
             if (kind < 0)
-            {
-                text = mine ? "Pick a game" : $"{TableNet.NameOf(owner)} is picking a game";
-                if (mine)
-                    for (int i = 0; i < TableRules.Names.Length; i++)
-                    {
-                        int game = i;
-                        Button(i, TableRules.Names[i], () => Pick(game));
-                    }
-                if (mine)
-                    LockButton(11);
-            }
+                text = Picker();
             else
             {
-                int seated = seats.Take(SeatCount).Count(actor => actor >= 0);
+                int seated = seats.Take(SeatCount).Count(actor => actor != -1);
                 text = playing ? Fill(shown.Note) : $"{TableRules.Names[kind]}: {seated} of {SeatCount} seats taken" + (seated < shown.Least ? $", needs {shown.Least}" : "");
                 int seat = Seat, near = NearestSeat();
                 if (playing)
@@ -748,7 +803,12 @@ namespace iiMenu.Modules.Classes
                         text += "\nYou: " + Extra(seat).Trim().Replace("\n", ", ");
                 }
                 else if (mine)
+                {
                     Button(0, "Start", Begin, seated >= shown.Least);
+                    int bots = Bots, most = MostBots;
+                    if (most > 0 && (bots > 0 || People - (seat >= 0 ? 1 : 0) == 0))
+                        Button(1, $"Bots: {bots}", () => SeatBots(bots < most ? bots + 1 : 0), bots > 0);
+                }
 
                 if (seat >= 0)
                     Careful(8, "Stand Up", () => Act(Sit, -1));
@@ -762,7 +822,7 @@ namespace iiMenu.Modules.Classes
                     Careful(11, "Games", () => { kind = -1; playing = false; shown = truth = null; changed = dirty = true; });
                 }
                 for (int i = 0; i < SeatCount; i++)
-                    if (i != seat && (seats[i] >= 0 || playing && shown.In[i] && !(shown is DeckRules)))
+                    if (i != seat && (seats[i] != -1 || playing && shown.In[i] && !(shown is DeckRules)))
                         view.Label(SeatTurn(i) * new Vector3(0f, shown is ConnectRules ? 0.4f : 0.2f, -Rim), Name(i) + (playing ? Extra(i) : ""), 0.28f, playing && shown.Waiting(i) ? new Color(1f, 0.9f, 0.35f) : Color.white);
             }
             if (mine && playing && !locked)
