@@ -70,8 +70,13 @@ namespace iiMenu.Libraries.Interface
         private const float WorldRadius = 0.12f;
         private const float IconRadius = 0.69f * Radius;
         private const float DeadZone = 0.4f;
+        private const float QuickPush = 0.6f;
+        private const float FullPush = 0.85f;
+        private const float QuickTime = 0.25f;
+        private const float LetGoTime = 0.4f;
 
         private static readonly string[] Dials = { "Change Button Volume", "Change Soundboard Volume", "Change Toy Volume", "Emote Volume", "Change Menu Scale", "Change Fly Speed", "Change Speed Boost Amount" };
+        private static readonly string[] AskFirst = { "Disconnect", "Fast Disconnect", "Reconnect", "Rejoin Room", "Join Random", "Create Public", "Create Private", "Leave Party", "Panic", "Safe Restart Game" };
 
         private static readonly Stack<Func<List<Item>>> path = new Stack<Func<List<Item>>>();
         private static readonly Slot[] slots = new Slot[Slots];
@@ -104,9 +109,13 @@ namespace iiMenu.Libraries.Interface
         private static Vector2 stick;
         private static bool trigger;
         private static bool picked;
+        private static bool flicked;
+        private static Vector2 aim;
+        private static Flick flick;
 
         private static Item turning;
-        private static float turned;
+        private static Item asked;
+        private static Knob knob;
         private static int selected = -1;
         private static float size;
         private static float fan;
@@ -124,8 +133,9 @@ namespace iiMenu.Libraries.Interface
 
         public static void Disable()
         {
-            active = open = taking = down = trigger = tapped = menuOpen = false;
-            LockTurning(false);
+            active = open = down = trigger = tapped = menuOpen = false;
+            taking &= stick.magnitude >= DeadZone;
+            LockTurning(taking);
             path.Clear();
             turning = null;
             size = 0f;
@@ -137,7 +147,7 @@ namespace iiMenu.Libraries.Interface
         #region Input
         public static void TakeInput()
         {
-            if (!active)
+            if (!active && !taking)
                 return;
 
             bool wasDown = down;
@@ -145,7 +155,7 @@ namespace iiMenu.Libraries.Interface
             down = Controllers.rightSecondary;
             stick = Controllers.rightJoystick;
             trigger = Controllers.rightTrigger > 0.5f || Controllers.rightJoystickClick;
-            tapped = picked = false;
+            tapped = picked = flicked = false;
 
             if (Lockdown || (XRSettings.isDeviceActive && !References.InputPoller.rightControllerDevice.isValid))
             {
@@ -163,15 +173,20 @@ namespace iiMenu.Libraries.Interface
                     Close();
             }
 
-            if (down && !used && Time.unscaledTime - pressTime >= holdTime)
+            if (active && down && !used && Time.unscaledTime - pressTime >= holdTime)
             {
                 used = true;
                 Open();
             }
 
             tapped = !down && wasDown && !used;
-            picked = open && trigger && !wasTrigger;
-            taking = open || (taking && (down || trigger || stick.magnitude > 0.2f));
+            if (open)
+            {
+                bool pulled = trigger && !wasTrigger;
+                picked = flick.Read(stick, pulled, turning == null && Controllers.GetRightControllerType() != Controllers.ControllerType.VIVE, Time.unscaledTime, out aim);
+                flicked = picked && !pulled;
+            }
+            taking = open || (taking && (down || trigger || stick.magnitude >= DeadZone));
             LockTurning(taking);
 
             if (!taking)
@@ -229,6 +244,7 @@ namespace iiMenu.Libraries.Interface
                 menuOpen = toggleButtonActive = false;
 
             open = true;
+            flick = default;
             turning = null;
             Ensure();
             Show();
@@ -345,7 +361,7 @@ namespace iiMenu.Libraries.Interface
             {
                 turning = item;
                 var (min, max, current) = item.module.getSlider();
-                turned = Mathf.InverseLerp(min, max, current);
+                knob = new Knob { turned = Mathf.InverseLerp(min, max, current) };
                 ShowDial();
                 return;
             }
@@ -374,6 +390,77 @@ namespace iiMenu.Libraries.Interface
 
             float to = Mathf.Repeat(Mathf.Atan2(stick.x, stick.y) / (2f * Mathf.PI), 1f);
             return to - from > 0.5f ? 0f : from - to > 0.5f ? 1f : to;
+        }
+
+        /// <summary>Picks once per push: at the edge, or when a push too quick to be seen there is back in the middle.</summary>
+        public struct Flick
+        {
+            public bool ready;
+            private bool spent;
+            private float left;
+            private Vector2 peak;
+
+            public bool Read(Vector2 stick, bool pulled, bool wheel, float time, out Vector2 aim)
+            {
+                aim = stick;
+                if (stick.magnitude < DeadZone)
+                {
+                    bool quick = wheel && ready && peak.magnitude >= QuickPush && time - left <= QuickTime;
+                    if (quick)
+                        aim = peak;
+
+                    ready = true;
+                    spent = false;
+                    left = time;
+                    peak = Vector2.zero;
+                    return quick || pulled;
+                }
+
+                if (stick.magnitude > peak.magnitude)
+                    peak = stick;
+
+                if (pulled && !spent)
+                {
+                    ready = false;
+                    return true;
+                }
+
+                if (!wheel || !ready || stick.magnitude < FullPush)
+                    return false;
+
+                ready = false;
+                return spent = true;
+            }
+        }
+
+        /// <summary>Turns the dial while the stick is pushed out, and says when it was let go.</summary>
+        public struct Knob
+        {
+            public float turned;
+            private bool held;
+            private bool touched;
+            private float last;
+            private float rest;
+
+            public bool Follow(Vector2 stick, bool ready, float time)
+            {
+                bool falling = stick.magnitude < last - 0.05f;
+                last = stick.magnitude;
+                if (last < DeadZone)
+                {
+                    held = false;
+                    return touched && time - rest >= LetGoTime;
+                }
+
+                rest = time;
+                held |= ready && last >= QuickPush;
+                if (held && !falling)
+                {
+                    touched = true;
+                    turned = Turn(turned, stick);
+                }
+                return false;
+            }
         }
 
         public static void Run()
@@ -468,15 +555,25 @@ namespace iiMenu.Libraries.Interface
             if (!picked)
                 return;
 
-            if (selected < 0)
+            int target = Pointed(aim, items.Count);
+            if (target < 0)
             {
                 Click();
                 Back();
             }
-            else if (items[selected].pick != null)
+            else if (items[target].pick != null)
             {
                 Click();
-                items[selected].pick();
+                Item item = items[target];
+                if (flicked && asked != item && item.module != null && AskFirst.Contains(item.module.name))
+                {
+                    if (asked != null)
+                        Write(slots[items.IndexOf(asked)].label, asked.label);
+                    asked = item;
+                    Write(slots[target].label, "Flick Again");
+                }
+                else
+                    item.pick();
             }
         }
 
@@ -485,8 +582,8 @@ namespace iiMenu.Libraries.Interface
             dialCursor.anchoredPosition = Vector2.ClampMagnitude(stick, 1f) * 124f;
 
             var (min, max, current) = turning.module.getSlider();
-            turned = Turn(turned, stick);
-            int value = min + Mathf.RoundToInt(turned * (max - min));
+            bool letGo = knob.Follow(stick, flick.ready, Time.unscaledTime);
+            int value = min + Mathf.RoundToInt(knob.turned * (max - min));
             if (value != current)
             {
                 turning.module.setSlider(value);
@@ -494,7 +591,7 @@ namespace iiMenu.Libraries.Interface
                 DrawDial();
             }
 
-            if (!picked)
+            if (!picked && !letGo)
                 return;
 
             Click();
@@ -519,6 +616,7 @@ namespace iiMenu.Libraries.Interface
                 items.Insert(0, new Item { label = "Back", icon = path.Count == 2 ? "backhome" : "back", pick = Back });
 
             selected = -1;
+            asked = null;
             fan = 0f;
             wheel.alpha = 1f;
             highlight.enabled = false;
@@ -570,7 +668,7 @@ namespace iiMenu.Libraries.Interface
             dial.localPosition = new Vector3(spot.x, spot.y, -40f);
             dial.gameObject.SetActive(true);
             Write(dialTitle, turning.label);
-            Write(dialHint, "Trigger To Close");
+            Write(dialHint, "Let Go To Close");
             DrawDial();
         }
 
