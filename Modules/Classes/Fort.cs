@@ -188,7 +188,8 @@ namespace iiMenu.Modules.Classes
         public static readonly int[] Mats = new int[3], Ammo = new int[5];
 
         /// <summary>Building is free until mining is on, and ammo never runs out until chests are on.</summary>
-        public static bool FreeMats => !Mining;
+        public static bool InfiniteMats;
+        public static bool FreeMats => InfiniteMats || !Mining;
         public static bool FreeAmmo => !Chests;
 
         public static void AddMats(FortMat mat, int count)
