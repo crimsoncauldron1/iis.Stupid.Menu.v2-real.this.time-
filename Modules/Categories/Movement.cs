@@ -480,12 +480,21 @@ namespace iiMenu.Modules.Categories
 
         public static float oldSlide;
 
-        public static readonly Vector3[] lastLeft = { Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero };
-        public static readonly Vector3[] lastRight = { Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero };
+        private sealed class PunchHand
+        {
+            public Vector3 position, synced;
+            public float speed, seen;
+            public bool touching;
+        }
+
+        private static readonly Dictionary<Transform, PunchHand> punchHands = new Dictionary<Transform, PunchHand>();
+        private static readonly float[] punchSpeeds = { 1.5f, 3f, 4.5f };
+        private static float punchEffectDelay;
 
         private static VRRig sithlord;
         private static bool sithright;
         private static float sithdist = 1f;
+        private static readonly Collider[] sithOverlaps = new Collider[32];
 
         public static readonly Dictionary<VRRig, List<GameObject>> RigColliders = new Dictionary<VRRig, List<GameObject>>();
 
@@ -4294,42 +4303,81 @@ namespace iiMenu.Modules.Categories
 
         public static void PunchMod()
         {
-            int index = -1;
+            Vector3 localBodyPos = References.LocalRig.bodyTransform.position;
             foreach (var vrrig in Players.ActiveRigs)
             {
-                if (!(!vrrig.isLocal))
+                if (vrrig.isLocal)
                     continue;
 
-                index++;
-                Vector3 localBodyPos = References.LocalRig.bodyTransform.position;
+                HandlePunch(vrrig, vrrig.rightHand, vrrig.rightHandTransform, localBodyPos);
+                HandlePunch(vrrig, vrrig.leftHand, vrrig.leftHandTransform, localBodyPos);
+            }
 
-                HandlePunch(vrrig.rightHandTransform, ref lastRight[index], localBodyPos);
-                HandlePunch(vrrig.leftHandTransform, ref lastLeft[index], localBodyPos);
+            static void HandlePunch(VRRig rig, VRMap map, Transform handTransform, Vector3 localBodyPos)
+            {
+                Vector3 handPos = handTransform.position;
+                Vector3 synced = rig.syncRotation * map.syncPos * rig.scaleFactor;
 
-                static void HandlePunch(Transform handTransform, ref Vector3 lastPos, Vector3 localBodyPos)
+                if (!punchHands.TryGetValue(handTransform, out PunchHand hand) || Time.time > hand.seen + 0.5f)
+                    punchHands[handTransform] = hand = new PunchHand { position = handPos, synced = synced };
+
+                // The hand you see is smoothed and never gets as fast as the real punch, so the speed comes from the 10 positions a second they send
+                if (synced != hand.synced)
                 {
-                    Vector3 handPos = handTransform.position;
-                    float distance = Vector3.Distance(handPos, localBodyPos);
+                    hand.speed = Mathf.Max(((synced - hand.synced) * 10f + rig.LatestVelocity()).magnitude, hand.speed * 0.5f);
+                    hand.synced = synced;
+                }
 
-                    if (distance < 0.25f)
+                bool touching = Vector3.Distance(handPos, localBodyPos) < 0.25f;
+                if (touching)
+                {
+                    if (!hand.touching && Time.time > punchEffectDelay && Manager.GetIndex(GraphicPunch).enabled)
                     {
-                        if (Manager.GetIndex("Graphic Punch Mod").enabled)
-                        {
-                            Projectile.SendProjectile(
-                                ThrowableProjectiles.FindProjectile("Apple"),
-                                References.LocalRig.headMesh.transform.position,
-                                Vector3.down * 600f,
-                                new Color32(100, 0, 0, 255));
-                        }
-
-                        References.Rigidbody.linearVelocity +=
-                            Vector3.Normalize(handPos - lastPos) * 10f;
+                        punchEffectDelay = Time.time + 0.3f;
+                        PlayPunchEffects(handPos, hand.speed);
                     }
 
-                    lastPos = handPos;
+                    References.Rigidbody.linearVelocity +=
+                        Vector3.Normalize(handPos - hand.position) * 10f;
                 }
+
+                hand.touching = touching;
+                hand.position = handPos;
+                hand.seen = Time.time;
             }
         }
+
+        public const string GraphicPunch = "Graphic Punch Mod";
+
+        private static void PlayPunchEffects(Vector3 position, float speed)
+        {
+            var blood = ThrowableProjectiles.FindProjectile("Apple");
+            if (blood?.Throwable != null)
+            {
+                // Others only see a projectile if they already know what you are holding
+                Projectile.UpdateNetworkedProjectile(blood.ThrowableIndex, blood.Model);
+                if (iiMenu.Core.Networking.InRoom)
+                    Serialization.SendSerialize(References.LocalRig.netView?.reliableView);
+
+                Projectile.SendProjectile(blood, position, Vector3.down * 4f, new Color32(100, 0, 0, 255));
+            }
+
+            string file = PunchSound(punchSpeeds.Count(level => speed >= level) + 1);
+            LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/{file}", file, clip =>
+            {
+                if (clip != null)
+                    SharedSounds.Play(clip, 1f, GraphicPunch);
+            });
+        }
+
+        private static string PunchSound(int level) => $"Audio/Mods/Movement/PunchMod/{level}.ogg";
+
+        public static void PreloadPunchSounds()
+        {
+            for (int level = 1; level <= punchSpeeds.Length + 1; level++)
+                LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/{PunchSound(level)}", PunchSound(level));
+        }
+
         public static void Telekinesis()
         {
             if (sithlord == null)
@@ -4379,13 +4427,79 @@ namespace iiMenu.Modules.Categories
                 {
                     Transform hand = sithright ? sithlord.rightHandTransform : sithlord.leftHandTransform;
                     Vector3 dir = sithright ? sithlord.transform.Find("rig/hand.R").up : sithlord.transform.Find("rig/hand.L").up;
-                    TeleportPlayer(Vector3.Lerp(References.BodyCollider.transform.position, hand.position + dir * sithdist, 0.1f));
+                    Vector3 body = References.BodyCollider.transform.position;
+                    TeleportPlayer(body + FreeSpaceMove((hand.position + dir * sithdist - body) * 0.1f));
                     References.Rigidbody.linearVelocity = Vector3.zero;
                     ZeroGravity();
                 }
                 else
                     sithlord = null;
             }
+        }
+
+        // TeleportTo resets the head position the game sweeps from, so its own collision never stops these moves
+        private static Vector3 FreeSpaceMove(Vector3 move)
+        {
+            GTPlayer player = References.Player;
+            SphereCollider headCollider = References.HeadCollider;
+            Quaternion rotation = headCollider.transform.rotation;
+            LayerMask layers = player.locomotionEnabledLayers;
+            Vector3 start = headCollider.transform.position;
+            Vector3 head = start;
+            float radius = headCollider.radius * 0.9f * player.scale;
+            float skin = 0.01f * player.scale;
+
+            for (int i = 0; i < 4; i++)
+            {
+                bool pushed = false;
+                int count = Physics.OverlapSphereNonAlloc(head, radius, sithOverlaps, layers, QueryTriggerInteraction.Ignore);
+                for (int j = 0; j < count; j++)
+                {
+                    Transform surface = sithOverlaps[j].transform;
+                    if (!Physics.ComputePenetration(headCollider, head, rotation, sithOverlaps[j], surface.position, surface.rotation, out Vector3 normal, out float depth)) continue;
+                    head += normal * depth;
+                    pushed = true;
+                }
+                if (!pushed) break;
+            }
+
+            Vector3 down = GTPlayerTransform.Down;
+            float length = Mathf.Max((Vector3.Dot(rotation * player.bodyOffset, down) + player.bodyInitialHeight) * player.scale - radius, 0f);
+            if (Physics.SphereCast(head, radius, down, out RaycastHit ground, length, layers, QueryTriggerInteraction.Ignore))
+            {
+                float reach = Mathf.Max(ground.distance - skin, 0f);
+                float rise = length - reach;
+                if (Physics.SphereCast(head, radius, -down, out RaycastHit ceiling, rise + skin, layers, QueryTriggerInteraction.Ignore))
+                    rise = Mathf.Max(ceiling.distance - skin, 0f);
+                head -= down * rise;
+                length = reach + rise;
+            }
+
+            Vector3 body = down * length;
+            for (int i = 0; i < 4; i++)
+            {
+                float distance = move.magnitude;
+                if (distance < 0.00001f) break;
+
+                Vector3 direction = move / distance;
+                bool blocked = Physics.CapsuleCast(head, head + body, radius, direction, out RaycastHit hit, distance + skin, layers, QueryTriggerInteraction.Ignore);
+                // capsule casts can miss mesh floors at triangle seams, sphere casts don't
+                for (int j = 0; j < 3; j++)
+                    if (Physics.SphereCast(head + body * (j * 0.5f), radius, direction, out RaycastHit part, distance + skin, layers, QueryTriggerInteraction.Ignore) && (!blocked || part.distance < hit.distance))
+                    {
+                        hit = part;
+                        blocked = true;
+                    }
+
+                float free = blocked ? Mathf.Clamp(hit.distance * 0.999f - skin, 0f, distance) : distance;
+                head += direction * free;
+                if (!blocked) break;
+
+                float gap = (hit.distance - free) * -Vector3.Dot(direction, hit.normal);
+                move = Vector3.ProjectOnPlane(direction * (distance - free), hit.normal) + hit.normal * Mathf.Max(skin - gap, 0f);
+            }
+
+            return head - start;
         }
 
         public static void SafetyBubble()

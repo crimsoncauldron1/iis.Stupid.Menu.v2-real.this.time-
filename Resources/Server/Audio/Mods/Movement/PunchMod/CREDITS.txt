@@ -1,0 +1,8 @@
+Every sound here is made from real recordings that were cut, layered, repitched and leveled for the menu.
+The freesound.org recordings come from the FSD50K dataset (Fonseca, Favory, Pons, Font, Serra, https://zenodo.org/records/4060432, CC BY 4.0).
+CC0: https://creativecommons.org/publicdomain/zero/1.0/  CC BY: https://creativecommons.org/licenses/by/3.0/ or /4.0/
+
+1.ogg: "Thump; close.wav" by TylerAM, https://freesound.org/s/389665/, CC0; "Fist Hitting Hand" by Timmeh515, https://freesound.org/s/413292/, CC0
+2.ogg: "Various Slaps.wav" by BuddyGuyTrask, https://freesound.org/s/326954/, CC0; "Thump; close.wav" by TylerAM, https://freesound.org/s/389665/, CC0
+3.ogg: "Various Slaps.wav" by BuddyGuyTrask, https://freesound.org/s/326954/, CC0; "VSH-14-fist-slam-concrete wall-short.wav" by newagesoup, https://freesound.org/s/369109/, CC0; "found matress hit.wav" by apinasaundi, https://freesound.org/s/405705/, CC0
+4.ogg: "Various Slaps.wav" by BuddyGuyTrask, https://freesound.org/s/326954/, CC0; "VSH-02-fist-slam-concrete wall-long.wav" by newagesoup, https://freesound.org/s/369075/, CC0; "Bone break/crack 4" by ihitokage, https://freesound.org/s/395423/, CC0; "splatter.wav" by MattLeschuck, https://freesound.org/s/402402/, CC0
