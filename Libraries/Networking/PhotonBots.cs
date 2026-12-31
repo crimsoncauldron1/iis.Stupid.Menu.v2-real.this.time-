@@ -52,6 +52,14 @@ using Module = iiMenu.Modules.Module;
 
 namespace iiMenu.Libraries.Networking
 {
+    /// <summary>One hand tap that a bot plays for the player.</summary>
+    [Serializable]
+    public class BotTap
+    {
+        public int sound, rpcIndex;
+        public float volume, delay;
+    }
+
     /// <summary>One projectile that a bot launches for the player.</summary>
     [Serializable]
     public class BotShot
@@ -83,6 +91,7 @@ namespace iiMenu.Libraries.Networking
         public static bool TakeTurns;
         public static bool SpamHandTaps;
         public static int TapDelay = 2;
+        public static bool JoinSoundSpam;
         public static bool AutoJoinRoom = true;
         public static bool LowPowerBots = true;
         public static bool LimitBotFps = true;
@@ -149,8 +158,9 @@ namespace iiMenu.Libraries.Networking
             public string emote;
             public int emoteSeq, tpSeq, emoteVolume, micVolume;
             public float micLevel;
-            public int grab;
-            public Vector3 grabPos;
+            public int[] grabModes;
+            public Vector3[] grabPoses;
+            public Quaternion[] grabRots;
             public int serializationRate;
             public bool snappy;
             public bool spin;
@@ -163,6 +173,9 @@ namespace iiMenu.Libraries.Networking
 
         public static bool CanSendShots => Enabled && isHost && ConnectedCount > 0;
         public static bool SendShot(BotShot shot) => CanSendShots && Host.SendShot(shot);
+
+        public static void SendTap(int sound, float volume) =>
+            Host.SendTap(new BotTap { sound = sound, volume = volume, delay = iiMenu.Modules.Categories.Sound.Audio.SoundSpamDelay });
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
             Host.Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
@@ -178,6 +191,14 @@ namespace iiMenu.Libraries.Networking
         private class Slot
         {
             public int i, n;
+        }
+
+        // Sent by a bot so the host knows which player it is
+        [Serializable]
+        private class Identity
+        {
+            public int actor;
+            public string room;
         }
 
         private static readonly ConcurrentQueue<string> incoming = new ConcurrentQueue<string>();
@@ -325,6 +346,7 @@ namespace iiMenu.Libraries.Networking
             {
                 public TcpClient client;
                 public NetworkStream stream;
+                public volatile Identity identity;
                 public readonly SemaphoreSlim writeLock = new SemaphoreSlim(1, 1);
             }
 
@@ -369,6 +391,7 @@ namespace iiMenu.Libraries.Networking
 
                 lastCount = -1;
                 botMicrophone.Stop();
+                BotGrab.Internal.Clear();
             }
 
             private static async Task AcceptLoop(CancellationToken token)
@@ -438,7 +461,13 @@ namespace iiMenu.Libraries.Networking
                         byte[] payload = new byte[length];
                         if (length > 0 && !await ReadExact(connection.stream, payload, (int)length, token)) break;
 
+                        if (masked)
+                            for (int i = 0; i < payload.Length; i++) payload[i] ^= mask[i % 4];
+
                         if (opcode == 0x8) break;
+                        if (opcode == 0x1)
+                            try { connection.identity = JsonUtility.FromJson<Identity>(Encoding.UTF8.GetString(payload)); }
+                            catch (ArgumentException) { }
                         if (opcode == 0x9) _ = Send(connection, Frame(0xA, payload, payload.Length), true);
                     }
                 }
@@ -539,6 +568,18 @@ namespace iiMenu.Libraries.Networking
                 return false;
             }
 
+            private static int nextTapper;
+
+            public static void SendTap(BotTap tap)
+            {
+                Connection[] snapshot;
+                lock (connections) snapshot = connections.ToArray();
+                if (snapshot.Length == 0) return;
+
+                byte[] bytes = Encoding.UTF8.GetBytes("{\"t\":\"tap\",\"d\":" + JsonUtility.ToJson(tap) + "}");
+                _ = Send(snapshot[nextTapper++ % snapshot.Length], Frame(0x1, bytes, bytes.Length), true);
+            }
+
             private static void SendSlots()
             {
                 Connection[] snapshot;
@@ -564,6 +605,10 @@ namespace iiMenu.Libraries.Networking
                     lastCount = count;
                     SendSlots();
                 }
+
+                string roomName = PhotonNetwork.InRoom ? PhotonNetwork.CurrentRoom.Name : null;
+                lock (connections)
+                    BotGrab.Internal.SetBots(roomName, connections.Select(c => c.identity?.room == roomName ? c.identity.actor : 0).ToArray());
 
                 SetStatus(listener == null
                     ? "Port in use, is another main client running?"
@@ -610,8 +655,9 @@ namespace iiMenu.Libraries.Networking
                     takeTurns = TakeTurns,
                     tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId,
                     mic = CopyMicrophone || PlaySoundboard,
-                    grab = BotGrab.InternalGrab ? BotGrab.Mode : 0,
-                    grabPos = BotGrab.Position,
+                    grabModes = BotGrab.Internal.Modes(),
+                    grabPoses = BotGrab.Internal.Positions(),
+                    grabRots = BotGrab.Internal.Rotations(),
                     serializationRate = SerializationRate,
                     snappy = SnappySerialization,
                     spin = SpinBot,
@@ -654,6 +700,8 @@ namespace iiMenu.Libraries.Networking
             private static int lastEmoteSeq, lastTpSeq;
             private static bool spazRigApplied;
             private static int rigOverride;
+            private static bool tilted;
+            private static float nextIdentity;
             private static SyncJoin pendingSync;
             private static int appliedSerializationRate = -1;
             private static float nextSnappy;
@@ -676,6 +724,7 @@ namespace iiMenu.Libraries.Networking
                 socket = null;
                 connected = false;
                 state = null;
+                Untilt();
                 CustomServers.StopFollowing();
                 Restore();
                 lock (micQueue) micQueue.Clear();
@@ -797,6 +846,7 @@ namespace iiMenu.Libraries.Networking
                             legsPending = true;
                             break;
                         case "fire": Fire(JsonUtility.FromJson<BotShot>(data)); break;
+                        case "tap": waitingTap = JsonUtility.FromJson<BotTap>(data); break;
                         case "slot": slot = JsonUtility.FromJson<Slot>(data); break;
                         case "sync":
                             pendingSync = JsonUtility.FromJson<SyncJoin>(data);
@@ -914,8 +964,21 @@ namespace iiMenu.Libraries.Networking
 
                 State s = state;
                 Voices voices = Voices.Get();
+                if (connected && Time.unscaledTime >= nextIdentity)
+                {
+                    nextIdentity = Time.unscaledTime + 1f;
+                    Identity identity = new Identity();
+                    if (PhotonNetwork.InRoom && !playingLegs)
+                    {
+                        identity.actor = PhotonNetwork.LocalPlayer.ActorNumber;
+                        identity.room = PhotonNetwork.CurrentRoom.Name;
+                    }
+                    _ = socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(JsonUtility.ToJson(identity))), WebSocketMessageType.Text, true, cts.Token);
+                }
+
                 if (!connected || s == null)
                 {
+                    Untilt();
                     voices.PostProcessors.Remove(MicProcessor);
                     return;
                 }
@@ -941,7 +1004,10 @@ namespace iiMenu.Libraries.Networking
                     JoinRoom(s);
 
                 if (!PhotonNetwork.InRoom || References.LocalRig == null || References.Player == null)
+                {
+                    Untilt();
                     return;
+                }
 
                 ApplyOptions(s);
                 if (PlayLegs())
@@ -955,7 +1021,7 @@ namespace iiMenu.Libraries.Networking
                     Serialization.SendSnappyRig(References.LocalRig);
                 }
 
-                if (s.spin && References.LocalRig != null)
+                if (s.spin && !tilted && References.LocalRig != null)
                 {
                     spinAngle = (spinAngle + Mathf.Clamp(SpinSpeed, 1, 20) * 28f * Time.deltaTime) % 360f;
                     References.LocalRig.transform.rotation = Quaternion.Euler(0f, spinAngle, 0f);
@@ -1135,12 +1201,15 @@ namespace iiMenu.Libraries.Networking
                     }
                 }
 
-                if (s.grab != 0)
+                if (s.grabModes != null && slot.i < s.grabModes.Length && s.grabModes[slot.i] != 0)
                 {
-                    Vector3 offset = right * ((slot.i - (n - 1) / 2f) * 0.7f);
-                    LocalPlayer.TeleportPlayer(s.grabPos + offset, true);
+                    LocalPlayer.TeleportPlayer(s.grabPoses[slot.i], true);
+                    tilted = true;
+                    References.LocalRig.enabled = false;
+                    References.LocalRig.transform.rotation = s.grabRots[slot.i];
                     return;
                 }
+                Untilt();
 
                 switch (s.mode)
                 {
@@ -1177,6 +1246,14 @@ namespace iiMenu.Libraries.Networking
                 LocalPlayer.TeleportPlayer(target, s.mode == 3);
             }
 
+            private static void Untilt()
+            {
+                if (!tilted) return;
+                tilted = false;
+                if (References.LocalRig != null)
+                    References.LocalRig.enabled = true;
+            }
+
             // True once per delay. The bots share the computer clock, so their slot alone decides who goes when.
             private static bool Turn(State s, float delay, ref long last)
             {
@@ -1189,10 +1266,24 @@ namespace iiMenu.Libraries.Networking
 
             private static void Tap(State s)
             {
-                if (!s.tap || !PhotonNetwork.InRoom || !Turn(s, Mathf.Max(1, s.tapDelay) / 10f, ref tapTurn)) return;
+                if (!PhotonNetwork.InRoom || Time.unscaledTime < nextTap) return;
+
+                if (waitingTap != null)
+                    SendHandTap(waitingTap.sound, waitingTap.volume);
+                else if (s.tap && Turn(s, Mathf.Max(iiMenu.Modules.Categories.Sound.Audio.SoundSpamDelay, Mathf.Max(1, s.tapDelay) / 10f), ref tapTurn))
+                    SendHandTap(s.tapSound, 0.1f);
+                waitingTap = null;
+            }
+
+            private static BotTap waitingTap;
+            private static float nextTap;
+
+            private static void SendHandTap(int sound, float volume)
+            {
+                nextTap = Time.unscaledTime + iiMenu.Modules.Categories.Sound.Audio.SoundSpamDelay;
 
                 leftTap = !leftTap;
-                References.MyRigView?.SendRPC("RPC_PlayHandTap", RpcTarget.All, s.tapSound, leftTap, 0.1f);
+                References.MyRigView?.SendRPC("RPC_PlayHandTap", RpcTarget.All, sound, leftTap, volume);
                 iiMenu.Core.Security.RPCProtection();
             }
 

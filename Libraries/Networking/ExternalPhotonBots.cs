@@ -128,8 +128,13 @@ namespace iiMenu.Libraries.Networking
         }
 
         public static bool TakeTurns;
+        public static bool HumanPairs;
         public static bool SpamHandTaps;
         public static int TapDelay = 2;
+        public static bool JoinSoundSpam;
+        private static string botRoom;
+        private static int botCount;
+        public static int RoomBots => CanSendShots && Photon.Pun.PhotonNetwork.InRoom && botRoom == Photon.Pun.PhotonNetwork.CurrentRoom.Name ? botCount : 0;
 
         public static bool SpinBot;
         public static int SpinSpeed = 10;
@@ -308,7 +313,7 @@ namespace iiMenu.Libraries.Networking
         // Bump this whenever the engine changes. build.ps1 bakes the same value into the zip
         // as engine.version; the menu re-downloads an installed engine whose stamp is stale,
         // so fixes actually reach players who already have an older engine on disk.
-        private const string EngineVersion = "39";
+        private const string EngineVersion = "40";
 
         private static string ExternalDir => Path.GetFullPath($"{PluginInfo.BaseDirectory}/PhotonBots/External");
         private static string AccountsDir => Path.Combine(ExternalDir, "Accounts");
@@ -471,8 +476,9 @@ namespace iiMenu.Libraries.Networking
             public Quaternion emoteRightRot;
             public int visualizer;
             public float micLevel;
-            public int grab;
-            public Vector3 grabPos;
+            public int[] grabModes;
+            public Vector3[] grabPoses;
+            public Quaternion[] grabRots;
             public int serializationRate;
             public bool snappy;
             public int statsMode;
@@ -511,6 +517,10 @@ namespace iiMenu.Libraries.Networking
             public int colorReturnFrames;
             public bool takeTurns, tap, instantTeleport;
             public int tapDelay, tapSound, tapRpcIndex;
+            public float tapCooldown;
+            public bool humanPairs;
+            public int pairBody;
+            public float floorY;
         }
 
         private static string CurrentState()
@@ -613,8 +623,9 @@ namespace iiMenu.Libraries.Networking
                 emoteRightPos = dance.right.position, emoteRightRot = dance.right.rotation,
                 visualizer = MicVisualizer ? VisualizerStrength : 0,
                 micLevel = currentMicLevel,
-                grab = BotGrab.ExternalGrab ? BotGrab.Mode : 0,
-                grabPos = BotGrab.Position,
+                grabModes = BotGrab.External.Modes(),
+                grabPoses = BotGrab.External.Positions(),
+                grabRots = BotGrab.External.Rotations(),
                 serializationRate = SerializationRate,
                 snappy = SnappySerialization,
                 instantTeleport = InstantTeleport,
@@ -653,7 +664,10 @@ namespace iiMenu.Libraries.Networking
                 wardrobe = wardrobe != null ? wardrobe.transform.position : Vector3.zero,
                 colorReturnFrames = LocalPlayer.colorReturnFrames,
                 takeTurns = TakeTurns,
-                tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId, tapRpcIndex = TapRpcIndex
+                tap = SpamHandTaps, tapDelay = TapDelay, tapSound = iiMenu.Modules.Categories.Sound.Audio.soundId, tapCooldown = iiMenu.Modules.Categories.Sound.Audio.SoundSpamDelay, tapRpcIndex = TapRpcIndex,
+                humanPairs = HumanPairs,
+                pairBody = HumanPairs && rig != null ? BitPackUtils.PackQuaternionForNetwork(rig.GetComponent<GorillaIK>().bodyInitialRot) : 0,
+                floorY = !HumanPairs ? 0f : Physics.Raycast(bodyPos, Vector3.down, out RaycastHit floor, 10f, References.Player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore) ? floor.point.y : bodyPos.y - HumanBody.TorsoLength
             });
         }
 
@@ -849,6 +863,8 @@ namespace iiMenu.Libraries.Networking
             StopEngine();
             StopEmote();
             RemoveProcessors();
+            BotGrab.External.Clear();
+            botCount = 0;
             while (incoming.TryDequeue(out _)) { }
             SetStatus(null);
         }
@@ -1031,6 +1047,7 @@ namespace iiMenu.Libraries.Networking
                 while (!token.IsCancellationRequested)
                 {
                     TcpClient client = await listener.AcceptTcpClientAsync();
+                    client.NoDelay = true;
                     lock (clients) clients.Add(client);
                     _ = Pump(client, token);
                 }
@@ -1071,6 +1088,31 @@ namespace iiMenu.Libraries.Networking
         // The engine knows which bots are in the room, so it picks the one that launches this
         public static void SendShot(BotShot shot) =>
             Broadcast("{\"t\":\"fire\",\"d\":" + JsonUtility.ToJson(shot) + "}");
+
+        private static readonly Queue<float> busyUntil = new Queue<float>();
+        /// <summary>How many bots in the room can play a hand tap right now.</summary>
+        public static int FreeTaps
+        {
+            get
+            {
+                while (busyUntil.Count > 0 && Time.time >= busyUntil.Peek()) busyUntil.Dequeue();
+                return RoomBots - busyUntil.Count;
+            }
+        }
+
+        // The engine picks the bot that has been quiet the longest
+        public static void SendTap(int sound, float volume)
+        {
+            float delay = iiMenu.Modules.Categories.Sound.Audio.SoundSpamDelay;
+            busyUntil.Enqueue(Time.time + delay);
+            Broadcast("{\"t\":\"tap\",\"d\":" + JsonUtility.ToJson(new BotTap
+            {
+                sound = sound,
+                volume = volume,
+                rpcIndex = TapRpcIndex,
+                delay = delay
+            }) + "}");
+        }
 
         public static void SendLegs(HumanRig.LegsPacket legs) =>
             Broadcast("{\"t\":\"legs\",\"d\":" + Files.ToJson(legs) + "}");
@@ -1267,7 +1309,7 @@ namespace iiMenu.Libraries.Networking
             }
 
             if (Time.unscaledTime < nextSend) return;
-            bool moving = CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.ExternalGrab && BotGrab.Mode != BotGrab.None;
+            bool moving = CopyMovement || CopyMovementTrail || MicVisualizer || emote != null || BotGrab.External.Moving;
             nextSend = Time.unscaledTime + 1f / (moving ? 30f : 10f);
 
             int count;
@@ -1288,7 +1330,14 @@ namespace iiMenu.Libraries.Networking
         {
             try
             {
-                if (text.Contains("\"t\":\"log\""))
+                if (text.Contains("\"t\":\"bots\""))
+                {
+                    JToken data = JObject.Parse(text)["d"];
+                    botRoom = (string)data["room"];
+                    botCount = (int)data["count"];
+                    BotGrab.External.SetBots(botRoom, data["actors"].ToObject<int[]>());
+                }
+                else if (text.Contains("\"t\":\"log\""))
                 {
                     int start = text.IndexOf("\"msg\":\"") + 6;
                     if (start > 6)

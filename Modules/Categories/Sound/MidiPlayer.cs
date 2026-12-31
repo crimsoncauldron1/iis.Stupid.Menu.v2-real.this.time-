@@ -25,6 +25,7 @@ using iiMenu.Extensions;
 using iiMenu.Frontend.Classes;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.Networking;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -64,6 +65,7 @@ namespace iiMenu.Modules.Categories.Sound
         public static int volumePercent = 100; // 0..100 -> 0..0.1
         public static bool loopMidis;
         public static bool disableNetworkThrottle = false;
+        public static bool externalBotsJoin;
 
         // The game's hand-tap pool floods above ~10 taps per second, and MonkeAgent
         // reports RPC floods past 50 calls/sec, so stay well under and give melody
@@ -209,6 +211,8 @@ namespace iiMenu.Modules.Categories.Sound
 
                     if (!throttle)
                         SendNote(p.index, volume, false);
+                    else if (externalBotsJoin && ExternalPhotonBots.RoomBots > 0)
+                        SendShared(p.index, volume);
                     else if (AllowSend(p.index, sendTimes, drumTimes))
                         SendNote(p.index, volume, true);
 
@@ -242,6 +246,25 @@ namespace iiMenu.Modules.Categories.Sound
             if (drum)
                 drumTimes.Enqueue(now);
             return true;
+        }
+
+        private static float nextOwnTap;
+
+        // You and the bots share the notes, since the game only takes one tap per player every SoundSpamDelay. Drums leave half of the players free for the melody.
+        private static void SendShared(int index, float volume)
+        {
+            bool own = Time.time >= nextOwnTap;
+            int free = ExternalPhotonBots.FreeTaps + (own ? 1 : 0);
+            if (free <= 0 || IsDrum(index) && free * 2 <= ExternalPhotonBots.RoomBots + 1)
+                return;
+
+            if (own)
+            {
+                nextOwnTap = Time.time + Audio.SoundSpamDelay;
+                SendNote(index, volume, true);
+            }
+            else
+                ExternalPhotonBots.SendTap(index, volume);
         }
 
         private static bool IsDrum(int index) => index >= 68 && index <= 74;

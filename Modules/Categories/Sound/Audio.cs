@@ -24,8 +24,10 @@ using Photon.Pun;
 using Photon.Realtime;
 using Photon.Voice.Unity;
 using iiMenu.Core;
+using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Interface;
+using iiMenu.Libraries.Networking;
 using iiMenu.Modules.Classes;
 using iiMenu.Patches.Voice;
 using System;
@@ -66,6 +68,17 @@ namespace iiMenu.Modules.Categories.Sound
         public static float sendEffectDelay;
 
         private static float soundSpamDelay;
+
+        // The receiver wants each send time past the previous one plus cooldown, stored as a float that gets coarse on long running servers
+        public static float SoundSpamDelay
+        {
+            get
+            {
+                float cooldown = References.LocalRig != null && References.LocalRig.fxSettings != null ? References.LocalRig.fxSettings.GetCallLimiter((int)FXType.PlayHandTap).timeCooldown : 0.3f;
+                float step = Mathf.Pow(2f, Mathf.Floor(Mathf.Log(Mathf.Max((float)PhotonNetwork.CurrentTime, 1f), 2f)) - 23f);
+                return (Mathf.Round(cooldown / step) + 0.5f) * step + 0.02f;
+            }
+        }
 
         private static bool squeakToggle;
 
@@ -179,14 +192,43 @@ namespace iiMenu.Modules.Categories.Sound
                 }
             }
         }
+        private static float botTurnStart;
+        private static int botTurn;
+
+        private static void SendBotTaps(int sound)
+        {
+            if (!Networking.InRoom)
+                return;
+
+            int internalBots = PhotonBots.JoinSoundSpam && PhotonBots.CanSendShots ? PhotonBots.ConnectedCount : 0;
+            int bots = internalBots + (ExternalPhotonBots.JoinSoundSpam ? ExternalPhotonBots.RoomBots : 0);
+
+            while (botTurn <= bots && Time.time >= botTurnStart + SoundSpamDelay * botTurn / (bots + 1))
+            {
+                if (botTurn <= internalBots)
+                    PhotonBots.SendTap(sound, 0.1f);
+                else
+                    ExternalPhotonBots.SendTap(sound, 0.1f);
+                botTurn++;
+            }
+        }
+
         public static void SoundSpam(int soundId, bool constant = false)
         {
             if (rightGrab || constant)
             {
                 if (Time.time > soundSpamDelay)
-                    soundSpamDelay = Time.time + 0.1f;
+                {
+                    soundSpamDelay = Time.time + SoundSpamDelay;
+                    botTurnStart = Time.time;
+                    botTurn = 1;
+                }
                 else
+                {
+                    if (!constant)
+                        SendBotTaps(soundId);
                     return;
+                }
 
                 if (Networking.InRoom)
                 {
