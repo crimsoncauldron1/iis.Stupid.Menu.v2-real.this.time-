@@ -52,7 +52,7 @@ namespace iiMenu.Modules.Classes
     {
         private static readonly Dictionary<string, FortModel> models = new Dictionary<string, FortModel>();
         private static readonly Dictionary<string, List<Action<FortModel>>> waiting = new Dictionary<string, List<Action<FortModel>>>();
-        private static readonly Dictionary<string, AudioClip> sounds = new Dictionary<string, AudioClip>();
+        internal static readonly Dictionary<string, AudioClip> sounds = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
 
         private static string Url(string file) => $"{PluginInfo.ServerResourcePath}/Fortnite/{file}";

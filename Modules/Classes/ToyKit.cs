@@ -22,6 +22,7 @@
 using iiMenu.Libraries.Core;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -350,6 +351,13 @@ namespace iiMenu.Modules.Classes
         {
             foreach (string name in names)
                 Load(name);
+        }
+
+        public static void ReloadSounds()
+        {
+            string[] names = sounds.Keys.ToArray();
+            sounds.Clear();
+            Warm(names);
         }
 
         private static AudioClip[] Load(string name)

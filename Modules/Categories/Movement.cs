@@ -1339,6 +1339,15 @@ namespace iiMenu.Modules.Categories
             sourceDriver = References.Player.gameObject.AddComponent<SourceMovementDriver>();
         }
 
+        public static void RestartSourceMovement()
+        {
+            if (sourceDriver == null)
+                return;
+
+            DisableSourceMovement();
+            EnableSourceMovement();
+        }
+
         public static void DisableSourceMovement()
         {
             SourceMovementPatch.enabled = false;

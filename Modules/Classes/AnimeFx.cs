@@ -413,6 +413,13 @@ namespace iiMenu.Modules.Classes
         /// <summary>Gets the files of an effect ready, so it shows up right away the first time.</summary>
         public static void Prepare(AnimeKind kind) => Get(looks[kind].bundle, null);
 
+        /// <summary>Opens the effects again on their next use, because the sounds of a closed bundle do not survive an audio restart.</summary>
+        public static void ReloadBundles()
+        {
+            foreach (string name in bundles.Keys.Where(name => bundles[name].prefabs != null).ToArray())
+                bundles.Remove(name);
+        }
+
         private static void Get(string name, Action<Loaded> ready)
         {
             if (bundles.TryGetValue(name, out Loaded loaded))

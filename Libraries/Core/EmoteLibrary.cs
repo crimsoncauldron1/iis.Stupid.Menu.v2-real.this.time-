@@ -61,7 +61,7 @@ namespace iiMenu.Libraries.Core
         /// <summary>The chosen game version, or null for the newest one.</summary>
         public static string Version;
 
-        private static readonly List<(string hash, AudioClip clip)> sounds = new List<(string, AudioClip)>();
+        internal static readonly List<(string hash, AudioClip clip)> sounds = new List<(string, AudioClip)>();
 
         private static string PathFor(string file) => $"{PluginInfo.BaseDirectory}/Emotes/{file}";
         private static string IndexFile => $"v/{(Versions.Contains(Version) ? Version : Versions.FirstOrDefault())}/index.json";

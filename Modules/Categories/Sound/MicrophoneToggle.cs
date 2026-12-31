@@ -33,8 +33,8 @@ namespace iiMenu.Modules.Categories.Sound
         private static bool wasKeyboardPressed;
         private static GameObject indicator;
         private static RawImage icon;
-        private static AudioClip onSound;
-        private static AudioClip offSound;
+        internal static AudioClip onSound;
+        internal static AudioClip offSound;
 
         public static void Enable()
         {
