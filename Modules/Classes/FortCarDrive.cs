@@ -34,7 +34,8 @@ namespace iiMenu.Modules.Classes
         /// <summary>Where the eyes of everyone in it are, and where the hand goes to get in and out. The first seat drives.</summary>
         public Vector3[] eyes, doors;
 
-        public Vector3 Hardpoint(int i) => new Vector3(i % 2 == 0 ? -wheelX : wheelX, bottom - 0.02f, i < 2 ? frontZ : backZ);
+        /// <summary>Middle of a wheel while the car stands on flat ground.</summary>
+        public Vector3 Hub(int i) => new Vector3(i % 2 == 0 ? -wheelX : wheelX, wheel, i < 2 ? frontZ : backZ);
 
         public static readonly FortCarKind[] All =
         {
@@ -77,6 +78,8 @@ namespace iiMenu.Modules.Classes
     {
         public delegate bool Ground(Vector3 from, Vector3 way, float reach, out Vector3 point, out Vector3 normal);
 
+        /// <summary>How far a wheel can go up from where it sits on flat ground.</summary>
+        public const float Bump = 0.1f;
         private const float Gravity = 9.81f, Droop = 0.1f, Wide = 34f;
         private const float DriveFuel = 0.25f, BoostFuel = 2f, BoostSpeed = 1.3f, BoostPush = 1000f, BoostSteer = 0.45f;
 
@@ -93,6 +96,31 @@ namespace iiMenu.Modules.Classes
         public static float Small(float speed) => speed / 3.6f * Fort.World;
         public float Fastest => Small(kind.gears[kind.gears.Length - 1]) * (boosting ? BoostSpeed : 1f);
         public bool Shifting => time - shiftedAt < 0.12f;
+
+        /// <summary>Puts a wheel on the ground below it, or lets it hang when there is none.</summary>
+        public bool Rest(int i, Vector3 position, Vector3 right, Vector3 up, Vector3 forward, float delta, Ground ground, out Vector3 point, out Vector3 normal)
+        {
+            Vector3 hub = kind.Hub(i);
+            float top = hub.y * 2f + Bump, highest = -Droop;
+            bool rests = false;
+            point = normal = Vector3.zero;
+            for (int part = -1; part < 2; part++)
+            {
+                float along = part * 0.9f * kind.wheel, round = kind.wheel - Mathf.Sqrt(kind.wheel * kind.wheel - along * along);
+                Vector3 from = position + right * hub.x + up * top + forward * (hub.z + along);
+                if (!ground(from, -up, top + Droop, out Vector3 floor, out Vector3 facing) || Vector3.Dot(facing, up) < 0.3f)
+                    continue;
+                float height = top - Vector3.Distance(from, floor) - round;
+                if (height <= highest)
+                    continue;
+                rests = true;
+                highest = height;
+                point = floor;
+                normal = facing;
+            }
+            drop[i] = rests ? highest : Mathf.MoveTowards(drop[i], -Droop, delta);
+            return rests;
+        }
 
         /// <summary>One physics step. force and torque are what to put on the center of mass.</summary>
         public void Step(FortCarInput input, bool driven, Vector3 position, Vector3 center, Vector3 right, Vector3 up, Vector3 forward, Vector3 velocity, Vector3 turning, float delta, Ground ground, out Vector3 force, out Vector3 torque)
@@ -118,19 +146,13 @@ namespace iiMenu.Modules.Classes
             slide = 0f;
             for (int i = 0; i < 4; i++)
             {
-                Vector3 local = kind.Hardpoint(i), from = position + right * local.x + up * local.y + forward * local.z;
-                float reach = local.y + Droop;
                 spin[i] = (spin[i] + speed / kind.wheel * Mathf.Rad2Deg * delta) % 360f;
-                if (!ground(from, -up, reach, out Vector3 point, out Vector3 normal) || Vector3.Dot(normal, up) < 0.3f)
-                {
-                    drop[i] = Mathf.MoveTowards(drop[i], -Droop, delta);
+                if (!Rest(i, position, right, up, forward, delta, ground, out Vector3 point, out Vector3 normal))
                     continue;
-                }
                 grounded++;
-                float squeeze = reach - Vector3.Distance(from, point);
-                drop[i] = squeeze - Droop;
+                float squeeze = drop[i] + Droop + Mathf.Max(0f, drop[i] - Bump) * 4f;
                 Vector3 arm = point - center, sliding = velocity + Vector3.Cross(turning, arm);
-                float load = Mathf.Clamp(stiff * squeeze - damp * Vector3.Dot(sliding, up), 0f, weight * 4f);
+                float load = Mathf.Clamp(stiff * squeeze - damp * Vector3.Dot(sliding, up), 0f, weight * 8f);
 
                 Vector3 way = Vector3.ProjectOnPlane(i < 2 ? steered : forward, normal).normalized, side = Vector3.Cross(normal, way);
                 float along = Vector3.Dot(sliding, way), across = Vector3.Dot(sliding, side);

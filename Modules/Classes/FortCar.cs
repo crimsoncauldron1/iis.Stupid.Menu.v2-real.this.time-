@@ -79,6 +79,7 @@ namespace iiMenu.Modules.Classes
         private readonly List<Collider> colliders = new List<Collider>();
         private readonly Dictionary<Object, float> touched = new Dictionary<Object, float>();
         private static readonly Collider[] found = new Collider[32];
+        private static readonly RaycastHit[] floors = new RaycastHit[16];
         private static PhysicsMaterial slick;
 
         public static FortCar Make(int owner, bool mine, ushort id, int kind, Vector3 position, Quaternion rotation)
@@ -127,12 +128,13 @@ namespace iiMenu.Modules.Classes
 
             for (int i = 0; i < 4; i++)
                 wheels[i] = FortCarModel.Wheel(Kind).Make("Wheel", transform).transform;
+            FortCarModel.Glass(Kind).Make("Glass", transform).GetComponent<MeshRenderer>().sharedMaterial = FortCarModel.Pane;
             wheelSteer = FortCarModel.SteeringWheel().Make("Steering Wheel", transform).transform;
             wheelSteer.localPosition = new Vector3(kind.eyes[0].x, kind.bottom + 0.42f, kind.eyes[0].z + 0.33f);
 
             GameObject text = new GameObject("Dash");
             text.transform.SetParent(transform, false);
-            text.transform.localPosition = new Vector3(0f, kind.bottom + 0.38f, (Kind == 2 ? 0.62f : 0.5f) - 0.13f);
+            text.transform.localPosition = new Vector3(0.06f, kind.bottom + 0.38f, (Kind == 2 ? 0.62f : 0.5f) - 0.13f);
             dash = text.AddComponent<TextMeshPro>();
             dash.rectTransform.sizeDelta = new Vector2(0.34f, 0.16f);
             dash.alignment = TextAlignmentOptions.Center;
@@ -191,12 +193,16 @@ namespace iiMenu.Modules.Classes
             }
         }
 
-        private static bool Touches(Vector3 from, Vector3 way, float reach, out Vector3 point, out Vector3 normal)
+        private bool Touches(Vector3 from, Vector3 way, float reach, out Vector3 point, out Vector3 normal)
         {
-            bool hit = Physics.Raycast(from, way, out RaycastHit floor, reach, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+            RaycastHit floor = new RaycastHit { distance = float.MaxValue };
+            int count = Physics.RaycastNonAlloc(from, way, floors, reach, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (floors[i].distance < floor.distance && floors[i].rigidbody != Body)
+                    floor = floors[i];
             point = floor.point;
             normal = floor.normal;
-            return hit;
+            return floor.distance <= reach;
         }
 
         /// <summary>While you are in it, neither its colliders nor your own push the other away.</summary>
@@ -364,15 +370,14 @@ namespace iiMenu.Modules.Classes
                 for (int i = 0; i < 4; i++)
                 {
                     Drive.spin[i] = (Drive.spin[i] + Drive.speed / Spec.wheel * Mathf.Rad2Deg * delta) % 360f;
-                    Vector3 local = Spec.Hardpoint(i);
-                    Drive.drop[i] = Touches(at.TransformPoint(local), -at.up, local.y + 0.1f, out Vector3 point, out _) ? local.y - Vector3.Distance(at.TransformPoint(local), point) : -0.1f;
+                    Drive.Rest(i, at.position, at.right, at.up, at.forward, delta, ground, out _, out _);
                 }
             }
 
             for (int i = 0; i < 4; i++)
             {
-                Vector3 local = Spec.Hardpoint(i);
-                local.y = Mathf.Min(Spec.wheel + Drive.drop[i], Spec.bottom + 0.08f);
+                Vector3 local = Spec.Hub(i);
+                local.y += Mathf.Min(Drive.drop[i], FortCarDrive.Bump);
                 wheels[i].localPosition = local;
                 wheels[i].localRotation = Quaternion.Euler(0f, i < 2 ? Drive.steer : 0f, 0f) * Quaternion.Euler(Drive.spin[i], 0f, 0f);
             }
@@ -721,10 +726,15 @@ namespace iiMenu.Modules.Classes
             Vector3 way = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up);
             way = way.sqrMagnitude > 0.001f ? way.normalized : Vector3.forward;
             Vector3 spot = ToyPlayer.Head + way * 2.2f;
+            Vector3 up = Vector3.up;
             if (Physics.Raycast(spot + Vector3.up, Vector3.down, out RaycastHit floor, 20f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore))
+            {
                 spot = floor.point;
+                if (floor.normal.y > 0.5f)
+                    up = floor.normal;
+            }
             // Sideways, with the door of the driver toward you
-            FortCar made = FortCar.Make(Fort.Me, true, Fort.NextId(), kind, spot + Vector3.up * 0.3f, Quaternion.LookRotation(Vector3.Cross(way, Vector3.up)));
+            FortCar made = FortCar.Make(Fort.Me, true, Fort.NextId(), kind, spot + up * 0.3f, Quaternion.LookRotation(Vector3.Cross(way, up), up));
             All.Add(made);
             Spawned?.Invoke(made);
         }
