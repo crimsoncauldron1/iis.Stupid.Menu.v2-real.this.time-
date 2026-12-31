@@ -122,6 +122,98 @@ namespace iiMenu.Modules.Categories.Sound
             Voices.Get().PostProcessors["LowQuality"] = buffer => encoder.Process(buffer, Voices.Get().Channels);
             SetMicrophoneQuality(20000, 16000);
         }
+        public static void SetStandaloneMicrophone(bool on)
+        {
+            if (!on)
+            {
+                Voices.Get().PostProcessors.Remove("Standalone");
+                return;
+            }
+
+            if (!VoiceRecorder.enabled)
+            {
+                Notifications.SendFormat("red", "ERROR", "Standalone Microphone does not work with the Legacy Microphone system.", 4000);
+                Manager.GetIndex("Standalone Microphone").SetEnabled(false);
+                return;
+            }
+
+            StandaloneMic[] sides = { new StandaloneMic(Voices.Get().OutputRate), new StandaloneMic(Voices.Get().OutputRate) };
+            Voices.Get().PostProcessors["Standalone"] = buffer =>
+            {
+                for (int i = 0; i < buffer.Length; i++)
+                    buffer[i] = sides[i % sides.Length].Process(buffer[i]);
+            };
+        }
+        // Tuned until recordings of Steam players measured the same as recordings of Quest players
+        public class StandaloneMic
+        {
+            private const float Rumble = 200f;
+            private const float Split = 4000f;
+            private const float Ceiling = 6200f;
+            private const float Sibilance = 0.7f;
+            private const float Quietest = 0.2f;
+            private const float Threshold = 0.12f;
+            private const int Taps = 87;
+
+            private readonly Biquad rumbleA = new Biquad(), rumbleB = new Biquad(), split = new Biquad(), ceilingA = new Biquad(), ceilingB = new Biquad();
+            private readonly float attack, release, forget;
+            private readonly float[] kernel = new float[Taps];
+            private readonly float[] history = new float[Taps * 2];
+            private float highs, loudest;
+            private int position;
+
+            public StandaloneMic(int rate)
+            {
+                double cutoff = 7800.0 / rate, sum = 0;
+                for (int i = 0; i < Taps; i++)
+                {
+                    int n = i - Taps / 2;
+                    double angle = 2 * Math.PI * (i + 1) / (Taps + 1);
+                    double tap = (n == 0 ? 2 * cutoff : Math.Sin(2 * Math.PI * cutoff * n) / (Math.PI * n)) * (0.54 - 0.46 * Math.Cos(angle));
+                    kernel[i] = (float)tap;
+                    sum += tap;
+                }
+                for (int i = 0; i < Taps; i++)
+                    kernel[i] /= (float)sum;
+
+                rumbleA.HighPass(rate, Rumble, 0.541);
+                rumbleB.HighPass(rate, Rumble, 1.307);
+                split.LowPass(rate, Split, 0.707);
+                ceilingA.LowPass(rate, Ceiling, 0.541);
+                ceilingB.LowPass(rate, Ceiling, 1.307);
+                attack = (float)Math.Exp(-1.0 / (0.002 * rate));
+                release = (float)Math.Exp(-1.0 / (0.03 * rate));
+                forget = (float)Math.Exp(-1.0 / (2.0 * rate));
+            }
+
+            public float Process(float sample)
+            {
+                sample = rumbleB.Process(rumbleA.Process(sample));
+                float low = split.Process(sample);
+                float high = sample - low;
+
+                float level = Math.Abs(high);
+                highs = level + (highs - level) * (level > highs ? attack : release);
+                loudest = Math.Max(Math.Abs(sample), loudest * forget);
+
+                float open = Math.Min(1f, highs / (loudest * Threshold + 0.0001f));
+                high *= Sibilance * (Quietest + (1f - Quietest) * open);
+                return RemoveHiss(ceilingB.Process(ceilingA.Process(low + high)));
+            }
+
+            // Photon keeps every third sample, which folds anything above 8 kHz back down as hiss
+            private float RemoveHiss(float sample)
+            {
+                history[position] = history[position + Taps] = sample;
+                position = (position + 1) % Taps;
+
+                int first = position, last = position + Taps - 1;
+                float sum = 0f;
+                for (int i = 0; i < Taps / 2; i++)
+                    sum += kernel[i] * (history[first++] + history[last--]);
+                return sum + kernel[Taps / 2] * history[first];
+            }
+        }
         // Same steps as a low bitrate MP3: MDCT, drop the quiet bands, round off what is left
         public class BadMp3
         {
@@ -256,6 +348,18 @@ namespace iiMenu.Modules.Categories.Sound
                 a1 = (float)(A1 / A0); a2 = (float)(A2 / A0);
             }
 
+            public void LowPass(double fs, double f, double q)
+            {
+                double w = 2 * Math.PI * f / fs, cs = Math.Cos(w), al = Math.Sin(w) / (2 * q);
+                Set((1 - cs) / 2, 1 - cs, (1 - cs) / 2, 1 + al, -2 * cs, 1 - al);
+            }
+
+            public void HighPass(double fs, double f, double q)
+            {
+                double w = 2 * Math.PI * f / fs, cs = Math.Cos(w), al = Math.Sin(w) / (2 * q);
+                Set((1 + cs) / 2, -1 - cs, (1 + cs) / 2, 1 + al, -2 * cs, 1 - al);
+            }
+
             public void LowShelf(double fs, double f, double db)
             {
                 if (f < 20 || f > fs * 0.45 || Math.Abs(db) < 0.05) { Reset(); return; }
@@ -314,6 +418,47 @@ namespace iiMenu.Modules.Categories.Sound
                 Voices.Get().PostProcessors["Treble"] = buffer => ApplyBiquad(buffer, trebleFilters);
             else
                 Voices.Get().PostProcessors.Remove("Treble");
+        }
+        private static int lowPassPower = 5;
+        private static readonly double[] lowPassStages = { 0.510, 0.601, 0.900, 2.563 };
+        private static readonly Biquad[][] lowPassFilters =
+        {
+            new[] { new Biquad(), new Biquad() },
+            new[] { new Biquad(), new Biquad() },
+            new[] { new Biquad(), new Biquad() },
+            new[] { new Biquad(), new Biquad() }
+        };
+        public static double LowPassCutoff(int power) => 6500 * Math.Pow(500.0 / 6500, (power - 1) / 9.0);
+        public static void SetMicrophoneLowPassPower(int power)
+        {
+            lowPassPower = power;
+            if (Manager.GetIndex("Microphone Low Pass")?.enabled == true)
+                SetMicrophoneLowPass(true);
+        }
+        public static void SetMicrophoneLowPass(bool on)
+        {
+            if (!on)
+            {
+                Voices.Get().PostProcessors.Remove("LowPass");
+                return;
+            }
+
+            if (!VoiceRecorder.enabled)
+            {
+                Notifications.SendFormat("red", "ERROR", "Microphone Low Pass does not work with the Legacy Microphone system.", 4000);
+                Manager.GetIndex("Microphone Low Pass").SetEnabled(false);
+                return;
+            }
+
+            for (int stage = 0; stage < lowPassFilters.Length; stage++)
+                foreach (Biquad filter in lowPassFilters[stage])
+                    filter.LowPass(Voices.Get().OutputRate, LowPassCutoff(lowPassPower), lowPassStages[stage]);
+
+            Voices.Get().PostProcessors["LowPass"] = buffer =>
+            {
+                foreach (Biquad[] filters in lowPassFilters)
+                    ApplyBiquad(buffer, filters);
+            };
         }
         private static void ApplyBiquad(float[] buffer, Biquad[] filters)
         {
