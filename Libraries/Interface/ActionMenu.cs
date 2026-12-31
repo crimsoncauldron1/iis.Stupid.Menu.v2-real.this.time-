@@ -35,6 +35,7 @@ using UnityEngine.UI;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
 using static iiMenu.Frontend.Settings;
+using static iiMenu.Libraries.Interface.UtilityRing;
 using Emotes = iiMenu.Modules.Categories.Movement.FortniteEmotes;
 using Object = UnityEngine.Object;
 
@@ -46,7 +47,6 @@ namespace iiMenu.Libraries.Interface
         {
             public string label;
             public string icon;
-            public Color color = Color.white;
             public Module module;
             public Action pick;
 
@@ -65,12 +65,6 @@ namespace iiMenu.Libraries.Interface
             public string drawn;
         }
 
-        private static readonly Color Teal = new Color32(18, 115, 117, 255);
-        private static readonly Color Bright = new Color32(17, 172, 180, 255);
-        private static readonly Color Middle = new Color32(60, 65, 73, 255);
-        private static readonly Color Dark = new Color32(26, 55, 56, 255);
-        private static readonly Color Pill = new Color32(28, 34, 40, 200);
-
         private const int Slots = 8;
         private const float Radius = 500f;
         private const float WorldRadius = 0.12f;
@@ -81,6 +75,7 @@ namespace iiMenu.Libraries.Interface
 
         private static readonly Stack<Func<List<Item>>> path = new Stack<Func<List<Item>>>();
         private static readonly Slot[] slots = new Slot[Slots];
+        private static readonly List<(Graphic graphic, Func<Color> color)> tints = new List<(Graphic, Func<Color>)>();
         private static List<Item> items = new List<Item>();
 
         private static GameObject root;
@@ -269,16 +264,16 @@ namespace iiMenu.Libraries.Interface
         {
             new Item { label = "Options", icon = "list", pick = () => Enter(() => Mods(Dials.Select(Modules.Manager.GetIndex))) },
             new Item { label = "Quick Actions", icon = "gear", pick = () => Enter(() => Mods(quickActions.Select(Modules.Manager.GetIndex))) },
-            new Item { label = "Emotes", icon = "emote", color = new Color32(12, 214, 24, 255), pick = () => Enter(EmotePage) },
+            new Item { label = "Emotes", icon = "emote", pick = () => Enter(EmotePage) },
             new Item { label = "Full Menu", icon = "home", pick = ShowFullMenu },
             new Item { label = "Enabled Mods", icon = "on", pick = () => Enter(() => Mods(Modules.Manager.GetEnabledRows("Enabled Mods", false).Where(module => module.isTogglable))) },
-            new Item { label = "Favorites", icon = "star", color = new Color32(255, 200, 40, 255), pick = () => Enter(() => Mods(favorites.Select(Modules.Manager.GetIndex))) }
+            new Item { label = "Favorites", icon = "star", pick = () => Enter(() => Mods(favorites.Select(Modules.Manager.GetIndex))) }
         };
 
         private static List<Item> EmotePage()
         {
             List<Item> page = Mods(new[] { "Stop Emote", "Emote Volume", "Emote Speed" }.Select(Modules.Manager.GetIndex));
-            page.Insert(0, new Item { label = "All Emotes", icon = "emote", color = new Color32(12, 214, 24, 255), pick = () => Emotes.Need(() =>
+            page.Insert(0, new Item { label = "All Emotes", icon = "emote", pick = () => Emotes.Need(() =>
             {
                 if (open && path.Peek() == (Func<List<Item>>)EmotePage)
                     Enter(AllEmotes);
@@ -391,6 +386,7 @@ namespace iiMenu.Libraries.Interface
             size = Mathf.MoveTowards(size, open ? 1f : 0f, step / (open ? 0.25f : 0.12f));
             root.SetActive(size > 0f);
             Place();
+            Paint();
 
             if (!open)
                 return;
@@ -418,6 +414,28 @@ namespace iiMenu.Libraries.Interface
             Vector3 forward = (position - head.position).normalized;
             root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.ProjectOnPlane(hand.up + head.up, forward)));
             root.transform.localScale = Vector3.one * (grown * WorldRadius / Radius * scale);
+        }
+
+        private static void Paint()
+        {
+            ReadTheme();
+            foreach ((Graphic graphic, Func<Color> color) in tints)
+                graphic.color = color();
+
+            Color lit = Read(textColors[2], Color.white);
+            for (int i = 0; i < items.Count; i++)
+            {
+                Slot slot = slots[i];
+                Module module = items[i].module;
+                if (i == selected && highlight.enabled)
+                {
+                    Color On(Vector2 spot) => Apart(lit, Color.Lerp(Slice.linear, Pressed.linear, Highlight(spot.magnitude / Radius)).gamma, 3f);
+                    slot.icon.color = On(slot.rect.anchoredPosition);
+                    slot.label.color = On(slot.rect.anchoredPosition + slot.label.rectTransform.anchoredPosition * slot.rect.localScale.x);
+                }
+                else
+                    slot.icon.color = slot.label.color = module != null && module.isTogglable && module.enabled ? Apart(lit, Slice, 3f) : SliceText;
+            }
         }
 
         private static void UpdateWheel()
@@ -520,7 +538,6 @@ namespace iiMenu.Libraries.Interface
                 slot.rect.localScale = Vector3.one;
                 slot.divider.localRotation = Quaternion.Euler(0f, 0f, -360f / items.Count * (i + 0.5f));
                 slot.icon.sprite = Icon(slot.drawn = item.Icon);
-                slot.icon.color = item.color;
                 slot.label.rectTransform.sizeDelta = new Vector2(Mathf.Min(265f, 2f * IconRadius * Mathf.Sin(Mathf.PI / Mathf.Max(items.Count, 2)) * 0.98f), 68f);
                 Write(slot.label, item.label);
                 slot.pill.gameObject.SetActive(item.Slider);
@@ -580,6 +597,7 @@ namespace iiMenu.Libraries.Interface
             if (root != null)
                 return;
 
+            tints.Clear();
             material = new Material(GameObj.FindShader("UI/Default"));
             material.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
 
@@ -590,45 +608,49 @@ namespace iiMenu.Libraries.Interface
 
             RectTransform body = Rect("Wheel", root.transform, 1000f, 1000f);
             wheel = body.gameObject.AddComponent<CanvasGroup>();
-            Draw(Rect("Disc", body, 1000f, 1000f), Disc());
+            Draw(Rect("Disc", body, 1000f, 1000f), Disc(), () => Slice);
+            Draw(Rect("Middle", body, 372f, 372f), Plain(), () => Body);
+            Draw(Rect("Rim", body, 1000f, 1000f), Outline(), () => Edge);
 
             for (int i = 0; i < Slots; i++)
             {
                 slots[i] = new Slot { divider = Rect("Divider", body, 0f, 0f) };
-                Draw(Rect("Line", slots[i].divider, 7f, 300f, 0f, 340f), Line());
+                Draw(Rect("Line", slots[i].divider, 7f, 300f, 0f, 340f), Line(), () => Edge);
             }
 
-            highlight = Draw(Rect("Highlight", body, 1000f, 1000f), Wedge());
+            highlight = Draw(Rect("Highlight", body, 1000f, 1000f), Wedge(), () => Pressed);
             Pie(highlight);
 
             foreach (Slot slot in slots)
             {
                 slot.rect = Rect("Slot", body, 0f, 0f);
                 slot.icon = Draw(Rect("Icon", slot.rect, 168f, 168f), null);
-                slot.pill = Draw(Rect("Pill", slot.rect, 190f, 70f), Box(190, 70, 16f, Pill, Pill));
-                slot.value = Label(slot.pill.transform, 180f, 64f, 42f);
-                slot.label = Label(slot.rect, 300f, 68f, 38f, -117f);
+                slot.pill = Draw(Rect("Pill", slot.rect, 190f, 70f), Box(190, 70, 16f), () => Fade(Body, 200f / 255f));
+                slot.value = Label(slot.pill.transform, 180f, 64f, 42f, () => BodyText);
+                slot.label = Label(slot.rect, 300f, 68f, 38f, null, -117f);
                 slot.label.alignment = TextAlignmentOptions.Top;
                 slot.label.textWrappingMode = TextWrappingModes.Normal;
             }
 
             cursor = Rect("Cursor", body, 210f, 210f);
-            Draw(cursor, Cursor());
+            Draw(cursor, Cursor(), () => Rim);
 
             dial = Rect("Dial", root.transform, 490f, 490f);
-            Draw(Rect("Base", dial, 490f, 490f), Round("base", Dark, Teal));
-            progress = Draw(Rect("Progress", dial, 484f, 484f), Round("plain", Color.white, Color.white));
-            progress.color = new Color32(5, 128, 146, 255);
+            Draw(Rect("Rim", dial, 490f, 490f), Plain(), () => Edge);
+            Draw(Rect("Base", dial, 476f, 476f), Plain(), () => Slice);
+            progress = Draw(Rect("Progress", dial, 484f, 484f), Plain(), () => Pressed);
             Pie(progress);
-            Draw(Rect("Middle", dial, 250f, 250f), Round("middle", Middle, Teal));
+            Draw(Rect("Middle Rim", dial, 250f, 250f), Plain(), () => Rim);
+            Draw(Rect("Middle", dial, 242f, 242f), Plain(), () => Body);
             dialCursor = Rect("Cursor", dial, 132f, 132f);
-            Draw(dialCursor, Cursor());
+            Draw(dialCursor, Cursor(), () => Rim);
             arrow = Rect("Arrow", dial, 0f, 0f);
-            Draw(Rect("Tip", arrow, 84f, 84f, 0f, 236f), Icon("tip")).color = new Color32(16, 165, 180, 255);
-            dialValue = Label(Draw(Rect("Pill", dial, 205f, 125f), Box(205, 125, 20f, Pill, Pill)).transform, 190f, 110f, 76f);
-            Transform title = Draw(Rect("Title", dial, 452f, 120f, 0f, 321f), Box(452, 120, 18f, new Color32(19, 46, 47, 240), Teal)).transform;
-            dialTitle = Label(title, 430f, 66f, 60f, 20f);
-            dialHint = Label(title, 430f, 34f, 28f, -34f);
+            Draw(Rect("Tip", arrow, 84f, 84f, 0f, 236f), Icon("tip"), () => PressedText);
+            dialValue = Label(Draw(Rect("Pill", dial, 205f, 125f), Box(205, 125, 20f), () => Slice).transform, 190f, 110f, 76f, () => SliceText);
+            Transform title = Draw(Rect("Title", dial, 452f, 120f, 0f, 321f), Box(452, 120, 18f), () => Rim).transform;
+            Draw(Rect("Fill", title, 446f, 114f), Box(446, 114, 15f), () => Fade(Body, 240f / 255f));
+            dialTitle = Label(title, 430f, 66f, 60f, () => TitleText, 20f);
+            dialHint = Label(title, 430f, 34f, 28f, () => BodyText, -34f);
 
             root.SetActive(false);
         }
@@ -643,16 +665,18 @@ namespace iiMenu.Libraries.Interface
         private static RectTransform Rect(string name, Transform parent, float width, float height, float x = 0f, float y = 0f) =>
             UtilityRing.NewRect(name, parent, new Vector2(x, y), new Vector2(width, height));
 
-        private static Image Draw(RectTransform rect, Sprite sprite)
+        private static Image Draw(RectTransform rect, Sprite sprite, Func<Color> color = null)
         {
             Image image = rect.gameObject.AddComponent<Image>();
             image.sprite = sprite;
             image.material = material;
             image.raycastTarget = false;
+            if (color != null)
+                tints.Add((image, color));
             return image;
         }
 
-        private static TextMeshProUGUI Label(Transform parent, float width, float height, float fontSize, float y = 0f)
+        private static TextMeshProUGUI Label(Transform parent, float width, float height, float fontSize, Func<Color> color, float y = 0f)
         {
             TextMeshProUGUI label = Rect("Label", parent, width, height, 0f, y).gameObject.AddComponent<TextMeshProUGUI>();
             label.alignment = TextAlignmentOptions.Center;
@@ -662,6 +686,8 @@ namespace iiMenu.Libraries.Interface
             label.fontSizeMin = fontSize * 0.55f;
             label.fontSizeMax = fontSize;
             label.raycastTarget = false;
+            if (color != null)
+                tints.Add((label, color));
             return label;
         }
 
@@ -683,36 +709,34 @@ namespace iiMenu.Libraries.Interface
                 shades[Mathf.Min((int)(Mathf.Sqrt((x - half) * (x - half) + (y - half) * (y - half)) / half * shades.Length), shades.Length - 1)]);
         }
 
+        private static Color White(float alpha) => new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+
         private static Sprite Disc() => Radial("disc", 512, radius =>
         {
-            float spread = Mathf.InverseLerp(0.4f, 0.92f, radius);
-            Color color = Color.Lerp(new Color32(23, 84, 85, 255), Dark, Mathf.Lerp(spread, Mathf.SmoothStep(0f, 1f, spread), 0.5f));
-            color = Color.Lerp(color, Teal, Mathf.InverseLerp(0.962f, 0.99f, radius));
-            color = Color.Lerp(Teal, color, Mathf.InverseLerp(0.386f, 0.412f, radius));
-            return Color.Lerp(Middle, color, Mathf.InverseLerp(0.37f, 0.374f, radius));
+            float shade = Mathf.Lerp(1f, 0.85f, Mathf.InverseLerp(0.4f, 0.92f, radius));
+            return new Color(shade, shade, shade, Mathf.InverseLerp(0.37f, 0.374f, radius));
         });
 
-        private static Sprite Wedge() => Radial("wedge", 512, radius =>
-            new Color(Bright.r, Bright.g, Bright.b, Mathf.InverseLerp(0.38f, 0.94f, radius)));
+        private static Sprite Outline() => Radial("outline", 512, radius =>
+            White(Mathf.InverseLerp(0.962f, 0.99f, radius) + Mathf.InverseLerp(0.37f, 0.374f, radius) * Mathf.InverseLerp(0.412f, 0.386f, radius)));
 
-        private static Sprite Round(string key, Color fill, Color border) => Radial(key, 256, radius =>
-            Color.Lerp(fill, border, (radius - 0.97f) * 128f));
+        private static float Highlight(float radius) => Mathf.InverseLerp(0.38f, 0.94f, radius);
+
+        private static Sprite Wedge() => Radial("wedge", 512, radius => White(Highlight(radius)));
+
+        private static Sprite Plain() => Radial("plain", 256, radius => Color.white);
 
         private static Sprite Cursor() => Radial("cursor", 128, radius =>
         {
             float ring = Mathf.Min(Mathf.Min(Mathf.Abs(radius - 0.33f), Mathf.Abs(radius - 0.67f)), Mathf.Abs(radius - 0.96f));
-            return Color.Lerp(new Color32(38, 92, 100, 235), new Color32(20, 52, 56, 160), (ring - 0.02f) * 40f);
+            return Color.Lerp(new Color32(255, 255, 255, 235), new Color32(143, 143, 143, 160), (ring - 0.02f) * 40f);
         });
 
         private static Sprite Line() => Baked("line", 8, 128, (x, y) =>
-            new Color(Teal.r, Teal.g, Teal.b, (1f - Mathf.Abs(x - 4f) / 4f) * Mathf.Lerp(0.4f, 0.1f, y / 128f)));
+            White((1f - Mathf.Abs(x - 4f) / 4f) * Mathf.Lerp(0.4f, 0.1f, y / 128f)));
 
-        private static Sprite Box(int width, int height, float corner, Color fill, Color border) => Baked($"box{width}", width, height, (x, y) =>
-        {
-            Color color = Color.Lerp(border, fill, -Rounded(new Vector2(x - width / 2f, y - height / 2f), width / 2f, height / 2f, corner) - 3f);
-            color.a *= Mathf.Clamp01(-Rounded(new Vector2(x - width / 2f, y - height / 2f), width / 2f, height / 2f, corner));
-            return color;
-        });
+        private static Sprite Box(int width, int height, float corner) => Baked($"box{width}", width, height, (x, y) =>
+            White(-Rounded(new Vector2(x - width / 2f, y - height / 2f), width / 2f, height / 2f, corner)));
 
         private static float Rounded(Vector2 p, float halfWidth, float halfHeight, float corner)
         {

@@ -22,6 +22,7 @@
 using GorillaNetworking;
 using iiMenu.Core;
 using iiMenu.Extensions;
+using iiMenu.Frontend.Colors;
 using iiMenu.Libraries.Audio;
 using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Controls;
@@ -51,19 +52,13 @@ namespace iiMenu.Libraries.Interface
             public RectTransform rect;
             public Vector2 size;
             public Image image;
-            public Sprite normal;
-            public Sprite hover;
             public Action click;
             public float hoverScale = 1f;
+            public bool selected;
+            public bool lit;
         }
 
-        private static readonly Color Pink = new Color32(232, 84, 104, 255);
-        private static readonly Color Band = new Color32(214, 62, 82, 120);
-        private static readonly Color Faint = new Color32(255, 190, 200, 40);
-        private static readonly Color Fill = new Color32(22, 16, 18, 225);
-        private static readonly Color Hover = new Color32(196, 76, 94, 240);
-        private static readonly Color Border = new Color32(160, 110, 118, 255);
-        private static readonly Color Caption = new Color32(130, 160, 172, 255);
+        internal static Color Body, Slice, Pressed, Edge, Rim, TitleText, BodyText, SliceText, PressedText;
 
         private const float UnitSize = 0.0004f;
 
@@ -78,9 +73,12 @@ namespace iiMenu.Libraries.Interface
         private static readonly List<Button> buttons = new List<Button>();
         private static readonly List<(TextMeshProUGUI label, Func<string> text)> texts = new List<(TextMeshProUGUI, Func<string>)>();
 
+        private static readonly List<(Graphic graphic, Func<Color> color)> tints = new List<(Graphic, Func<Color>)>();
+
         private static GameObject root;
         private static RectTransform content;
         private static RectTransform orb;
+        private static Image orbImage;
         private static LineRenderer line;
         private static Material material;
         private static Page page;
@@ -125,6 +123,7 @@ namespace iiMenu.Libraries.Interface
                 UpdateSong();
 
             Point();
+            Paint();
         }
 
         public static void Disable()
@@ -183,8 +182,7 @@ namespace iiMenu.Libraries.Interface
             content = NewRect("Content", root.transform, Vector2.zero, new Vector2(1100f, 1200f));
 
             orb = NewRect("Orb", root.transform, Vector2.zero, new Vector2(34f, 34f));
-            Image orbImage = Draw(orb, Disc());
-            orbImage.color = new Color32(255, 170, 182, 255);
+            orbImage = Draw(orb, Disc());
 
             line = new GameObject("Pointer").AddComponent<LineRenderer>();
             line.transform.SetParent(root.transform, false);
@@ -192,7 +190,6 @@ namespace iiMenu.Libraries.Interface
             line.useWorldSpace = true;
             line.positionCount = 2;
             line.startWidth = line.endWidth = 0.004f;
-            line.startColor = line.endColor = Pink;
 
             built = null;
         }
@@ -271,7 +268,7 @@ namespace iiMenu.Libraries.Interface
 
             foreach (Button button in buttons)
             {
-                button.image.sprite = button == over ? button.hover : button.normal;
+                button.lit = button.selected || button == over;
                 button.rect.localScale = Vector3.one * (button == over ? button.hoverScale : 1f);
             }
 
@@ -311,6 +308,7 @@ namespace iiMenu.Libraries.Interface
 
             buttons.Clear();
             texts.Clear();
+            tints.Clear();
 
             if (page == Page.Player && (selected == null || !selected.InRoom))
                 page = Page.Players;
@@ -344,9 +342,9 @@ namespace iiMenu.Libraries.Interface
 
         private static void BuildPlayers()
         {
-            Draw(NewRect("Band", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(360f, 500f)).color = Band;
-            Draw(NewRect("Inner", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(357f, 364f)).color = Pink;
-            Draw(NewRect("Outer", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(493f, 500f)).color = Pink;
+            Draw(NewRect("Band", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(360f, 500f), BandColor);
+            Draw(NewRect("Inner", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(357f, 364f), () => Rim);
+            Draw(NewRect("Outer", content, Vector2.zero, new Vector2(1000f, 1000f)), Annulus(493f, 500f), () => Rim);
 
             NetPlayer[] players = iiMenu.Core.Networking.InRoom ? ManagerRegistry.NetworkSystem.PlayerListOthers : new NetPlayer[0];
             float step = players.Length > 1 ? Mathf.Min(25f, 270f / (players.Length - 1)) : 0f;
@@ -357,19 +355,16 @@ namespace iiMenu.Libraries.Interface
                 float angle = (90f + step * (players.Length - 1) / 2f - step * i) * Mathf.Deg2Rad;
                 Vector2 position = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 430f;
 
-                Button button = Add(position, new Vector2(90f, 90f), Disc(), Disc(), () => { selected = player; page = Page.Player; });
+                Button button = Add(position, new Vector2(90f, 90f), Disc(), () => { selected = player; page = Page.Player; });
                 button.hoverScale = 1.2f;
-                button.normal = Empty();
-                button.hover = Disc();
-                button.image.sprite = button.normal;
-                button.image.color = new Color(Pink.r, Pink.g, Pink.b, 0.75f);
+                tints.Add((button.image, () => Fade(Rim, button.lit ? 0.75f : 0f)));
 
                 VRRig rig = GetVRRigFromPlayer(player);
                 Image fur = Draw(NewRect("Fur", button.rect, Vector2.zero, new Vector2(78f, 78f)), Icon("fur"));
                 fur.color = rig != null ? rig.playerColor : Color.gray;
                 Draw(NewRect("Face", button.rect, Vector2.zero, new Vector2(78f, 78f)), Icon("face")).color = new Color32(70, 56, 56, 255);
 
-                Label(content, position + new Vector2(0f, -62f), new Vector2(Mathf.Clamp(step == 0f ? 170f : step * 7f, 105f, 170f), 30f), 22f, Color.white, () => CleanPlayerName(player.NickName).ToUpperInvariant());
+                Label(content, position + new Vector2(0f, -62f), new Vector2(Mathf.Clamp(step == 0f ? 170f : step * 7f, 105f, 170f), 30f), 22f, () => BodyText, () => CleanPlayerName(player.NickName).ToUpperInvariant());
             }
 
             Card(new Vector2(-190f, 20f), new Vector2(170f, 80f), "MIC", () => micMuted ? "MUTED" : "OPEN", () =>
@@ -389,31 +384,31 @@ namespace iiMenu.Libraries.Interface
             Nav("spotify", new Vector2(75f, -440f), Page.Spotify);
             Nav("settings", new Vector2(225f, -395f), Page.Settings);
 
-            Label(content, new Vector2(0f, -545f), new Vector2(500f, 45f), 32f, Color.white, () => CleanPlayerName(iiMenu.Core.Networking.LocalPlayer?.NickName ?? PhotonNickname()).ToUpperInvariant());
+            Label(content, new Vector2(0f, -545f), new Vector2(500f, 45f), 32f, () => TitleText, () => CleanPlayerName(iiMenu.Core.Networking.LocalPlayer?.NickName ?? PhotonNickname()).ToUpperInvariant());
         }
 
         private static string PhotonNickname() => Photon.Pun.PhotonNetwork.LocalPlayer?.NickName ?? "";
 
         private static void Nav(string icon, Vector2 position, Page target)
         {
-            Button button = Add(position, new Vector2(100f, 100f), Panel(100, 100, Fill), Panel(100, 100, Hover), () =>
+            Button button = AddPanel(position, new Vector2(100f, 100f), () =>
             {
                 page = target;
                 if (target == Page.Spotify)
                     QuickSong.EnsureInstalled(null);
             });
             button.hoverScale = 1.25f;
-            Draw(NewRect("Icon", button.rect, Vector2.zero, new Vector2(66f, 66f)), Icon(icon)).color = Color.white;
+            Draw(NewRect("Icon", button.rect, Vector2.zero, new Vector2(66f, 66f)), Icon(icon), () => TextOn(button));
         }
 
         private static void BuildBand(Func<string> title)
         {
-            Draw(NewRect("Far", content, Vector2.zero, new Vector2(1100f, 1100f)), Annulus(538f, 550f)).color = Faint;
-            Draw(NewRect("Band", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(300f, 420f)).color = Band;
-            Draw(NewRect("Inner", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(296f, 303f)).color = Color.Lerp(Pink, Color.white, 0.4f);
-            Draw(NewRect("Outer", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(414f, 420f)).color = Pink;
+            Draw(NewRect("Far", content, Vector2.zero, new Vector2(1100f, 1100f)), Annulus(538f, 550f), () => Fade(Rim, 40f / 255f));
+            Draw(NewRect("Band", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(300f, 420f), BandColor);
+            Draw(NewRect("Inner", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(296f, 303f), () => Rim);
+            Draw(NewRect("Outer", content, Vector2.zero, new Vector2(840f, 840f)), Annulus(414f, 420f), () => Rim);
 
-            Label(content, new Vector2(0f, 358f), new Vector2(520f, 50f), 34f, Color.white, title);
+            Label(content, new Vector2(0f, 358f), new Vector2(520f, 50f), 34f, () => TitleText, title);
         }
 
         private static void Back(float y) =>
@@ -453,7 +448,7 @@ namespace iiMenu.Libraries.Interface
         {
             NetPlayer player = selected;
 
-            Label(content, new Vector2(0f, 130f), new Vector2(500f, 40f), 28f, Caption, () =>
+            Label(content, new Vector2(0f, 130f), new Vector2(500f, 40f), 28f, () => Fade(BodyText, 0.85f), () =>
             {
                 VRRig rig = GetVRRigFromPlayer(player);
                 return rig == null ? "" : $"{rig.GetPlatform()}   {rig.GetFPS()} FPS   {rig.GetPing()} MS";
@@ -504,13 +499,13 @@ namespace iiMenu.Libraries.Interface
             art.material = material;
             art.texture = QuickSong.Icon;
 
-            Label(content, new Vector2(0f, 25f), new Vector2(480f, 40f), 32f, Color.white, () =>
+            Label(content, new Vector2(0f, 25f), new Vector2(480f, 40f), 32f, () => TitleText, () =>
             {
                 art.texture = QuickSong.Icon;
                 return QuickSong.Title;
             });
-            Label(content, new Vector2(0f, -15f), new Vector2(480f, 35f), 26f, Caption, () => QuickSong.Artist);
-            Label(content, new Vector2(0f, -55f), new Vector2(480f, 35f), 24f, Color.white, () => $"{Time(QuickSong.ElapsedTime)} / {Time(QuickSong.EndTime)}");
+            Label(content, new Vector2(0f, -15f), new Vector2(480f, 35f), 26f, () => Fade(BodyText, 0.85f), () => QuickSong.Artist);
+            Label(content, new Vector2(0f, -55f), new Vector2(480f, 35f), 24f, () => BodyText, () => $"{Time(QuickSong.ElapsedTime)} / {Time(QuickSong.EndTime)}");
 
             Vector2 size = new Vector2(130f, 70f);
             Card(new Vector2(-145f, -125f), size, null, () => "PREV", Important.PreviousTrack);
@@ -549,8 +544,9 @@ namespace iiMenu.Libraries.Interface
             for (int i = 0; i < Tabs.Length; i++)
             {
                 int index = i;
-                Button button = Add(new Vector2(-130f + 130f * i, 205f), new Vector2(120f, 50f), Panel(120, 50, i == tab ? Hover : Fill), Panel(120, 50, Hover), () => tab = index);
-                Label(button.rect, Vector2.zero, new Vector2(120f, 50f), 24f, Color.white, () => Tabs[index]);
+                Button button = AddPanel(new Vector2(-130f + 130f * i, 205f), new Vector2(120f, 50f), () => tab = index);
+                button.selected = i == tab;
+                Label(button.rect, Vector2.zero, new Vector2(120f, 50f), 24f, () => TextOn(button), () => Tabs[index]);
             }
 
             if (tab == 0)
@@ -603,18 +599,26 @@ namespace iiMenu.Libraries.Interface
 
         private static void Card(Vector2 position, Vector2 size, string caption, Func<string> value, Action click)
         {
-            Button button = Add(position, size, Panel((int)size.x, (int)size.y, Fill), Panel((int)size.x, (int)size.y, Hover), click);
+            Button button = AddPanel(position, size, click);
             if (caption != null)
-                Label(button.rect, new Vector2(0f, size.y * 0.2f), new Vector2(size.x - 8f, 24f), 18f, Caption, () => caption);
+                Label(button.rect, new Vector2(0f, size.y * 0.2f), new Vector2(size.x - 8f, 24f), 18f, () => Fade(TextOn(button), 0.85f), () => caption);
 
-            Label(button.rect, new Vector2(0f, caption != null ? -size.y * 0.17f : 0f), new Vector2(size.x - 6f, 34f), 26f, Color.white, value);
+            Label(button.rect, new Vector2(0f, caption != null ? -size.y * 0.17f : 0f), new Vector2(size.x - 6f, 34f), 26f, () => TextOn(button), value);
         }
 
-        private static Button Add(Vector2 position, Vector2 size, Sprite normal, Sprite hover, Action click)
+        private static Button AddPanel(Vector2 position, Vector2 size, Action click)
+        {
+            Button button = Add(position, size, Panel((int)size.x, (int)size.y), click);
+            tints.Add((button.image, () => button.lit ? Fade(Pressed, 240f / 255f) : Fade(Slice, 225f / 255f)));
+            Draw(NewRect("Edge", button.rect, Vector2.zero, size), Panel((int)size.x, (int)size.y, true), () => Edge);
+            return button;
+        }
+
+        private static Button Add(Vector2 position, Vector2 size, Sprite sprite, Action click)
         {
             RectTransform rect = NewRect("Button", content, position, size);
-            Image image = Draw(rect, normal);
-            Button button = new Button { rect = rect, size = size, image = image, normal = normal, hover = hover, click = click };
+            Image image = Draw(rect, sprite);
+            Button button = new Button { rect = rect, size = size, image = image, click = click };
             buttons.Add(button);
             return button;
         }
@@ -629,21 +633,22 @@ namespace iiMenu.Libraries.Interface
             return rect;
         }
 
-        private static Image Draw(RectTransform rect, Sprite sprite)
+        private static Image Draw(RectTransform rect, Sprite sprite, Func<Color> color = null)
         {
             Image image = rect.gameObject.AddComponent<Image>();
             image.sprite = sprite;
             image.material = material;
+            if (color != null)
+                tints.Add((image, color));
             return image;
         }
 
-        private static void Label(Transform parent, Vector2 position, Vector2 size, float fontSize, Color color, Func<string> text)
+        private static void Label(Transform parent, Vector2 position, Vector2 size, float fontSize, Func<Color> color, Func<string> text)
         {
             TextMeshProUGUI label = NewRect("Label", parent, position, size).gameObject.AddComponent<TextMeshProUGUI>();
             label.SafeSetFont(Frontend.Resources.Fonts.activeFont);
             label.SafeSetFontStyle(Frontend.Resources.Fonts.activeFontStyle);
             label.fontSize = fontSize;
-            label.color = color;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
@@ -651,7 +656,72 @@ namespace iiMenu.Libraries.Interface
             label.fontMaterial.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
 
             texts.Add((label, text));
+            tints.Add((label, color));
         }
+
+        #region Theme
+        internal static void ReadTheme()
+        {
+            Body = Read(backgroundColor, Color.black);
+            Slice = Read(buttonColors[0], Body);
+            Pressed = Apart(Read(buttonColors[1], Body), Slice, 1.7f);
+
+            Color outline = Read(OutlineMenuColor ?? buttonColors[1], Pressed);
+            Edge = Apart(outline, Slice, 1.7f);
+            Rim = Apart(outline, Body, 1.7f);
+
+            TitleText = Apart(Read(textColors[0], Color.white), Body, 3f);
+            Color text = Read(textColors[1], Color.white);
+            BodyText = Apart(text, Body, 3f);
+            SliceText = Apart(text, Slice, 3f);
+            PressedText = Apart(Read(textColors[2], Color.white), Pressed, 3f);
+        }
+
+        internal static Color Read(ExtGradient gradient, Color hidden) =>
+            gradient.transparent ? hidden : Fade(gradient.GetCurrentColor(), 1f);
+
+        internal static Color Fade(Color color, float alpha)
+        {
+            color.a = alpha;
+            return color;
+        }
+
+        /// <summary>Pushes a color toward white or black until its contrast ratio with the one behind it is at least this much.</summary>
+        internal static Color Apart(Color color, Color behind, float least)
+        {
+            float back = Luminance(behind);
+            Color end = back < 0.18f ? Color.white : Color.black;
+            Color result = color;
+            for (int i = 1; i <= 10; i++)
+            {
+                float front = Luminance(result);
+                if ((Mathf.Max(front, back) + 0.05f) / (Mathf.Min(front, back) + 0.05f) >= least)
+                    break;
+                result = Color.Lerp(color, end, i / 10f);
+            }
+            return result;
+        }
+
+        private static float Luminance(Color color)
+        {
+            color = color.linear;
+            return color.r * 0.2126f + color.g * 0.7152f + color.b * 0.0722f;
+        }
+
+        private static Color BandColor() => Fade(Body, 120f / 255f);
+
+        private static Color TextOn(Button button) => button.lit ? PressedText : SliceText;
+
+        private static void Paint()
+        {
+            ReadTheme();
+            foreach ((Graphic graphic, Func<Color> color) in tints)
+                graphic.color = color();
+
+            orbImage.color = PressedText;
+            line.startColor = line.endColor = Rim;
+        }
+        #endregion
 
         #region Sprites
         internal static Sprite Cached(string key, int width, int height, Func<float, float, Color> pixel, bool mipmaps = false)
@@ -670,9 +740,6 @@ namespace iiMenu.Libraries.Interface
             return sprites[key] = Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f));
         }
 
-        private static Sprite Empty() =>
-            Cached("empty", 4, 4, (x, y) => Color.clear);
-
         private static Sprite Disc() =>
             Cached("disc", 128, 128, (x, y) => new Color(1f, 1f, 1f, Mathf.Clamp01(64f - new Vector2(x - 64f, y - 64f).magnitude)));
 
@@ -686,8 +753,8 @@ namespace iiMenu.Libraries.Interface
             });
         }
 
-        private static Sprite Panel(int width, int height, Color fill) =>
-            Cached($"panel{width}x{height}{fill}", width, height, (x, y) =>
+        private static Sprite Panel(int width, int height, bool dashes = false) =>
+            Cached($"panel{width}x{height}{dashes}", width, height, (x, y) =>
             {
                 const float corner = 14f;
                 float dx = Mathf.Max(Mathf.Abs(x - width / 2f) - (width / 2f - corner), 0f);
@@ -695,13 +762,8 @@ namespace iiMenu.Libraries.Interface
                 float edge = corner - new Vector2(dx, dy).magnitude;
                 edge = Mathf.Min(edge, Mathf.Min(Mathf.Min(x, width - x), Mathf.Min(y, height - y)));
 
-                if (edge <= 0f)
-                    return Color.clear;
-
                 bool dash = edge < 2.5f && (int)((x + y) / 7f) % 2 == 0;
-                Color color = dash ? Border : fill;
-                color.a *= Mathf.Clamp01(edge);
-                return color;
+                return new Color(1f, 1f, 1f, dashes && !dash ? 0f : Mathf.Clamp01(edge));
             });
 
         private static Sprite Icon(string name) =>

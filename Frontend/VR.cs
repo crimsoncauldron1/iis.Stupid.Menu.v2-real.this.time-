@@ -243,6 +243,7 @@ namespace iiMenu.Frontend
             if (menuRing != null)
             {
                 Transform ring = menuRing.transform;
+                menuRing.startColor = menuRing.endColor = backgroundColor.GetCurrentColor();
                 if (ringInHand && held)
                 {
                     Transform hand = ringRight ? References.RightHand : References.LeftHand;
@@ -282,7 +283,6 @@ namespace iiMenu.Frontend
             menuRing.useWorldSpace = false;
             menuRing.loop = true;
             menuRing.startWidth = menuRing.endWidth = 0.015f;
-            menuRing.startColor = menuRing.endColor = backgroundColor.GetColor(0);
             menuRing.positionCount = points;
             for (int i = 0; i < points; i++)
             {
