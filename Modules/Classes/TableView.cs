@@ -56,7 +56,7 @@ namespace iiMenu.Modules.Classes
 
         public static Material MaterialOf(string look)
         {
-            string sheet = look[0] == '#' ? "cards" : look[0] == '%' ? "uno" : look == "town" ? "monopoly" : null;
+            string sheet = look[0] == '#' ? "cards2" : look[0] == '%' ? "uno2" : look == "town" ? "monopoly2" : null;
             if (sheet != null)
             {
                 if (!materials.TryGetValue(sheet, out Material printed) || printed == null)
