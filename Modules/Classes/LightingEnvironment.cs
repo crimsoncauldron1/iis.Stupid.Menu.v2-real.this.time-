@@ -117,6 +117,9 @@ namespace iiMenu.Modules.Classes
         private float nextRainScan;
         private readonly List<ParticleSystemRenderer> rainRenderers = new List<ParticleSystemRenderer>();
         private readonly List<ParticleSystemRenderer> snowRenderers = new List<ParticleSystemRenderer>();
+        private readonly Dictionary<ParticleSystemRenderer, TimeOfDayDependentAudio> snowWeather = new Dictionary<ParticleSystemRenderer, TimeOfDayDependentAudio>();
+        // Bit 1 is set for rain and bit 2 for snow. Matching all the names again takes longer than a whole frame.
+        private readonly Dictionary<int, int> particleKinds = new Dictionary<int, int>();
 
         private float nextSkyScan;
         private readonly List<Renderer> domes = new List<Renderer>();
@@ -142,6 +145,7 @@ namespace iiMenu.Modules.Classes
         private readonly List<Renderer> rigRenderers = new List<Renderer>();
         private float nextEmissiveScan;
         private bool scenesChanged = true;
+        private float sceneTime;
         private Renderer[] scanning = Array.Empty<Renderer>();
         private int scanned;
         private readonly List<LightingPass.EmissiveDraw> glowing = new List<LightingPass.EmissiveDraw>();
@@ -162,6 +166,23 @@ namespace iiMenu.Modules.Classes
         private readonly Plane[] frustum = new Plane[6];
         private int mirrorFails;
 
+        private struct MirrorShot
+        {
+            public Camera View;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public float Height;
+            public float Time;
+            public Matrix4x4 Matrix;
+        }
+
+        private const float MirrorMove = 0.1f;
+        private const float MirrorTurn = 4f;
+        private const float MirrorMargin = 1.15f; // room at the edges for MirrorTurn
+        private const float MirrorReach = 3f;
+        private readonly MirrorShot[] mirrorShots = new MirrorShot[MaxViews];
+        private bool mirrorDrawn;
+
         private RaycastHit floorHit;
         private float floorY;
         private bool hasFloor;
@@ -173,6 +194,7 @@ namespace iiMenu.Modules.Classes
         private sealed class RayMap : IDisposable
         {
             private const int Hits = 5;
+            private const int Parts = 4;
             private const float FadeTime = 0.3f;
 
             public readonly int Size;
@@ -196,8 +218,10 @@ namespace iiMenu.Modules.Classes
             private readonly Dictionary<int, int> counts = new Dictionary<int, int>();
             private NativeArray<RaycastCommand> commands;
             private NativeArray<RaycastHit> results;
+            private readonly RaycastCommand[] rays;
             private JobHandle handle;
             private bool running;
+            private int part; // -1 while the rays are being set up
             private float ceiling;
 
             public RayMap(int size, float width)
@@ -210,6 +234,7 @@ namespace iiMenu.Modules.Classes
                 commands = new NativeArray<RaycastCommand>(size * size, Allocator.Persistent);
                 results = new NativeArray<RaycastHit>(size * size * Hits, Allocator.Persistent);
                 hits = new RaycastHit[size * size * Hits];
+                rays = new RaycastCommand[size * size];
             }
 
             public bool Running => running;
@@ -235,18 +260,31 @@ namespace iiMenu.Modules.Classes
                 ceiling = center.y + 5f;
                 Origin = rotation * local - direction * back;
 
-                QueryParameters query = new QueryParameters(mask, false, QueryTriggerInteraction.Ignore, true);
-                Vector3 right = rotation * Vector3.right;
-                Vector3 up = rotation * Vector3.up;
-                for (int y = 0; y < Size; y++)
+                RaycastCommand ray = new RaycastCommand(Origin, direction, new QueryParameters(mask, false, QueryTriggerInteraction.Ignore, true), distance);
+                Vector3 origin = Origin;
+                work = Task.Run(() =>
                 {
-                    Vector3 row = Origin + up * (((y + 0.5f) / Size - 0.5f) * Width);
-                    for (int x = 0; x < Size; x++)
-                        commands[y * Size + x] = new RaycastCommand(row + right * (((x + 0.5f) / Size - 0.5f) * Width), direction, query, distance);
-                }
-
-                handle = RaycastCommand.ScheduleBatch(commands, results, 128, Hits);
+                    Vector3 right = rotation * Vector3.right;
+                    Vector3 up = rotation * Vector3.up;
+                    for (int y = 0; y < Size; y++)
+                    {
+                        Vector3 row = origin + up * (((y + 0.5f) / Size - 0.5f) * Width);
+                        for (int x = 0; x < Size; x++)
+                        {
+                            ray.from = row + right * (((x + 0.5f) / Size - 0.5f) * Width);
+                            rays[y * Size + x] = ray;
+                        }
+                    }
+                });
+                part = -1;
                 running = true;
+            }
+
+            // A few rays per frame, so the game's physics never have to wait long for them
+            private void CastPart()
+            {
+                int length = commands.Length / Parts;
+                handle = RaycastCommand.ScheduleBatch(commands.GetSubArray(part * length, length), results.GetSubArray(part * length * Hits, length * Hits), 64, Hits);
             }
 
             // The results are sorted out on another thread, there are too many of them for one frame
@@ -254,10 +292,25 @@ namespace iiMenu.Modules.Classes
             {
                 if (!running) return false;
 
+                if (part < 0)
+                {
+                    if (!work.IsCompleted) return false;
+                    work = null;
+                    commands.CopyFrom(rays);
+                    part = 0;
+                    CastPart();
+                    return false;
+                }
+
                 if (work == null)
                 {
                     if (!handle.IsCompleted) return false;
                     handle.Complete();
+                    if (++part < Parts)
+                    {
+                        CastPart();
+                        return false;
+                    }
                     results.CopyTo(hits);
                     HashSet<int> known = lids;
                     work = Task.Run(() => Sort(value, empty, known));
@@ -415,7 +468,9 @@ namespace iiMenu.Modules.Classes
             if (scenesChanged)
             {
                 scenesChanged = false;
+                sceneTime = Time.time;
                 nextWaterScan = 0f;
+                LightingDriver.FindRigs();
                 flows?.Refresh();
                 nextSkyScan = Mathf.Min(nextSkyScan, Time.time + 1f);
                 nextEmissiveScan = Mathf.Min(nextEmissiveScan, Time.time + 1f);
@@ -549,7 +604,7 @@ namespace iiMenu.Modules.Classes
             sunOpen = Mathf.MoveTowards(sunOpen, Mathf.InverseLerp(0.04f, 0.25f, sunShare), Time.unscaledDeltaTime);
             material.SetFloat("_SunShadow", LightingDriver.On(LightingDriver.SunShadow) * sunOpen * skyClock.LightStrength * Mathf.Lerp(1f, 0.4f, rain));
 
-            hasFloor = Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
+            hasFloor = (LightingDriver.On(LightingDriver.Fog) > 0f || LightingDriver.PlanarFloor) && Physics.Raycast(head, Vector3.down, out floorHit, 30f, mask, QueryTriggerInteraction.Ignore);
             if (hasFloor)
             {
                 floorY = floorHit.point.y;
@@ -585,7 +640,8 @@ namespace iiMenu.Modules.Classes
             List<(Bounds bounds, List<MeshRenderer> sheets)> seas = new List<(Bounds, List<MeshRenderer>)>();
             if (Time.time >= nextWaterScan)
             {
-                nextWaterScan = Time.time + 30f;
+                // Water comes with the maps, so later searches are only there for what a map adds late
+                nextWaterScan = Time.time + (Time.time - sceneTime < 20f ? 30f : 300f);
                 volumes = FindObjectsByType<WaterVolume>(FindObjectsInactive.Include, FindObjectsSortMode.None);
                 FindWaterSheets();
             }
@@ -1068,11 +1124,27 @@ namespace iiMenu.Modules.Classes
             if ((raining || LightingDriver.CustomSnow) && Time.time >= nextRainScan)
             {
                 nextRainScan = Time.time + 2f;
+                if (particleKinds.Count > 16384)
+                    particleKinds.Clear();
+                int unknown = 0;
                 foreach (ParticleSystemRenderer particles in FindObjectsByType<ParticleSystemRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 {
-                    if (raining && particles.enabled && RainName.IsMatch(particles.name) && !rainRenderers.Contains(particles))
+                    int id = particles.GetInstanceID();
+                    if (!particleKinds.TryGetValue(id, out int kind))
+                    {
+                        // The rest gets its turn in the next frames
+                        if (++unknown > 64)
+                        {
+                            nextRainScan = 0f;
+                            continue;
+                        }
+                        string particleName = particles.name;
+                        particleKinds[id] = kind = (RainName.IsMatch(particleName) ? 1 : 0) | (SnowName.IsMatch(particleName) ? 2 : 0);
+                    }
+                    if (kind == 0 || !particles.enabled) continue;
+                    if (raining && (kind & 1) != 0 && !rainRenderers.Contains(particles))
                         rainRenderers.Add(particles);
-                    if (LightingDriver.CustomSnow && particles.enabled && SnowName.IsMatch(particles.name) && !snowRenderers.Contains(particles))
+                    if (LightingDriver.CustomSnow && (kind & 2) != 0 && !snowRenderers.Contains(particles))
                         snowRenderers.Add(particles);
                 }
             }
@@ -1093,14 +1165,18 @@ namespace iiMenu.Modules.Classes
             {
                 if (particles == null) continue;
                 // The game snows in place of rain, and Enable Snow switches its weather script off
-                TimeOfDayDependentAudio weather = particles.GetComponentInParent<TimeOfDayDependentAudio>(true);
+                if (!snowWeather.TryGetValue(particles, out TimeOfDayDependentAudio weather) || weather == null)
+                    snowWeather[particles] = weather = particles.GetComponentInParent<TimeOfDayDependentAudio>(true);
                 bool replace = LightingDriver.CustomSnow && weather != null && (wet || !weather.enabled);
                 particles.enabled = !replace;
                 snowing |= replace && particles.gameObject.activeInHierarchy;
             }
 
             if (!LightingDriver.CustomSnow)
+            {
                 snowRenderers.Clear();
+                snowWeather.Clear();
+            }
 
             float dt = Time.unscaledDeltaTime;
             rain = Mathf.MoveTowards(rain, raining && here && !snowing ? 1f : 0f, dt / 4f);
@@ -1348,7 +1424,7 @@ namespace iiMenu.Modules.Classes
 
             if (scanned >= scanning.Length && Time.time >= nextEmissiveScan)
             {
-                nextEmissiveScan = Time.time + (LightingDriver.Quality > LightingDriver.QualityMax ? 30f : 15f);
+                nextEmissiveScan = Time.time + (LightingDriver.Fast ? 60f : LightingDriver.Quality > LightingDriver.QualityMax ? 30f : 15f);
                 scanning = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
                 scanned = 0;
                 found = new List<LightingPass.EmissiveDraw>();
@@ -1437,7 +1513,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
 
-            if (nearbyNext >= nearbyCount && (Time.time >= nextSlipScan || (head - slipCenter).sqrMagnitude > 8f * 8f || pass.gloss.Count == 0 && Time.time >= nextSlipScan - 8f))
+            if (nearbyNext >= nearbyCount && (Time.time >= nextSlipScan || (head - slipCenter).sqrMagnitude > 8f * 8f || pass.gloss.Count == 0 && Time.time >= nextSlipScan - (LightingDriver.Fast ? 4f : 8f)))
             {
                 nextSlipScan = Time.time + 10f;
                 slipCenter = head;
@@ -1555,6 +1631,7 @@ namespace iiMenu.Modules.Classes
             float planarFloor = LightingDriver.PlanarFloor ? LightingDriver.On(LightingDriver.Planar) : 0f;
             int slot = 0;
             int used = -1;
+            mirrorDrawn = false;
 
             if (LightingDriver.On(LightingDriver.Planar) > 0f && !LightingDriver.Fast && cameras.Count > 0)
             {
@@ -1588,14 +1665,23 @@ namespace iiMenu.Modules.Classes
                             GeometryUtility.CalculateFrustumPlanes(view, frustum);
                             if (!GeometryUtility.TestPlanesAABB(frustum, shown)) continue;
                         }
+                        if (slot + (view.stereoEnabled ? 2 : 1) > MaxViews) continue;
+                        if (!MirrorDue(view, slot, height))
+                        {
+                            Vector3 side = view.stereoEnabled ? view.transform.right * (view.stereoSeparation * 0.5f) : Vector3.zero;
+                            KeepMirror(slot++, view.transform.position - side, height);
+                            if (view.stereoEnabled)
+                                KeepMirror(slot++, view.transform.position + side, height);
+                            continue;
+                        }
+                        mirrorDrawn = true;
                         if (view.stereoEnabled)
                         {
-                            if (slot + 2 > MaxViews) continue;
                             Vector3 half = view.transform.right * (view.stereoSeparation * 0.5f);
                             RenderMirror(view, slot++, view.transform.position - half, view.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left), height, 0.4f);
                             RenderMirror(view, slot++, view.transform.position + half, view.GetStereoProjectionMatrix(Camera.StereoscopicEye.Right), height, 0.4f);
                         }
-                        else if (slot < MaxViews)
+                        else
                             RenderMirror(view, slot++, view.transform.position, view.projectionMatrix, height, 0.5f);
                     }
                 }
@@ -1627,7 +1713,12 @@ namespace iiMenu.Modules.Classes
             }
 
             bool ready = probeSide >= 6;
+            bool seen = pass.reflecting;
+            pass.reflecting = false;
+            if (ready && !seen && LightingDriver.Fast) return;
             if (ready && Time.unscaledTime < nextProbe) return;
+            // Not in the same frame as a mirror if that can be helped
+            if (LightingDriver.PlanarRate > 0 && mirrorDrawn && Time.unscaledTime < nextProbe + 0.1f) return;
             // With all sides taken there is nothing to redo until the player has moved on or the light has changed
             if (probeSide == 6 && (cameras[0].transform.position - probe.transform.position).sqrMagnitude < (LightingDriver.Fast ? (water.Count > 0 && water[0].SqrDistance(probe.transform.position) < 400f ? 16f : 64f) : 0.25f) &&
                 Time.unscaledTime - probeTime < (LightingDriver.Fast ? 30f : 2f)) return;
@@ -1682,6 +1773,29 @@ namespace iiMenu.Modules.Classes
         private float ReflectionRange(float far, float high, float medium) =>
             !pass.sky || LightingDriver.Quality == LightingDriver.QualityMax ? far : Mathf.Min(far, LightingDriver.Quality == LightingDriver.QualityHigh ? high : medium);
 
+        // Both eyes of a view are always drawn together. Large movements do not wait, so the older picture never runs out at the edges.
+        private bool MirrorDue(Camera view, int slot, float height)
+        {
+            int rate = LightingDriver.PlanarRate;
+            if (rate <= 0) return true;
+
+            MirrorShot shot = mirrorShots[view.stereoEnabled ? slot + 1 : slot];
+            if (shot.View != view || Mathf.Abs(shot.Height - height) > 0.01f || (view.transform.position - shot.Position).sqrMagnitude > MirrorMove * MirrorMove ||
+                Quaternion.Angle(view.transform.rotation, shot.Rotation) > MirrorTurn) return true;
+
+            // Another view that was drawn in this frame goes first
+            return Time.unscaledTime - shot.Time + Time.unscaledDeltaTime * 0.5f >= (mirrorDrawn ? 2f : 1f) / rate;
+        }
+
+        // The picture stays where it was taken. What it shows is taken to be MirrorReach times as far away as the water, so it hardly slides when the eye moves.
+        private void KeepMirror(int slot, Vector3 eye, float height)
+        {
+            Matrix4x4 spread = Matrix4x4.Scale(Vector3.one * MirrorReach);
+            spread.SetColumn(3, new Vector4(eye.x, 2f * height - eye.y, eye.z, 0f) * (1f - MirrorReach) + new Vector4(0f, 0f, 0f, 1f));
+            mirrorEyes[slot] = new Vector4(eye.x, eye.y, eye.z, 1f);
+            mirrorMatrices[slot] = mirrorShots[slot].Matrix * spread;
+        }
+
         private void RenderMirror(Camera view, int slot, Vector3 eye, Matrix4x4 projection, float height, float scale)
         {
             if (mirror == null)
@@ -1698,6 +1812,11 @@ namespace iiMenu.Modules.Classes
             }
 
             scale *= LightingDriver.Quality == LightingDriver.QualityMax ? 1.6f : LightingDriver.Quality == LightingDriver.QualityMedium ? 0.6f : 1f;
+            if (LightingDriver.PlanarRate > 0)
+            {
+                scale *= MirrorMargin;
+                projection = Matrix4x4.Scale(new Vector3(1f / MirrorMargin, 1f / MirrorMargin, 1f)) * projection;
+            }
             int tall = Mathf.Clamp((int)(view.pixelHeight * scale), 128, LightingDriver.Quality == LightingDriver.QualityMax ? 1440 : 900);
             int wide = Mathf.Clamp((int)(tall * (view.pixelWidth / (float)Mathf.Max(1, view.pixelHeight))), 128, LightingDriver.Quality == LightingDriver.QualityMax ? 2560 : 1600);
             RenderTexture texture = mirrorTextures[slot];
@@ -1756,6 +1875,7 @@ namespace iiMenu.Modules.Classes
 
             mirrorEyes[slot] = new Vector4(eye.x, eye.y, eye.z, 1f);
             mirrorMatrices[slot] = projection * look;
+            mirrorShots[slot] = new MirrorShot { View = view, Position = view.transform.position, Rotation = rotation, Height = height, Time = Time.unscaledTime, Matrix = mirrorMatrices[slot] };
             material.SetTexture(mirrorNames[slot], texture);
         }
 

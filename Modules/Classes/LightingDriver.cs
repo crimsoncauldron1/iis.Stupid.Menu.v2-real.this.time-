@@ -88,6 +88,7 @@ namespace iiMenu.Modules.Classes
         public static float SlipReflection = 0.5f;
         public static float Planar = 0.8f;
         public static bool PlanarFloor;
+        public static int PlanarRate;
         public static float Caustics = 0.6f;
         public static bool WaterParticles = true;
         /// <summary>Drops of each splash, drops along the shore, and puffs of mist.</summary>
@@ -108,6 +109,7 @@ namespace iiMenu.Modules.Classes
         public static string Sky = LightingEnvironment.SkyOff;
         public static LightingSkyType SkyType;
         public static int SkyRate;
+        public static int EffectRate;
         public static float SkyRotation;
         public static float SkyExposure = 1f;
         public static float Moonlight = 1f;
@@ -433,6 +435,8 @@ namespace iiMenu.Modules.Classes
             material.SetFloat("_MotionPlayers", MotionPlayers ? 1f : 0f);
 
             pass.viewMode = ViewMode;
+            pass.effectRate = EffectRate;
+            pass.ClearHistories();
             pass.skyRate = SkyRate;
             if (SkyRate > 0)
                 pass.skyMap?.Reset();
@@ -478,17 +482,21 @@ namespace iiMenu.Modules.Classes
             features.Add(pass);
         }
 
-        // Players are looked up every time. Any other rigs, like the menu's own copies, take a slow search that runs less often.
+        internal static void FindRigs() => nextFullScan = Time.unscaledTime + 2f;
+
+        // Players are looked up every time. Any other rigs take a search through every script in the game, so that only happens after a map was loaded.
         internal static IEnumerable<VRRig> AllRigs()
         {
             if (Time.unscaledTime >= nextFullScan)
             {
-                nextFullScan = Time.unscaledTime + 10f;
+                nextFullScan = float.PositiveInfinity;
                 known.Clear();
                 known.UnionWith(FindObjectsByType<VRRig>(FindObjectsInactive.Include, FindObjectsSortMode.None));
             }
             known.RemoveWhere(rig => rig == null);
-            known.UnionWith(Players.ActiveRigs);
+            known.UnionWith(Players.SeenRigs);
+            if (Frontend.Settings.GhostRig != null)
+                known.Add(Frontend.Settings.GhostRig);
             return known.Where(rig => rig.isActiveAndEnabled);
         }
 
@@ -496,7 +504,7 @@ namespace iiMenu.Modules.Classes
         {
             if (destroyed || material == null)
                 return;
-            if (ShadowStrength <= 0f && SunShadow <= 0f && Subsurface <= 0f && Rim <= 0f && MotionBlur <= 0f)
+            if (ShadowStrength <= 0f && SunShadow <= 0f && Subsurface <= 0f && Rim <= 0f && MotionBlur <= 0f && EffectRate == 0)
                 return;
 
             if (Time.unscaledTime >= nextRigScan)

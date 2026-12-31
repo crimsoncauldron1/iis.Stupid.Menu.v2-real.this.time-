@@ -63,6 +63,10 @@ namespace iiMenu.Modules.Classes
             public const int NearPlayers = 45;
             public const int Plain = 47;
             public const int WaterSpray = 52;
+            public const int Dry = 55;
+            public const int Fast = 57;
+            public const int Bare = 59;
+            public const int PlainWeather = 61;
         }
 
         public const int PassBakedEdges = 24;
@@ -90,6 +94,7 @@ namespace iiMenu.Modules.Classes
         public bool smallSparkle;
         public bool ownWater;
         public bool waterSeen; // some water is in view of the camera being drawn
+        public bool reflecting; // something that reflects was in view since this was last set to false
         public int sprayDrops; // 0 without water particles
         public bool playerMask;
         public bool sky;
@@ -98,6 +103,8 @@ namespace iiMenu.Modules.Classes
         public bool excludeOverlay;
         public float skyRate; // how often a second the clouds are drawn again in VR, 0 is every frame
         public LightingSkyMap skyMap;
+        public float effectRate; // how often a second ambient occlusion, fog, rays and bounced light are drawn again, 0 is every frame
+        private readonly Dictionary<long, LightingHistory> histories = new Dictionary<long, LightingHistory>();
         public Camera planarCamera;
         public Camera probeCamera;
         // Small map cameras that look fine without the effects
@@ -237,6 +244,32 @@ namespace iiMenu.Modules.Classes
                 SetHidden(draw, false);
             skyMap?.Dispose();
             skyMap = null;
+            ClearHistories();
+        }
+
+        /// <summary>Frees the kept results, so everything gets drawn again.</summary>
+        public void ClearHistories()
+        {
+            foreach (LightingHistory history in histories.Values)
+                history.Dispose();
+            histories.Clear();
+        }
+
+        private static long Key(UniversalCameraData camera) =>
+            ((long)camera.camera.GetInstanceID() << 2) | (uint)(camera.xr != null && camera.xr.enabled ? camera.xr.multipassId + 1 : 0);
+
+        private LightingHistory History(UniversalCameraData camera)
+        {
+            long key = Key(camera);
+            if (histories.TryGetValue(key, out LightingHistory history))
+                return history;
+
+            foreach (long old in histories.Where(pair => pair.Value.LastFrame < Time.frameCount - 60).Select(pair => pair.Key).ToArray())
+            {
+                histories[old].Dispose();
+                histories.Remove(old);
+            }
+            return histories[key] = new LightingHistory();
         }
 
         private sealed class OverlayPass : ScriptableRenderPass
@@ -314,7 +347,10 @@ namespace iiMenu.Modules.Classes
             public static readonly int FlareAmount = Shader.PropertyToID("_Flare");
             public static readonly int PlayerShadow = Shader.PropertyToID("_LightingPlayerShadow");
             public static readonly int PlayerLight = Shader.PropertyToID("_LightingPlayerLight");
-            public static readonly int[] Extras = new[] { "_Rain", "_LensRain", "_Snow", "_MotionBlur", "_NormalMap", "_RoughnessMap",
+            public static readonly int Split = Shader.PropertyToID("_Split");
+            public static readonly int Quality = Shader.PropertyToID("_Quality");
+            public static readonly int Planar = Shader.PropertyToID("_Planar");
+            public static readonly int[] Extras = new[] { "_LensRain", "_MotionBlur", "_NormalMap", "_RoughnessMap",
                 "_Sharpness", "_MapSaturation", "_ToneMap", "_PlanarFloor", "_Reflection" }.Select(Shader.PropertyToID).ToArray();
             public static readonly int Occlusion = Shader.PropertyToID("_LightingOcclusion");
             public static readonly int Volume = Shader.PropertyToID("_LightingVolume");
@@ -462,8 +498,7 @@ namespace iiMenu.Modules.Classes
                 public readonly Vector2Int[] BloomSize = new Vector2Int[BloomLevels];
                 public readonly Matrix4x4[] Current = new Matrix4x4[2];
                 public readonly Matrix4x4[] Previous = new Matrix4x4[2];
-                public readonly Plane[] LeftPlanes = new Plane[6];
-                public readonly Plane[] RightPlanes = new Plane[6];
+                public readonly List<GlossDraw> Shiny = new List<GlossDraw>();
                 public Vector2Int Size;
                 public Vector2Int Half;
                 public Vector2Int Middle;
@@ -476,7 +511,8 @@ namespace iiMenu.Modules.Classes
                 public bool UseWeather;
                 public bool UseRelief;
                 public bool UseFlare;
-                public bool Plain;
+                public int Composite;
+                public int Split; // water (1) and shiny surfaces (2) that are drawn on their own
                 public bool UseVolume;
                 public bool UseBloom;
                 public bool UseEmissive;
@@ -487,9 +523,13 @@ namespace iiMenu.Modules.Classes
                 public bool UseWater;
                 public int SprayDrops;
                 public bool UseSparkle;
+                public LightingHistory History;
+                public int ReusePass;
             }
 
             private static readonly ShaderTagId realNormals = new ShaderTagId("RealNormals");
+            private readonly Plane[] leftPlanes = new Plane[6];
+            private readonly Plane[] rightPlanes = new Plane[6];
 
             public EffectsPass(LightingPass owner)
             {
@@ -530,13 +570,11 @@ namespace iiMenu.Modules.Classes
                 data.UseBloom = owner.bloom;
                 data.UseEmissive = owner.bloom && owner.emissiveMask && owner.emissive.Count > 0;
                 data.UsePlayers = owner.playerMask;
-                data.UseGloss = owner.gloss.Count > 0;
+                FindShiny(camera, data);
+                data.UseGloss = data.Shiny.Count > 0;
                 data.UseWater = owner.ownWater && owner.waterSeen && owner.water.Count > 0;
                 data.SprayDrops = data.UseWater ? owner.sprayDrops : 0;
                 data.UseSparkle = owner.sparkle;
-                data.Plain = true;
-                foreach (int extra in Ids.Extras)
-                    data.Plain &= owner.material.GetFloat(extra) == 0f;
                 data.UseBounce = owner.material.GetFloat(Ids.BounceAmount) > 0f;
                 data.UseDefocus = owner.material.GetFloat(Ids.BlurAmount) > 0f;
                 data.UseWeather = owner.material.GetFloat(Ids.RainAmount) > 0f || owner.material.GetFloat(Ids.SnowAmount) > 0f;
@@ -544,6 +582,8 @@ namespace iiMenu.Modules.Classes
                 // The bumps and shine of Realistic Textures, for the effects that depend on them
                 data.UseReal = RealisticTextures.Ready && (data.UseRelief || new[] { Ids.Reflection, Ids.RainAmount, Ids.RoughnessAmount }.Any(id => owner.material.GetFloat(id) > 0f));
                 data.UseFlare = owner.material.GetFloat(Ids.FlareAmount) > 0f;
+                PickComposite(data);
+                owner.reflecting |= data.UseGloss || owner.waterSeen;
                 data.Size = new Vector2Int(descriptor.width, descriptor.height);
                 data.Middle = new Vector2Int(Mathf.Max(1, data.Size.x / 2), Mathf.Max(1, data.Size.y / 2));
                 data.Quarter = new Vector2Int(Mathf.Max(1, data.Size.x / 4), Mathf.Max(1, data.Size.y / 4));
@@ -643,9 +683,6 @@ namespace iiMenu.Modules.Classes
 
                 if (data.UseGloss)
                 {
-                    GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix() * camera.GetViewMatrix(), data.LeftPlanes);
-                    if (data.Stereo)
-                        GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix(1) * camera.GetViewMatrix(1), data.RightPlanes);
                     data.Gloss = Texture(graph, descriptor, data.Size, GraphicsFormat.R8_UNorm, "_LightingGlossMask");
                     builder.UseTexture(data.Gloss, AccessFlags.ReadWrite);
                 }
@@ -684,9 +721,73 @@ namespace iiMenu.Modules.Classes
                 if (owner.motionBlur)
                     TrackMotion(camera, data);
 
+                data.ReusePass = owner.effectRate > 0f ? owner.material.FindPass("ReuseOcclusion") : -1;
+                data.History = data.ReusePass >= 0 && (data.UseOcclusion || data.UseBounce) ? owner.History(camera) : null;
+                if (data.History != null)
+                {
+                    if (data.UseOcclusion)
+                        data.History.Allocate(LightingHistory.Occlusion, descriptor, data.Half, half4);
+                    if (data.UseVolume)
+                    {
+                        data.History.Allocate(LightingHistory.Volume, descriptor, data.Half, half4);
+                        data.History.Allocate(LightingHistory.VolumeDepth, descriptor, data.Half, GraphicsFormat.R32_SFloat);
+                    }
+                    if (data.UseBounce)
+                        data.History.Allocate(LightingHistory.Bounce, descriptor, data.Quarter, half4);
+                    data.History.Pick(camera, data.Stereo, owner.effectRate, data.UseOcclusion, data.UseVolume, data.UseBounce);
+                }
+
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((Data pass, UnsafeGraphContext context) => Render(CommandBufferHelpers.GetNativeCommandBuffer(context.cmd), pass));
+            }
+
+            private void FindShiny(UniversalCameraData camera, Data data)
+            {
+                data.Shiny.Clear();
+                if (owner.gloss.Count == 0)
+                    return;
+
+                GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix() * camera.GetViewMatrix(), leftPlanes);
+                if (data.Stereo)
+                    GeometryUtility.CalculateFrustumPlanes(camera.GetProjectionMatrix(1) * camera.GetViewMatrix(1), rightPlanes);
+                foreach (GlossDraw draw in owner.gloss)
+                {
+                    if (draw.Mesh != null && (GeometryUtility.TestPlanesAABB(leftPlanes, draw.Bounds) || (data.Stereo && GeometryUtility.TestPlanesAABB(rightPlanes, draw.Bounds))))
+                        data.Shiny.Add(draw);
+                }
+            }
+
+            // Code for effects that are off or out of view slows every pixel down, so the smallest pass that still has everything is used
+            private void PickComposite(Data data)
+            {
+                Material material = owner.material;
+                data.Split = 0;
+                data.Composite = Pass.Composite;
+                foreach (int extra in Ids.Extras)
+                {
+                    if (material.GetFloat(extra) != 0f)
+                        return;
+                }
+
+                bool small = !data.UseBounce && !data.UseDefocus;
+                bool snowOnly = small && material.GetFloat(Ids.RainAmount) <= 0f && material.GetFloat(Ids.Quality) > 0f;
+                bool known = material.passCount > Pass.PlainWeather + 1;
+                if (data.UseWeather && !(known && snowOnly))
+                {
+                    if (known)
+                        data.Composite = Pass.PlainWeather;
+                    return;
+                }
+
+                data.Composite = Pass.Plain;
+                // Under water there is no mask that tells where the water is
+                if (!known || (!data.UseWater && owner.waterSeen && material.GetFloat(Ids.Planar) > 0f))
+                    return;
+
+                data.Split = (data.UseWater ? 1 : 0) + (data.UseGloss ? 2 : 0);
+                bool bare = !data.UseOcclusion && !data.UseBloom && !data.UseSparkle && !data.UseFlare;
+                data.Composite = !small ? Pass.Dry : bare && !data.UseWeather ? Pass.Bare : Pass.Fast;
             }
 
             private void TrackMotion(UniversalCameraData camera, Data data)
@@ -698,7 +799,7 @@ namespace iiMenu.Modules.Classes
                     data.Current[i] = camera.GetProjectionMatrix(view) * camera.GetViewMatrix(view);
                 }
 
-                long key = ((long)camera.camera.GetInstanceID() << 2) | (uint)(camera.xr != null && camera.xr.enabled ? camera.xr.multipassId + 1 : 0);
+                long key = Key(camera);
                 if (!history.TryGetValue(key, out Matrix4x4[] previous))
                 {
                     if (history.Count > 16)
@@ -742,6 +843,21 @@ namespace iiMenu.Modules.Classes
                 cmd.DrawProcedural(Matrix4x4.identity, material, pass + (stereo ? 1 : 0), MeshTopology.Triangles, 3, 1, block);
             }
 
+            // Draws an effect, or moves its last result to the current view when it is not its turn
+            private void DrawSlow(CommandBuffer cmd, Material material, Data data, int effect, int pass, RTHandle target, int id)
+            {
+                LightingHistory kept = data.History;
+                if (kept != null && kept.Fresh(effect))
+                    target = kept[effect];
+                else if (kept != null)
+                {
+                    kept.Bind(cmd, effect);
+                    pass = data.ReusePass + effect * 2;
+                }
+                Draw(cmd, material, pass, data.Stereo, data.Source, target, block);
+                cmd.SetGlobalTexture(id, target);
+            }
+
             private void Render(CommandBuffer cmd, Data data)
             {
                 Material material = owner.material;
@@ -757,8 +873,9 @@ namespace iiMenu.Modules.Classes
 
                 if (data.UseOcclusion || data.UseBounce)
                 {
-                    Draw(cmd, material, Pass.SmallDepth, data.Stereo, data.Source, data.SmallDepth, block);
-                    cmd.SetGlobalTexture(Ids.SmallDepth, data.SmallDepth);
+                    RTHandle depth = data.History != null && data.History.Fresh(LightingHistory.Volume) ? data.History[LightingHistory.VolumeDepth] : data.SmallDepth;
+                    Draw(cmd, material, Pass.SmallDepth, data.Stereo, data.Source, depth, block);
+                    cmd.SetGlobalTexture(Ids.SmallDepth, depth);
                 }
 
                 DrawTwo(cmd, material, Pass.NearPlayers, data.Stereo, data.PlayerShadow, data.PlayerLight);
@@ -766,15 +883,11 @@ namespace iiMenu.Modules.Classes
                 cmd.SetGlobalTexture(Ids.PlayerLight, data.PlayerLight);
 
                 if (data.UseOcclusion)
-                {
-                    Draw(cmd, material, Pass.Occlusion, data.Stereo, data.Source, data.Occlusion, block);
-                    cmd.SetGlobalTexture(Ids.Occlusion, data.Occlusion);
-                }
+                    DrawSlow(cmd, material, data, LightingHistory.Occlusion, Pass.Occlusion, data.Occlusion, Ids.Occlusion);
 
                 if (data.UseVolume)
                 {
-                    Draw(cmd, material, Pass.Volume, data.Stereo, data.Source, data.Volume, block);
-                    cmd.SetGlobalTexture(Ids.Volume, data.Volume);
+                    DrawSlow(cmd, material, data, LightingHistory.Volume, Pass.Volume, data.Volume, Ids.Volume);
                     BlurBoth(cmd, material, data, Vector2.right, data.OcclusionBlurred, data.VolumeBlurred);
                     BlurBoth(cmd, material, data, Vector2.up, data.Occlusion, data.Volume);
                 }
@@ -808,9 +921,8 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalVector(Ids.HalfTexel, Texel(data.Size));
                     cmd.SetGlobalFloat(Ids.MaskExact, 1f);
                     CoreUtils.SetRenderTarget(cmd, data.Gloss, ClearFlag.Color, Color.clear);
-                    foreach (GlossDraw draw in owner.gloss)
+                    foreach (GlossDraw draw in data.Shiny)
                     {
-                        if (draw.Mesh == null || (!GeometryUtility.TestPlanesAABB(data.LeftPlanes, draw.Bounds) && !(data.Stereo && GeometryUtility.TestPlanesAABB(data.RightPlanes, draw.Bounds)))) continue;
                         cmd.SetGlobalFloat(Ids.MaskValue, draw.Gloss);
                         cmd.DrawMesh(draw.Mesh, draw.Matrix, material, draw.Submesh, Pass.EmissiveMask + (data.Stereo ? 1 : 0));
                     }
@@ -829,10 +941,7 @@ namespace iiMenu.Modules.Classes
                 }
 
                 if (data.UseBounce)
-                {
-                    Draw(cmd, material, Pass.Bounce, data.Stereo, data.Source, data.Bounce, block);
-                    cmd.SetGlobalTexture(Ids.BounceTex, data.Bounce);
-                }
+                    DrawSlow(cmd, material, data, LightingHistory.Bounce, Pass.Bounce, data.Bounce, Ids.BounceTex);
 
                 if (data.UseDefocus)
                 {
@@ -907,7 +1016,10 @@ namespace iiMenu.Modules.Classes
                     cmd.SetGlobalMatrixArray(Ids.PreviousVP, data.Previous);
                 }
 
-                Draw(cmd, material, data.Plain ? Pass.Plain : Pass.Composite, data.Stereo, data.Source, data.Target, block);
+                cmd.SetGlobalFloat(Ids.Split, data.Split);
+                Draw(cmd, material, data.Composite, data.Stereo, data.Source, data.Target, block);
+                if (data.Split > 0)
+                    Draw(cmd, material, Pass.Plain, data.Stereo, data.Source, data.Target, block);
 
                 if (data.SprayDrops > 0)
                     cmd.DrawProcedural(Matrix4x4.identity, material, Pass.WaterSpray + (data.Stereo ? 1 : 0), MeshTopology.Triangles, data.SprayDrops * 6, 1);
