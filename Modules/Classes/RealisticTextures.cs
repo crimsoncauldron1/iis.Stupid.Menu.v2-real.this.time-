@@ -139,6 +139,7 @@ namespace iiMenu.Modules.Classes
         {
             public Material Material;
             public Shader Shader;
+            public bool Simple;
             public string[] Keywords;
             public int Queue;
             public Texture Atlas;
@@ -206,7 +207,8 @@ namespace iiMenu.Modules.Classes
         private List<Use> uses = new List<Use>(), found = new List<Use>();
         private int counted;
         private bool scanning, scanned;
-        private float nextScan, nextProgress, busyUntil, nextPace, nextMost;
+        private float nextScan, nextProgress, busyUntil, doneUntil, nextPace, nextMost;
+        private bool showing, finished;
         private int pace = 1, mostPace = 8;
 
         private readonly Queue<Action> work = new Queue<Action>();
@@ -244,7 +246,7 @@ namespace iiMenu.Modules.Classes
         {
             active = this;
             folder ??= Task.Run(FindSaved);
-            ready = scanning = scanned = false;
+            ready = scanning = scanned = showing = finished = false;
             work.Clear();
             work.Enqueue(() => mapShader = LoadAsset<Shader>("RealisticMap"));
             work.Enqueue(() =>
@@ -281,7 +283,7 @@ namespace iiMenu.Modules.Classes
 
         private void OnDisable()
         {
-            Notifications.information.Remove("Textures");
+            Notifications.information.Remove(ProgressName);
             SceneManager.sceneLoaded -= OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering -= OnCamera;
             foreach (Swapped swapped in materials.Values)
@@ -406,6 +408,7 @@ namespace iiMenu.Modules.Classes
             {
                 (uses, found) = (found, uses);
                 scanning = false;
+                ShowNew();
                 if (!scanned) busyUntil = Time.unscaledTime + 5f;
                 scanned = true;
                 counted = 0;
@@ -446,11 +449,12 @@ namespace iiMenu.Modules.Classes
             nextPace = now + 0.3f;
         }
 
+        private const string ProgressName = "Realistic Textures";
         private void ShowProgress()
         {
             if (baking != null || work.Count > 0) busyUntil = Time.unscaledTime + 5f;
             if (Time.unscaledTime < nextProgress) return;
-            nextProgress = Time.unscaledTime + 1f;
+            nextProgress = Time.unscaledTime + 0.25f;
             int done = 0, all = 0;
             foreach (Slot slot in slots.Values)
             {
@@ -459,8 +463,25 @@ namespace iiMenu.Modules.Classes
                 if (slot.Near >= 0 || slot.Far >= 0) done++;
             }
             // Once memory is full some never get a texture, so also stop when nothing is being made
-            if (scanned && (done == all || Time.unscaledTime > busyUntil)) Notifications.information.Remove("Textures");
-            else Notifications.information["Textures"] = scanned ? $"{done} of {all}" : "Looking at the map";
+            if (!scanned || done < all && Time.unscaledTime <= busyUntil)
+            {
+                // A few new ones while walking are not worth a message
+                showing |= !finished || all - done >= 5;
+                if (showing)
+                {
+                    Notifications.information[ProgressName] = scanned ? $"{done} of {all} loaded" : "finding what to replace";
+                    return;
+                }
+            }
+            else if (showing)
+            {
+                showing = false;
+                finished = true;
+                doneUntil = Time.unscaledTime + 5f;
+                Logs.Log($"Realistic Textures: {done} of {all} textures loaded, {materials.Values.Count(swapped => swapped.Material != null && swapped.Material.shader == mapShader)} of {materials.Count} materials use them");
+                Notifications.information[ProgressName] = done == all ? $"done, all {all} loaded" : $"done, {done} loaded, {all - done} kept the normal look";
+            }
+            if (Time.unscaledTime > doneUntil) Notifications.information.Remove(ProgressName);
         }
 
         private static Bounds Turned(Matrix4x4 turn, Vector3 low, Vector3 high)
@@ -498,7 +519,8 @@ namespace iiMenu.Modules.Classes
             {
                 Material material = shared[i];
                 if (material == null || ignored.Contains(material)) continue;
-                if (!materials.TryGetValue(material, out Swapped swapped) || (material.shader != mapShader && material.shader != swapped.Shader))
+                // A map that unloads and comes back has the same materials, but with the game's look again
+                if (!materials.TryGetValue(material, out Swapped swapped) || swapped.Material == null || material.shader != (swapped.Simple ? mapShader : swapped.Shader))
                 {
                     if (renderer.GetComponentInParent<VRRig>() != null) continue;
                     swapped = Swap(material);
@@ -510,6 +532,11 @@ namespace iiMenu.Modules.Classes
                 }
 
                 Atlas atlas = atlases[swapped.Atlas];
+                if (atlas.Texture == null)
+                {
+                    if (!(material.GetTexture("_BaseMap_Atlas") is Texture2DArray back) || back != swapped.Atlas) continue;
+                    atlas.Texture = back;
+                }
                 if (swapped.Keywords.Contains(MeshSliceKeyword))
                 {
                     MeshFilter filter = renderer.GetComponent<MeshFilter>();
@@ -549,6 +576,8 @@ namespace iiMenu.Modules.Classes
                 atlases[texture] = atlas = new Atlas { Texture = texture, Start = lookupUsed };
                 lookupUsed += texture.depth;
             }
+            swapped.Simple = simple;
+            materials.Remove(material);
             materials[material] = swapped;
             if (!simple) return swapped;
 
@@ -581,7 +610,7 @@ namespace iiMenu.Modules.Classes
         private void ShowOld(Swapped swapped)
         {
             if (swapped.Given == null || swapped.Material == null || swapped.Material.shader != swapped.Shader || swapped.Material.GetTexture("_BaseMap_Atlas") != swapped.Given) return;
-            swapped.Material.SetTexture("_BaseMap_Atlas", swapped.Atlas);
+            swapped.Material.SetTexture("_BaseMap_Atlas", atlases[swapped.Atlas].Texture);
             swapped.Material.SetFloat("_BaseMap_AtlasSlice", swapped.Slice);
             swapped.Given = null;
         }
