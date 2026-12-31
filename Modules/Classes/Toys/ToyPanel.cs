@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/ToyPanel.cs
+ * ii's Stupid Menu  Modules/Classes/Toys/ToyPanel.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -48,6 +48,9 @@ namespace iiMenu.Modules.Classes
         private readonly bool[] armed = new bool[2], touching = new bool[2], began = new bool[2];
         private readonly Vector2[] spots = new Vector2[2];
         private float pressAt, colorAt;
+
+        public float volume = 1f;
+        public bool vibrate = true;
 
         public readonly RectTransform root;
         public readonly Vector2 size;
@@ -197,8 +200,10 @@ namespace iiMenu.Modules.Classes
                 pressAt = Time.unscaledTime + 0.12f;
                 key.flash = Time.unscaledTime + 0.15f;
                 colorAt = 0f;
-                ToyPlayer.Vibrate(left, 0.7f, 0.04f);
-                ToyWorld.Play("click", root.position, 0.4f, 1.4f);
+                if (vibrate)
+                    ToyPlayer.Vibrate(left, 0.7f, 0.04f);
+                if (volume > 0f)
+                    ToyWorld.Play("click", root.position, 0.4f * volume, 1.4f);
                 key.press();
                 return;
             }
@@ -224,7 +229,9 @@ namespace iiMenu.Modules.Classes
         private float startScale;
 
         public float smallest = 1f, biggest = 1f;
+        public bool vibrate = true;
         public Vector3 center, half;
+        public Func<int, bool> blocked;
         public Vector3 Velocity { get; private set; }
         public int Hand => first;
 
@@ -235,10 +242,11 @@ namespace iiMenu.Modules.Classes
                 bool grip = ToyPlayer.Grip(i == 0);
                 if (held[i] && (!grip || !allowed))
                     Let(i);
-                else if (allowed && grip && !had[i] && !Busy[i] && Reaches(item, i))
+                else if (allowed && grip && !had[i] && !Busy[i] && Reaches(item, i) && !(blocked != null && blocked(i)))
                 {
                     held[i] = Busy[i] = true;
-                    ToyPlayer.Vibrate(i == 0, 0.5f, 0.05f);
+                    if (vibrate)
+                        ToyPlayer.Vibrate(i == 0, 0.5f, 0.05f);
                 }
                 had[i] = grip;
             }
@@ -290,6 +298,9 @@ namespace iiMenu.Modules.Classes
             last = position;
             item.SetPositionAndRotation(position + rotation * offset, rotation * turn);
         }
+
+        /// <summary>Puts the item in this place in the hand that holds it.</summary>
+        public void Hold(Vector3 offset, Quaternion turn) => (this.offset, this.turn) = (offset, turn);
 
         private bool Reaches(Transform item, int hand)
         {

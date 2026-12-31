@@ -1,5 +1,5 @@
 /*
- * ii's Stupid Menu  Modules/Classes/ToyPlayer.cs
+ * ii's Stupid Menu  Modules/Classes/Toys/ToyPlayer.cs
  * A mod menu for Gorilla Tag with over 2000+ mods
  *
  * Copyright (C) 2026  Goldentrophy Software
@@ -26,6 +26,7 @@ using iiMenu.Libraries.Core;
 using iiMenu.Libraries.Interface;
 using iiMenu.Libraries.QuickSongWS;
 using iiMenu.Modules.Categories;
+using Photon.Pun;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -131,6 +132,32 @@ namespace iiMenu.Modules.Classes
                 Manager.Toggle(mod);
         }
 
+        /// <summary>The same as pressing the arrows of a setting in the menu, so it is saved too.</summary>
+        public static void Cycle(string setting, bool up) => Manager.GetIndex(setting)?.cycleValue?.Invoke(up);
+
+        /// <summary>The time of day the game has right now, or an empty text when it has none.</summary>
+        public static string TimeOfDay(out bool raining)
+        {
+            BetterDayNightManager clock = ManagerRegistry.BetterDayNightManager;
+            raining = clock != null && clock.CurrentWeather() == BetterDayNightManager.WeatherType.Raining;
+            return clock == null ? "" : clock.currentTimeOfDay ?? "";
+        }
+
+        /// <summary>False when you are not in a room.</summary>
+        public static bool Room(out string code, out string region, out int people, out int most, out int ping)
+        {
+            code = region = "";
+            people = most = ping = 0;
+            if (!ManagerRegistry.NetworkSystem.InRoom || !PhotonNetwork.InRoom)
+                return false;
+            code = PhotonNetwork.CurrentRoom.Name ?? "";
+            region = PhotonNetwork.CloudRegion ?? "";
+            people = PhotonNetwork.CurrentRoom.PlayerCount;
+            most = PhotonNetwork.CurrentRoom.MaxPlayers;
+            ping = PhotonNetwork.GetPing();
+            return true;
+        }
+
         #region Music
 
         private static bool startedMusic;
@@ -222,11 +249,11 @@ namespace iiMenu.Modules.Classes
             Object.Destroy(camera.gameObject);
         }
 
-        public static void StyleText(TMP_Text text, string content)
+        public static void StyleText(TMP_Text text, string content, bool translateText = true)
         {
             text.SafeSetFont(activeFont);
             text.SafeSetFontStyle(activeFontStyle);
-            text.SafeSetText(Strings.FollowMenuSettings(content));
+            text.SafeSetText(Strings.FollowMenuSettings(content, translateText));
             FollowMenuSettings(text);
         }
     }
