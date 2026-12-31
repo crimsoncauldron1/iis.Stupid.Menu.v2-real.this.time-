@@ -1,0 +1,17 @@
+Every sound here is made from real recordings that were cut, layered, repitched and leveled for the menu.
+The freesound.org recordings come from the FSD50K dataset (Fonseca, Favory, Pons, Font, Serra, https://zenodo.org/records/4060432, CC BY 4.0).
+CC0: https://creativecommons.org/publicdomain/zero/1.0/  CC BY: https://creativecommons.org/licenses/by/3.0/ or /4.0/
+
+How to use them: 1 is Pebble, 2 is Comet, 3 is Mule. engine, horn and skid are loops without a seam, start plays once.
+They replace Engine, Horn, Start and Skid in FortCarModel.cs. Load them with FortAssets.Sound("Car/engine1.ogg", ...), and keep the volumes and pitches FortCar.cs already uses.
+
+engine1.ogg: "S010_Engine_Idle_Mono.wav" by Pol, https://freesound.org/s/385929/, CC0
+engine2.ogg: "Cars - truck idling and revving.wav" by jodybruchon, https://freesound.org/s/433866/, CC0
+engine3.ogg: "Dump Truck" by jberkuta14, https://freesound.org/s/134897/, CC0
+horn1.ogg: "A car, horn honking, various, Citroen 2 CV, a 1981 model" by YleArkisto, https://freesound.org/s/255700/, CC BY 3.0
+horn2.ogg: "A car, horn honking, various, Saab 96, a 1966 model" by YleArkisto, https://freesound.org/s/255699/, CC BY 3.0
+horn3.ogg: "An old car, hoarse horn honking, Mercedes Benz 170 SV, a 1954 model" by YleArkisto, https://freesound.org/s/255252/, CC BY 3.0
+skid.ogg: "A car approaching on asphalt, braking, tyres screeching, Dodge Charger 471 V8" by YleArkisto, https://freesound.org/s/244782/, CC BY 3.0
+start1.ogg: "car start 5 feet from engine (open hood)" by soundman9826, https://freesound.org/s/410137/, CC0
+start2.ogg: "A car, door, start, pulling away with tyres screeching, exterior, Dodge Charger 471 V8" by YleArkisto, https://freesound.org/s/325098/, CC BY 3.0
+start3.ogg: "car startup ignition.wav" by NicoTech, https://freesound.org/s/404299/, CC0

@@ -33,7 +33,24 @@ namespace iiMenu.Patches.Tagging
 
         public static bool Prefix(NetPlayer taggedPlayer, NetPlayer taggingPlayer)
         {
-            return !blacklistedPlayers.Contains(taggingPlayer) && !invinciblePlayers.Contains(taggedPlayer);
+            return !blacklistedPlayers.Contains(taggingPlayer) && !invinciblePlayers.Contains(taggedPlayer) && !Modules.Classes.FortHealth.RefusesTag(taggedPlayer, taggingPlayer);
+        }
+    }
+
+    [HarmonyPatch(typeof(GorillaTagger), "TryToTag",
+        new[] { typeof(VRRig), typeof(UnityEngine.Vector3), typeof(bool), typeof(bool), typeof(float), typeof(NetPlayer), typeof(NetPlayer) },
+        new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out })]
+    public class FortniteTouch
+    {
+        public static bool Prefix(VRRig rig, ref bool __result, out NetPlayer taggedPlayer, out NetPlayer touchedPlayer)
+        {
+            taggedPlayer = null;
+            touchedPlayer = null;
+            if (!Modules.Classes.FortHealth.BlocksTouch(rig))
+                return true;
+            touchedPlayer = rig.creator;
+            __result = false;
+            return false;
         }
     }
 

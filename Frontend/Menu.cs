@@ -1901,8 +1901,8 @@ namespace iiMenu.Frontend
         private static readonly Dictionary<string, int> quickIcons = new Dictionary<string, int>
         {
             { "Join Discord", 28 }, { "Settings", 6 }, { "Friends", 22 }, { "Players", 2 }, { "Favorite Mods", 29 }, { "Enabled Mods", 13 }, { "New Mods", 1 }, { "Room Mods", 26 }, { "Important Mods", 30 },
-            { "Safety Mods", 23 }, { "Movement Mods", 31 }, { "Rig Mods", 27 }, { "Gamemode Mods", 32 }, { "Visual Mods", 33 }, { "Fun Mods", 34 }, { "Weapon Mods", 35 }, { "Monster Mods", 36 },
-            { "Anime Mods", 37 }, { "Seasonal Mods", 38 }, { "Regional Mods", 39 }, { "Holdable Mods", 40 }, { "Identity & Cosmetic Mods", 41 }, { "Sound Mods", 4 }, { "Projectile Mods", 42 },
+            { "Safety Mods", 23 }, { "Movement Mods", 31 }, { "Rig Mods", 27 }, { "Gamemode Mods", 32 }, { "Visual Mods", 33 }, { "Fun Mods", 34 },
+            { "Seasonal Mods", 38 }, { "Regional Mods", 39 }, { "Holdable Mods", 40 }, { "Identity & Cosmetic Mods", 41 }, { "Sound Mods", 4 }, { "Projectile Mods", 42 },
             { "Building Block Mods", 43 }, { "Entity Mods", 44 }, { "Overpowered Mods", 25 }, { "Experimental Mods", 45 }, { "Detected Mods", 17 }, { "Legacy Mods", 46 }, { "Achievements", 47 },
             { "Credits", 22 }, { "Patreon Mods", 5 }
         };

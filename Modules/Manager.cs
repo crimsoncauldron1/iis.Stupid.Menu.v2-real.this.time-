@@ -123,9 +123,6 @@ namespace iiMenu.Modules
                 new Module { name = "Gamemode Mods", method =() => CurrentCategoryName = "Gamemode Mods", isTogglable = false, toolTip = "Opens the gamemode mods."},
                 new Module { name = "Visual Mods", method =() => CurrentCategoryName = "Visual Mods", isTogglable = false, toolTip = "Opens the visual mods.", legal = true},
                 new Module { name = "Fun Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Opens the fun mods.", legal = true},
-                new Module { name = "Weapon Mods", method =() => CurrentCategoryName = "Weapon Mods", isTogglable = false, toolTip = "Opens the weapon mods. Only you and your friends see the weapons, and they do nothing to other players.", legal = true},
-                new Module { name = "Monster Mods", method =() => CurrentCategoryName = "Monster Mods", isTogglable = false, toolTip = "Opens the nextbots and monsters. Only you and your friends see them.", legal = true},
-                new Module { name = "Anime Mods", method =() => CurrentCategoryName = "Anime Mods", isTogglable = false, toolTip = "Opens the anime mods. Only you and your friends see them.", legal = true},
                 new Module { name = "Seasonal Mods", method =() => CurrentCategoryName = "Seasonal Mods", isTogglable = false, toolTip = "Opens the seasonal mods."},
                 new Module { name = "Regional Mods", method =() => CurrentCategoryName = "Regional Mods", isTogglable = false, toolTip = "Opens the regional mods."},
                 new Module { name = "Holdable Mods", method =() => CurrentCategoryName = "Holdable Mods", isTogglable = false, toolTip = "Opens the holdable mods."},
@@ -1303,8 +1300,8 @@ namespace iiMenu.Modules
                 new Module { name = "Tag Farthest", method = Tag.TagFarthest, isTogglable = false, toolTip = "Tags the farthest untagged player from you."},
                 new Module { name = "Tag Aura All", method = Tag.TagAuraAll, toolTip = "Gives all players tag aura.", settings = "ctaRange"},
 
-                new Module { name = "Tag Reach", method = Tag.TagReach, disableMethod =() => References.Tagger.maxTagDistance = 1.2f, toolTip = "Makes your hand tag hitbox larger.", settings = "ctrRange"},
-                new Module { name = "Velocity Tag Reach", method = Tag.VelocityTagReach, disableMethod =() => References.Tagger.maxTagDistance = 1.2f, toolTip = "Makes your hand tag hitbox larger the faster you swing.", settings = "ctrRange"},
+                new Module { name = "Tag Reach", method = Tag.TagReach, disableMethod =() => References.Tagger.maxTagDistance = 2.2f, toolTip = "Makes your hand tag hitbox larger.", settings = "ctrRange"},
+                new Module { name = "Velocity Tag Reach", method = Tag.VelocityTagReach, disableMethod =() => References.Tagger.maxTagDistance = 2.2f, toolTip = "Makes your hand tag hitbox larger the faster you swing.", settings = "ctrRange"},
 
                 new Module { name = "Flick Tag Gun", method = Tag.FlickTagGun, toolTip = "Moves your hand to wherever your hand desires in an attempt to tag whoever your hand desires."},
 
@@ -1638,7 +1635,7 @@ namespace iiMenu.Modules
                 new Module { name = "Bring Mirror Here", method = PlaceableMirror.BringHere, isTogglable = false, toolTip = "Moves the mirror you added last in front of you.", legal = true},
 
                 new Module { name = "Handprints In Snow", aliases = new[] { "Snow Prints", "Footprints" }, enableMethod = SnowPrints.Enable, method = SnowPrints.Update, disableMethod = SnowPrints.Disable, toolTip = "Hands leave prints in snow that fade over time, and faster while it snows.", legal = true, settings = "Change Handprint Fade Time"},
-                new Module { name = "Show Controllers", aliases = new[] { "SteamVR Controllers", "Controller Models" }, enableMethod = ControllerModels.Enable, method = ControllerModels.Update, disableMethod = ControllerModels.Disable, toolTip = "Shows your real controllers in game with their SteamVR models. SteamVR only, and only you see them.", legal = true},
+                new Module { name = "Show Controllers", aliases = new[] { "SteamVR Controllers", "Controller Models" }, enableMethod = ControllerModels.Enable, method = ControllerModels.Update, disableMethod = ControllerModels.Disable, toolTip = "Shows your real controllers in game with their SteamVR models, or the one picked with <color=green>Change Controller Model</color>. SteamVR only, and only you see them.", legal = true},
                 new Module { name = "Hide Controllers Behind Hands", enableMethod =() => ControllerModels.HideBehindHands = true, disableMethod =() => ControllerModels.HideBehindHands = false, toolTip = "Stops Show Controllers from drawing your controllers through your gorilla hands.", legal = true},
                 new Module { name = "Networked Controllers", aliases = new[] { "Show Controllers To Others", "Controller Props" }, enableMethod = NetworkedControllers.Enable, method = NetworkedControllers.Update, disableMethod = NetworkedControllers.Disable, toolTip = "Shows your controllers in game, and on the hands of others with this mod on. Others with the menu can see which controllers you use.", legal = true, settings = "Change Controller Model"},
 
@@ -1820,6 +1817,10 @@ namespace iiMenu.Modules
                 new Module { name = "Sky Lyrics", enableMethod =() => Libraries.Audio.Lyrics.Enable("Sky Lyrics"), method = Libraries.Audio.Lyrics.ShowSkyLyrics, disableMethod = Libraries.Audio.Lyrics.HideSkyLyrics, toolTip = "Writes the lyrics of the song you're listening to in huge text in the sky around you.", legal = true},
 
                 new Module { name = "Desktop TV", aliases = new[] { "Monitor", "PC Screen" }, enableMethod = ToyTV.Enable, method = ToyTV.Update, disableMethod = ToyTV.Disable, toolTip = "Puts a TV in front of you that shows your PC screen. Touch it to click, hold <color=green>grip</color> to move it and use both hands to resize it. Recordings of your headset view will show your desktop.", settings = "Change TV Frame Rate", excludeFromSave = true, legal = true},
+                new Module { name = "Fortnite Mods", method =() => CurrentCategoryName = "Fortnite Mods", isTogglable = false, toolTip = "Opens the Fortnite mods.", legal = true},
+                new Module { name = "Weapon Mods", method =() => CurrentCategoryName = "Weapon Mods", isTogglable = false, toolTip = "Opens the weapon mods. Only you and your friends see the weapons, and they do nothing to other players.", legal = true},
+                new Module { name = "Monster Mods", method =() => CurrentCategoryName = "Monster Mods", isTogglable = false, toolTip = "Opens the nextbots and monsters. Only you and your friends see them.", legal = true},
+                new Module { name = "Anime Mods", method =() => CurrentCategoryName = "Anime Mods", isTogglable = false, toolTip = "Opens the anime mods. Only you and your friends see them.", legal = true},
                 new Module { name = "Table Games", aliases = new[] { "Chess", "Checkers", "Connect Four", "Reversi", "Battleship", "Monopoly", "Uno", "Blackjack", "Poker", "Go Fish", "Deck of Cards", "Board Games", "Card Games" }, enableMethod = TableGames.Enable, method = TableGames.Update, disableMethod = TableGames.Disable, toolTip = "Puts a table in front of you to play board and card games on with anyone in the room who has this mod on too. Hold <color=green>grip</color> to move it, use both hands to resize it, then lock it. Pick pieces up with <color=green>trigger</color>.", settings = "Friends Only Tables", excludeFromSave = true, legal = true},
                 new Module { name = "Bring Table Here", method = TableGames.Summon, isTogglable = false, toolTip = "Moves your table from Table Games in front of you.", legal = true},
                 new Module { name = "Phone", aliases = new[] { "Smartphone" }, enableMethod = ToyPhone.Enable, method = ToyPhone.UpdatePhone, disableMethod = ToyPhone.Disable, toolTip = "Gives you a small phone only you can see, with a camera, photos, a clock, music buttons and a flashlight. Hold <color=green>grip</color> to pick it up and let go to throw it.", legal = true},
@@ -2031,7 +2032,7 @@ namespace iiMenu.Modules
 
             ["Weapon Mods"] = new[]
             {
-                new Module { name = "Exit Weapon Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+                new Module { name = "Exit Weapon Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Returns you back to the fun mods.", legal = true},
 
                 new Module { name = "Weapon Sandbox", displayName = $"Weapon Sandbox {Bracket("green", "G")}", aliases = new[] { "Guns", "Toy Weapons" }, enableMethod = ToyHolder.Enable, method = ToyHolder.Update, disableMethod = ToyHolder.Disable, toolTip = "Hold <color=green>grip</color> to hold a toy weapon and <color=green>trigger</color> to use it. <color=green>B or Y</color> switches weapon and <color=green>A or X</color> reloads or sets off charges. Only you see it.", settings = "Change Right Weapon", legal = true},
                 ButtonHelper.Create("Change Right Weapon", () => ToyArsenal.Names, 1, index => ToyHolder.RightWeapon = index, "Changes the weapon in your right hand.", legal: true),
@@ -2056,7 +2057,7 @@ namespace iiMenu.Modules
 
             ["Monster Mods"] = new[]
             {
-                new Module { name = "Exit Monster Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+                new Module { name = "Exit Monster Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Returns you back to the fun mods.", legal = true},
 
                 new Module { name = "Monster Flashlight", displayName = $"Monster Flashlight {Bracket("green", "LT")}", enableMethod = ToyFlashlight.Enable, method = ToyFlashlight.Update, disableMethod = ToyFlashlight.Disable, toolTip = "Puts a flashlight in your left hand that some monsters do not like. Press <color=green>left trigger</color> to turn it on or off.", legal = true},
 
@@ -2074,9 +2075,70 @@ namespace iiMenu.Modules
                 new Module { name = "Remove Monsters", method = ToyHunters.RemoveAll<ToyMonster>, isTogglable = false, toolTip = "Removes every monster.", legal = true}
             },
 
+            ["Fortnite Mods"] = new[]
+            {
+                new Module { name = "Exit Fortnite Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Returns you back to the fun mods.", legal = true},
+
+                new Module { name = "Fortnite Building", displayName = $"Fortnite Building {Bracket("green", "A")}", aliases = new[] { "Fortnite Editing", "Build Battle" }, enableMethod = FortBuilding.Enable, method = FortBuilding.Update, disableMethod = FortBuilding.Disable, toolTip = "Builds like in Fortnite. Press <color=green>A</color> to go in and out of building, point with your right hand and hold <color=green>right trigger</color> to place. <color=green>Left stick</color> picks wall, floor, stairs or roof, <color=green>X</color> changes the material and <color=green>left trigger</color> rotates. Hold <color=green>left grip</color> on your own piece to edit it: draw over the tiles with <color=green>right trigger</color>, reset with <color=green>left trigger</color>, and let go of grip to confirm or press <color=green>A</color> to cancel. Outside of building, <color=green>left grip</color> opens doors.", legal = true},
+                new Module { name = "Remove Fortnite Builds", method = FortPieces.Clear, isTogglable = false, toolTip = "Removes everything you built with Fortnite Building.", legal = true},
+                new Module { name = "Fortnite Turbo Building", enabled = true, enableMethod =() => FortBuilding.Turbo = true, disableMethod =() => FortBuilding.Turbo = false, toolTip = "Keeps placing pieces while you hold right trigger in Fortnite Building.", legal = true},
+                new Module { name = "Fortnite Confirm Edit on Release", enableMethod =() => FortBuilding.ConfirmOnRelease = true, disableMethod =() => FortBuilding.ConfirmOnRelease = false, toolTip = "Confirms an edit in Fortnite Building as soon as you let go of right trigger.", legal = true},
+
+                new Module { name = "Fortnite Guns", enableMethod = FortGuns.Enable, method = FortGuns.Update, disableMethod = FortGuns.Disable, toolTip = "Puts a gun from Fortnite in your right hand. Shoot with <color=green>right trigger</color>, reload with <color=green>X</color>, change slots with <color=green>left joystick</color>. Hold <color=green>left grip</color> at the front to use both hands.", legal = true},
+                new Module { name = "Fortnite Guns Aim Guns", enableMethod =() => Fort.AimGuns = true, disableMethod =() => Fort.AimGuns = false, toolTip = "Hitting a player with a gun from Fortnite makes every gun mod you have on fire at them.", legal = true},
+                ButtonHelper.Create("Change Fortnite Gun", () => FortGuns.Names, 0, index => FortGuns.Choice = index, "Changes which gun the give button hands you.", legal: true),
+                ButtonHelper.Create("Change Fortnite Gun Rarity", () => FortGuns.Rarities, 2, index => FortGuns.RarityChoice = index, "Changes the rarity of the gun you get. Guns that do not come in it use the closest one.", legal: true),
+                new Module { name = "Give Fortnite Gun", method = FortGuns.GiveChosen, isTogglable = false, toolTip = "Gives you the chosen gun with a full magazine. When all slots are full it replaces the one in your hand.", legal = true},
+
+                new Module { name = "Fortnite Pads", enableMethod = FortPads.Enable, method = FortPads.Update, disableMethod = FortPads.Disable, toolTip = "Bounce pads, jump pads and shockwave grenades from Fortnite. Left stick left or right picks an item. Point your right hand and press the right trigger to place a pad. For grenades hold the right trigger, swing and let go, or just tap it to throw straight ahead.", legal = true},
+                new Module { name = "Get Bouncer", method =() => FortPads.Get("bouncer"), isTogglable = false, toolTip = "Puts a bouncer in your hand. It goes on floors, walls and ceilings. Right trigger places it.", legal = true},
+                new Module { name = "Get Directional Jump Pad", method =() => FortPads.Get("directional"), isTogglable = false, toolTip = "Puts a directional jump pad in your hand. It throws you where the arrow points. Right trigger places it.", legal = true},
+                new Module { name = "Get Jump Pad", method =() => FortPads.Get("jump"), isTogglable = false, toolTip = "Puts a jump pad in your hand. It throws you straight up. Right trigger places it.", legal = true},
+                new Module { name = "Get Launch Pad", method =() => FortPads.Get("launch"), isTogglable = false, toolTip = "Puts a launch pad in your hand. Right trigger places it. Hold both grips in the air after a launch to glide where you look.", legal = true},
+                new Module { name = "Get Shockwave Grenades", method =() => FortPads.Get("shockwave"), isTogglable = false, toolTip = "Puts shockwave grenades in your hand. Hold the right trigger, swing and let go, or tap it to throw straight ahead.", legal = true},
+                new Module { name = "Get Impulse Grenades", method =() => FortPads.Get("impulse"), isTogglable = false, toolTip = "Puts impulse grenades in your hand. Hold the right trigger, swing and let go, or tap it to throw straight ahead.", legal = true},
+                new Module { name = "Remove Pads", method =() => FortPads.RemoveAll(), isTogglable = false, toolTip = "Removes every pad you placed.", legal = true},
+
+                new Module { name = "Cars", enableMethod = FortCars.Enable, method = FortCars.Update, disableMethod = FortCars.Disable, toolTip = "Lets you spawn and drive cars. Hold your left hand to a door and press <color=green>left grip</color> to get in or out. <color=green>Right trigger</color> is gas, <color=green>left trigger</color> brakes and reverses, the left joystick steers, <color=green>X</color> drifts, <color=green>A</color> honks, and <color=green>right grip</color> boosts in the Comet.", legal = true},
+                ButtonHelper.Create("Change Car Type", () => new[] { "Pebble", "Comet", "Mule" }, 0, v => FortCars.kind = v, "Changes which car Spawn Car makes. The Pebble is a small four seater, the Comet is fast and has a boost, and the Mule is a slow and tough truck.", legal: true),
+                new Module { name = "Spawn Car", method = FortCars.Spawn, isTogglable = false, toolTip = "Puts a car in front of you. You can have up to four.", legal = true},
+                new Module { name = "Refuel Cars", method = FortCars.Refuel, isTogglable = false, toolTip = "Fills up the tank of your cars, and patches them up if they are about to blow up.", legal = true},
+                new Module { name = "Remove Cars", method = FortCars.RemoveAll, isTogglable = false, toolTip = "Removes all of your cars.", legal = true},
+
+                new Module { name = "Fortnite Health", enableMethod = FortHealth.Enable, method = FortHealth.Update, disableMethod = FortHealth.Disable, toolTip = "Gives you 100 health and up to 100 shield like in Fortnite. Hold a drink at your mouth or hold <color=green>right trigger</color> to use a heal, and change slots with the <color=green>left joystick</color>. In infection your touch no longer tags anyone, and dying tags you.", settings = "Change Fortnite Respawn", legal = true},
+                ButtonHelper.Create("Change Fortnite Respawn", () => new[] { "Same Place", "Nearby", "Off" }, 0, index => FortHealth.RespawnMode = index, "Changes where you come back 5 seconds after you die, or if you do at all.", legal: true),
+                new Module { name = "Fortnite Fall Damage", enableMethod =() => FortHealth.FallDamage = true, disableMethod =() => FortHealth.FallDamage = false, toolTip = "Falling from high up takes health away in Fortnite Health. It goes through your shield.", legal = true},
+                new Module { name = "Respawn Now", method = FortHealth.Respawn, isTogglable = false, toolTip = "Brings you back right away when you are dead in Fortnite Health.", legal = true},
+                new Module { name = "Hurt Me", method = FortHealth.HurtTest, isTogglable = false, toolTip = "Takes 30 health or shield from you, to try out Fortnite Health.", legal = true},
+                new Module { name = "Get Small Shields", method =() => FortHealth.Get("small_shield"), isTogglable = false, toolTip = "Gives you 6 small shields. Each takes 2 seconds and gives 25 shield, up to 50. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Shield Potions", method =() => FortHealth.Get("shield"), isTogglable = false, toolTip = "Gives you 3 shield potions. Each takes 5 seconds and gives 50 shield. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Bandages", method =() => FortHealth.Get("bandage"), isTogglable = false, toolTip = "Gives you 15 bandages. Each takes 3.5 seconds and gives 15 health, up to 75. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Med Kits", method =() => FortHealth.Get("medkit"), isTogglable = false, toolTip = "Gives you 3 med kits. Each takes 10 seconds and gives all your health back. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Slurp Juice", method =() => FortHealth.Get("slurp"), isTogglable = false, toolTip = "Gives you 3 slurp juices. Each takes 2 seconds and slowly gives 75 health and shield. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Chug Jug", method =() => FortHealth.Get("chug_jug"), isTogglable = false, toolTip = "Gives you a chug jug. It takes 15 seconds and fills up your health and shield. Only works while Fortnite chests are off.", legal = true},
+                new Module { name = "Get Chug Splashes", method =() => FortHealth.Get("chug_splash"), isTogglable = false, toolTip = "Gives you 6 chug splashes. Throw them with <color=green>right trigger</color> to give everyone near 20 health or shield. Only works while Fortnite chests are off.", legal = true},
+
+                new Module { name = "Fortnite HUD", aliases = new[] { "Heads Up Display", "Health Bar", "Compass", "Crosshair", "Hotbar" }, enableMethod = FortHud.Enable, method = FortHud.Update, disableMethod = FortHud.Disable, toolTip = "Shows the Fortnite HUD: compass, health and shield, slots, ammo, materials, build pieces, reticle and elimination feed. Only the parts of the Fortnite mods you have on show up. It hides while the menu is open.", settings = "Change Fortnite HUD Position", legal = true},
+                ButtonHelper.Create("Change Fortnite HUD Position", () => new[] { "Follow Head", "Locked to Head", "Left Wrist" }, 0, index => FortHud.Follow = index, "Changes where the Fortnite HUD is. Follow Head only turns with you when you look far enough away from it.", legal: true),
+                ButtonHelper.CreateNumeric("Change Fortnite HUD Distance", 5, 30, 12, v => FortHud.Distance = v / 10f, v => (v / 10f).ToString("0.0") + "m", "Changes how far away the Fortnite HUD floats. It looks the same size at every distance. 1.2m is the default.", legal: true),
+                ButtonHelper.CreateNumeric("Change Fortnite HUD Size", 5, 20, 10, v => FortHud.Size = v / 10f, v => (v / 10f).ToString("0.0") + "x", "Changes how big the Fortnite HUD and its reticle are. 1.0x is the default.", legal: true),
+
+                new Module { name = "Fortnite Mining", aliases = new[] { "Pickaxe", "Harvesting" }, enableMethod = FortMining.Enable, method = FortMining.Update, disableMethod = FortMining.Disable, toolTip = "Gives you a Fortnite pickaxe in your right hand. Swing it at the map by hand, or hold <color=green>right trigger</color> and point, to get wood, stone and metal. Hit the blue circle for double. Building costs materials while this is on.", legal = true},
+                ButtonHelper.Create("Fortnite Pickaxe", () => FortMining.LookNames, FortMining.Chosen, v => FortMining.Chosen = v, "Changes which pickaxe Fortnite Mining gives you.", true),
+                ButtonHelper.Create("Fortnite Pickaxe Swing", () => FortMining.SwingNames, FortMining.SwingMode, v => FortMining.SwingMode = v, "Changes if you swing the pickaxe with your hand, with the right trigger, or both.", true),
+                ButtonHelper.Create("Fortnite Mining Yield", () => FortMining.YieldNames, 0, v => FortMining.Yield = FortMining.Yields[v], "Changes how many materials every hit gives. 1x is like the real game.", true),
+
+                new Module { name = "Fortnite Chests", displayName = $"Fortnite Chests {Bracket("green", "LG")}", aliases = new[] { "Loot", "Ammo Box", "Battle Royale" }, enableMethod = FortChests.Enable, method = FortChests.Update, disableMethod = FortChests.Disable, toolTip = "Puts chests and ammo boxes all over the map. Hold <color=green>left grip</color> on one to open it. Press <color=green>left grip</color> near an item to pick it up, and touch ammo and materials. Hold the <color=green>left joystick</color> down to drop what you hold.", settings = "Chest Count", legal = true},
+                ButtonHelper.CreateNumeric("Chest Count", 5, 60, 30, count => FortChests.CountSetting = count, count => $"{count}", "Changes how many chests and ammo boxes a map has. In a room, the settings of the host count.", legal: true),
+                ButtonHelper.CreateNumeric("Chest Refill Time", 1, 30, 3, minutes => FortChests.RefillMinutes = minutes, minutes => $"{minutes} min", "Changes how long it takes until an open chest is full again.", legal: true),
+                new Module { name = "Respawn Chests", method = FortChests.Respawn, isTogglable = false, toolTip = "Fills every chest and puts them in new places.", legal = true},
+                new Module { name = "Fortnite Networking", aliases = new[] { "Fortnite Multiplayer", "Networked Fortnite" }, enableMethod = FortNet.Enable, method = FortNet.Update, disableMethod = FortNet.Disable, toolTip = "Plays the Fortnite mods together with everyone in the room who has this on too. You see each other's builds, guns, cars, pads and health, and can eliminate each other. In infection tagged players can not hurt anyone. Nobody else sees any of it.", legal = true},
+                new Module { name = "Friends Only Fortnite", enableMethod =() => FortNet.FriendsOnly = true, disableMethod =() => FortNet.FriendsOnly = false, toolTip = "Only plays Fortnite Networking with your friends.", legal = true},
+            },
+
             ["Anime Mods"] = new[]
             {
-                new Module { name = "Exit Anime Mods", method =() => CurrentCategoryName = "Main", isTogglable = false, toolTip = "Returns you back to the main page.", legal = true},
+                new Module { name = "Exit Anime Mods", method =() => CurrentCategoryName = "Fun Mods", isTogglable = false, toolTip = "Returns you back to the fun mods.", legal = true},
 
                 new Module { name = "Domain Expansion", displayName = $"Domain Expansion {Bracket("green", "A+X")}", aliases = new[] { "Jujutsu Kaisen", "JJK", "Infinite Void", "Malevolent Shrine", "Gojo", "Sukuna", "Mahito" }, enableMethod = Anime.DomainEnable, method = Anime.Domain, disableMethod = Anime.DomainDisable, toolTip = "Put your hands together and hold <color=green>A</color> and <color=green>X</color> to open a domain around you. Do it again to close it. The domain hits weapon targets and monsters.", settings = "Change Domain", legal = true},
                 ButtonHelper.Create("Change Domain", () => Anime.DomainNames, 0, index => Anime.domainIndex = index, "Changes which domain you open.", legal: true),
@@ -3447,7 +3509,7 @@ namespace iiMenu.Modules
 
                 ButtonHelper.Create("Change Handprint Fade Time", () => new[] { "10 Seconds", "30 Seconds", "1 Minute", "3 Minutes", "10 Minutes", "Never" }, 2, v => SnowPrints.FadeTime = SnowPrints.FadeTimes[v], "Changes how long handprints stay in the snow. Falling snow always fills them.", legal: true),
                 ButtonHelper.Create("Change Handprint Amount", () => System.Array.ConvertAll(SnowPrints.Amounts, v => v.ToString()), 2, v => SnowPrints.SetAmount(SnowPrints.Amounts[v]), "Changes how many handprints there can be. The oldest one goes first.", legal: true),
-                ButtonHelper.Create("Change Controller Model", () => NetworkedControllerData.Names, 0, v => NetworkedControllers.Override = v, "Picks which controllers Networked Controllers shows. Automatic asks your headset, but many headsets give the wrong answer.", legal: true),
+                ButtonHelper.Create("Change Controller Model", () => NetworkedControllerData.Names, 0, v => NetworkedControllers.Override = v, "Picks which controllers Show Controllers and Networked Controllers show. Automatic asks your headset, but many headsets give the wrong answer.", legal: true),
                 new Module { name = "Handprints From Other Players", enabled = true, enableMethod =() => SnowPrints.OtherPlayers = true, disableMethod =() => SnowPrints.OtherPlayers = false, toolTip = "Shows the handprints of other players too.", legal = true},
 
                 ButtonHelper.CreateNumeric("Change Low Battery Level", 1, 10, 4, v => HeadsetBattery.LowLevel = v * 5, v => (v * 5) + "%", "Changes how low a battery has to be before Low Battery Notification tells you.", legal: true),
@@ -3784,7 +3846,7 @@ namespace iiMenu.Modules
             {
                 new Module { name = "Exit Overpowered Settings", method =() => CurrentCategoryName = "Settings", isTogglable = false, toolTip = "Returns you back to the settings menu."},
 
-                new Module { name = "Graphic Punch Mod", toolTip = "Spawns blood projectiles when hitting other players with the allowed punch mods."},
+                new Module { name = Movement.GraphicPunch, enableMethod = Movement.PreloadPunchSounds, toolTip = "Spawns blood projectiles when hitting other players with the allowed punch mods. With Punch Mod you bleed when you get hit, with a punch sound that gets more brutal the harder the hit is. Everyone sees the blood and hears the sound through your microphone."},
 
                 new Module { name = "No Freeze Za Warudo", toolTip = "Disables the freezing on the \"Za Warudo\" mod, turning it into a fun mod." },
                 new Module { name = "Disable Networked Za Warudo Sounds", toolTip = "Stops the sounds of Za Warudo from being sent through your microphone to other players."},
@@ -3978,6 +4040,7 @@ namespace iiMenu.Modules
                 new Module { name = SharedSounds.Toys, toolTip = "Also sends the sounds of your weapons, props, tank, phone and test dummies to other players through your microphone, mixed in with your voice."},
                 new Module { name = SharedSounds.Monsters, toolTip = "Also sends the sounds of your nextbots and monsters to other players through your microphone, mixed in with your voice."},
                 new Module { name = SharedSounds.Anime, toolTip = "Also sends the sounds and music of the anime mods to other players through your microphone, mixed in with your voice."},
+                new Module { name = SharedSounds.Fortnite, toolTip = "Also sends the sounds of the Fortnite mods to other players through your microphone, mixed in with your voice."},
                 new Module { name = SharedSounds.Tables, toolTip = "Also sends the sounds of Table Games to other players through your microphone, mixed in with your voice."},
                 new Module { name = SharedSounds.TagSounds, toolTip = "Also sends the sounds of Tag Sounds to other players through your microphone, mixed in with your voice."},
                 new Module { name = SharedSounds.AngryBirds, toolTip = "Also sends the sounds of Angry Birds to other players through your microphone, mixed in with your voice."},

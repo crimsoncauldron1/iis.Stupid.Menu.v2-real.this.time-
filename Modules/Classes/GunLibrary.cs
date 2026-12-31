@@ -201,11 +201,11 @@ namespace iiMenu.Modules.Classes
         private static Collider forcedCollider;
         private static float forcedUntil;
 
-        private static bool Forced => AttacksForceTarget && Time.time < forcedUntil && forcedCollider != null && forcedCollider.enabled && forcedCollider.gameObject.activeInHierarchy;
+        private static bool Forced => Time.time < forcedUntil && forcedCollider != null && forcedCollider.enabled && forcedCollider.gameObject.activeInHierarchy;
 
-        public static void ForceTarget(VRRig rig)
+        public static void ForceTarget(VRRig rig, bool always = false)
         {
-            if (!AttacksForceTarget || rig == null)
+            if (!AttacksForceTarget && !always || rig == null)
                 return;
 
             int mask = NoInvisLayerMask();
