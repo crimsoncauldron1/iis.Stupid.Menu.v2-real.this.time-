@@ -42,7 +42,8 @@ namespace iiMenu.Modules.Classes
         Rasengan, Chidori, SpiritBomb, Rubber, Circles, Menacing, Water,
         Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery, SpaceCore,
         Blocky, Noob, Pichu, Pikachu, Cubone, Vulpix, Minccino, Emolga, Poipole, Squirtle, Cubchoo, Dedenne,
-        Buneary, Sprigatito, Riolu, Mimikyu, Eevee, Jigglypuff, Garfield, Perry, Jake, Gary
+        Buneary, Sprigatito, Riolu, Mimikyu, Eevee, Jigglypuff, Garfield, Perry, Jake, Gary,
+        Luna, Jiji, Happy, Kirara, Pochita, Akamaru, Appa, Totoro, Chopper, Ranga, RyoOhki, Ein
     }
 
     public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion, CoreHello, CoreFall, CoreLand, CoreLookUp, CoreNag, CoreFell, CoreTagged, CoreTag, CoreChased, CoreThrown }
@@ -347,7 +348,11 @@ namespace iiMenu.Modules.Classes
             [AnimeKind.Buneary] = holder => new Buneary(holder), [AnimeKind.Sprigatito] = holder => new Sprigatito(holder), [AnimeKind.Riolu] = holder => new Riolu(holder),
             [AnimeKind.Mimikyu] = holder => new Mimikyu(holder), [AnimeKind.Eevee] = holder => new Eevee(holder), [AnimeKind.Jigglypuff] = holder => new Jigglypuff(holder),
             [AnimeKind.Garfield] = holder => new Garfield(holder), [AnimeKind.Perry] = holder => new Perry(holder), [AnimeKind.Jake] = holder => new Jake(holder),
-            [AnimeKind.Gary] = holder => new Gary(holder)
+            [AnimeKind.Gary] = holder => new Gary(holder),
+            [AnimeKind.Luna] = holder => new Luna(holder), [AnimeKind.Jiji] = holder => new Jiji(holder), [AnimeKind.Happy] = holder => new Happy(holder),
+            [AnimeKind.Kirara] = holder => new Kirara(holder), [AnimeKind.Pochita] = holder => new Pochita(holder), [AnimeKind.Akamaru] = holder => new Akamaru(holder),
+            [AnimeKind.Appa] = holder => new Appa(holder), [AnimeKind.Totoro] = holder => new Totoro(holder), [AnimeKind.Chopper] = holder => new Chopper(holder),
+            [AnimeKind.Ranga] = holder => new Ranga(holder), [AnimeKind.RyoOhki] = holder => new RyoOhki(holder), [AnimeKind.Ein] = holder => new Ein(holder)
         };
 
         private const string Library = "https://gtconsole.space/v1/assets/global/";

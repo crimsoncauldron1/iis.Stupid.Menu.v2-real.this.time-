@@ -1187,11 +1187,14 @@ namespace iiMenu.Modules.Categories
 
         public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley", "Space Core",
             "Blocky", "Noob", "Pichu", "Pikachu", "Cubone", "Vulpix", "Minccino", "Emolga", "Poipole", "Squirtle", "Cubchoo",
-            "Dedenne", "Buneary", "Sprigatito", "Riolu", "Mimikyu", "Eevee", "Jigglypuff", "Garfield", "Perry the Platypus", "Jake the Dog", "Gary" };
+            "Dedenne", "Buneary", "Sprigatito", "Riolu", "Mimikyu", "Eevee", "Jigglypuff", "Garfield", "Perry the Platypus", "Jake the Dog", "Gary",
+            "Luna", "Jiji", "Happy", "Kirara", "Pochita", "Akamaru", "Appa", "Totoro", "Chopper", "Ranga", "Ryo-Ohki", "Ein" };
         private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore,
             AnimeKind.Blocky, AnimeKind.Noob, AnimeKind.Pichu, AnimeKind.Pikachu, AnimeKind.Cubone, AnimeKind.Vulpix, AnimeKind.Minccino, AnimeKind.Emolga,
             AnimeKind.Poipole, AnimeKind.Squirtle, AnimeKind.Cubchoo, AnimeKind.Dedenne, AnimeKind.Buneary, AnimeKind.Sprigatito, AnimeKind.Riolu, AnimeKind.Mimikyu,
-            AnimeKind.Eevee, AnimeKind.Jigglypuff, AnimeKind.Garfield, AnimeKind.Perry, AnimeKind.Jake, AnimeKind.Gary };
+            AnimeKind.Eevee, AnimeKind.Jigglypuff, AnimeKind.Garfield, AnimeKind.Perry, AnimeKind.Jake, AnimeKind.Gary,
+            AnimeKind.Luna, AnimeKind.Jiji, AnimeKind.Happy, AnimeKind.Kirara, AnimeKind.Pochita, AnimeKind.Akamaru, AnimeKind.Appa, AnimeKind.Totoro,
+            AnimeKind.Chopper, AnimeKind.Ranga, AnimeKind.RyoOhki, AnimeKind.Ein };
         private static AnimeThing pet, gold;
         private static int petIndex;
         private static float petStuck, petLoveAt, petFacing, petGrip;
