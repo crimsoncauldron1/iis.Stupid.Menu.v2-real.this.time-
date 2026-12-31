@@ -68,6 +68,7 @@ namespace iiMenu.Modules.Classes
             TableNet.Update();
             if (Own == null)
             {
+                ToyKit.Warm("click", "beep");
                 Own = new GameTable(TableNet.Me, true);
                 Own.Summon();
             }

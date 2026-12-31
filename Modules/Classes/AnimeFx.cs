@@ -219,10 +219,8 @@ namespace iiMenu.Modules.Classes
         private void Loop(string sound, float volume)
         {
             AudioSource source = ToyWorld.Speaker("Sound", holder.transform);
-            source.clip = ToyKit.Sound(sound);
-            source.loop = true;
             source.volume = volume * ToyWorld.Volume;
-            source.Play();
+            ToyKit.Loop(source, sound);
             SharedSounds.Share(source, AnimeFx.Share(Guest));
         }
 
@@ -385,6 +383,8 @@ namespace iiMenu.Modules.Classes
         private static readonly List<AnimeThing> own = new List<AnimeThing>(), guests = new List<AnimeThing>();
         private static readonly List<Lines> lines = new List<Lines>();
         private static readonly List<Slash> slashes = new List<Slash>();
+        private const float PurrSeconds = 5.6f;
+        private static float purrEnds;
         private static readonly List<Renderer> hidden = new List<Renderer>();
         private static Material lineMaterial;
         private static Mesh crescent;
@@ -749,7 +749,7 @@ namespace iiMenu.Modules.Classes
                     return;
                 case AnimeMoment.DomainClose:
                     Brief("/done.prefab", position + Vector3.up * 1.5f, 3f);
-                    ToyWorld.Play("break", position + Vector3.up * 2f, 1f, 0.6f, share: Share(guest));
+                    ToyWorld.Play("glass", position + Vector3.up * 2f, 1f, 0.7f, share: Share(guest));
                     ToyWorld.Shake(position, 1f, 60f);
                     return;
                 case AnimeMoment.Vanish:
@@ -775,7 +775,10 @@ namespace iiMenu.Modules.Classes
                     ToyWorld.Say(position, "<3", new Color(1f, 0.4f, 0.6f), 0.7f);
                     for (int i = 0; i < 5; i++)
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.12f, Vector3.up * 0.5f, new Color(1f, 0.5f, 0.7f, 0.8f), 0.05f, 0.7f);
-                    ToyWorld.Play("purr", position, 0.6f, share: Share(guest));
+                    if (Time.time < purrEnds)
+                        return;
+                    purrEnds = Time.time + PurrSeconds;
+                    ToyWorld.Play("purr", position, 0.6f, 1f, share: Share(guest));
                     return;
                 case AnimeMoment.Explosion:
                     ExplosionFx.Begin(position, size, ExplosionFx.Unpack(rotation), guest);

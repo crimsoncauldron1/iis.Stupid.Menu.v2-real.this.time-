@@ -650,8 +650,7 @@ namespace iiMenu.Modules.Classes
                 ToyTank.MakeModel(out tank.hull, out tank.turret, out tank.barrel);
                 tank.hull.transform.SetPositionAndRotation(position, rotation);
                 tank.engine = ToyWorld.Speaker("Engine", tank.hull.transform);
-                tank.engine.clip = ToyKit.Sound("engine");
-                tank.engine.loop = true;
+                ToyKit.Loop(tank.engine, "engine", false);
                 tank.position = position;
                 tank.seenAt = Time.unscaledTime;
             }
@@ -744,8 +743,11 @@ namespace iiMenu.Modules.Classes
 
         private static void World()
         {
-            worldUsed = true;
             ToyWorld.Use(User);
+            if (worldUsed)
+                return;
+            worldUsed = true;
+            ToyHolder.Warm();
         }
 
         public static void Update()
@@ -966,14 +968,14 @@ namespace iiMenu.Modules.Classes
 
         #region Packing
 
-        private static void Write(BinaryWriter writer, Vector3 point)
+        internal static void Write(BinaryWriter writer, Vector3 point)
         {
             writer.Write(point.x);
             writer.Write(point.y);
             writer.Write(point.z);
         }
 
-        private static void Write(BinaryWriter writer, Quaternion rotation)
+        internal static void Write(BinaryWriter writer, Quaternion rotation)
         {
             writer.Write((short)(rotation.x * 32767f));
             writer.Write((short)(rotation.y * 32767f));
@@ -981,33 +983,33 @@ namespace iiMenu.Modules.Classes
             writer.Write((short)(rotation.w * 32767f));
         }
 
-        private static void Small(BinaryWriter writer, float number) => writer.Write(Mathf.FloatToHalf(number));
+        internal static void Small(BinaryWriter writer, float number) => writer.Write(Mathf.FloatToHalf(number));
 
-        private static void SmallVector(BinaryWriter writer, Vector3 way)
+        internal static void SmallVector(BinaryWriter writer, Vector3 way)
         {
             Small(writer, way.x);
             Small(writer, way.y);
             Small(writer, way.z);
         }
 
-        private static Vector3 ReadPoint(BinaryReader reader) =>
+        internal static Vector3 ReadPoint(BinaryReader reader) =>
             Checked(new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()));
 
-        private static Vector3 ReadSmall(BinaryReader reader) =>
+        internal static Vector3 ReadSmall(BinaryReader reader) =>
             Checked(new Vector3(Mathf.HalfToFloat(reader.ReadUInt16()), Mathf.HalfToFloat(reader.ReadUInt16()), Mathf.HalfToFloat(reader.ReadUInt16())));
 
-        private static Vector3 Checked(Vector3 value) =>
+        internal static Vector3 Checked(Vector3 value) =>
             Good(value.x) && Good(value.y) && Good(value.z) ? value : throw new System.IO.InvalidDataException("Bad position in a toy packet");
 
-        private static bool Good(float number) => number > -100000f && number < 100000f;
+        internal static bool Good(float number) => number > -100000f && number < 100000f;
 
-        private static float ReadNumber(BinaryReader reader, float least, float most)
+        internal static float ReadNumber(BinaryReader reader, float least, float most)
         {
             float number = Mathf.HalfToFloat(reader.ReadUInt16());
             return Good(number) ? Mathf.Clamp(number, least, most) : least;
         }
 
-        private static Quaternion ReadRotation(BinaryReader reader)
+        internal static Quaternion ReadRotation(BinaryReader reader)
         {
             Quaternion rotation = new Quaternion(reader.ReadInt16() / 32767f, reader.ReadInt16() / 32767f, reader.ReadInt16() / 32767f, reader.ReadInt16() / 32767f);
             return Quaternion.Dot(rotation, rotation) < 0.5f ? Quaternion.identity : rotation.normalized;

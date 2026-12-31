@@ -808,7 +808,7 @@ namespace iiMenu.Modules.Classes
         protected virtual bool CanCatch => true;
         public virtual Texture Portrait => null;
         public virtual Color CatchColor => new Color(0.5f, 0f, 0f, 0.75f);
-        public abstract AudioClip CatchSound { get; }
+        public abstract string CatchSound { get; }
         public abstract void Animate(float delta);
 
         public bool Catches()

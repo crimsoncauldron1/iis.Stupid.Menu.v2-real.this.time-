@@ -1,0 +1,92 @@
+Every sound here is made from real recordings that were cut, layered, repitched and leveled for the menu.
+The freesound.org recordings come from the FSD50K dataset (Fonseca, Favory, Pons, Font, Serra, https://zenodo.org/records/4060432, CC BY 4.0).
+CC0: https://creativecommons.org/publicdomain/zero/1.0/  CC BY: https://creativecommons.org/licenses/by/3.0/ or /4.0/
+
+beep.ogg: "microwave beep.wav" by pinto0lucas, https://freesound.org/s/422814/, CC0
+blackflash.ogg: "Lightning_direct_hit-Rowy101.wav" by Rowy101, https://freesound.org/s/186907/, CC0; "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0; "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0; "Designed Fire - Impacts - Complex" by GregorQuendel, https://freesound.org/s/421881/, CC BY 3.0
+blackhole.ogg: "Plane Loop.flac" by qubodup, https://freesound.org/s/184723/, CC0; "singing bowl - single strike 4" by s-light, https://freesound.org/s/411481/, CC0; "Dragon's Mouth" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/sounds-dragonsmouth.htm, public domain
+blast.ogg: "Lightning_direct_hit-Rowy101.wav" by Rowy101, https://freesound.org/s/186907/, CC0; "Explosion, hand grenade, an echoing explosion, exterior" by YleArkisto, https://freesound.org/s/256300/, CC BY 3.0; "BIG THUNDER recorded in stereo with rain fall and lightning" by rcroller, https://freesound.org/s/424136/, CC0
+bounce.ogg: "7.wav" by adcbicycle, https://freesound.org/s/13959/, CC0
+bounce2.ogg: "ball tap catch basketball.wav" by shakaharu, https://freesound.org/s/88499/, CC0
+break.ogg: "Wood Crack 1" by corkscr3w, https://freesound.org/s/183453/, CC0; "Wood - Chopping 1 snappy" by ldezem, https://freesound.org/s/386224/, CC0
+break2.ogg: "wood breaking.aiff" by SoundCollectah, https://freesound.org/s/109359/, CC0; "Crack of branch 3.wav" by Adam_N, https://freesound.org/s/164472/, CC0
+charge.ogg: "Old camera flash.wav" by MichelleGrobler, https://freesound.org/s/410559/, CC0
+chidori.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Electricity 1" by PureAudioNinja, https://freesound.org/s/341609/, CC0; "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0; "Arc Welding.wav" by kev_durr, https://freesound.org/s/396511/, CC BY 3.0
+clang.ogg: "Anvil - Lokomo A 100 kg - Hammer on horn 1 time" by ldezem, https://freesound.org/s/386102/, CC0
+clang2.ogg: "Anvil - Lokomo A 100 kg - Hammer on back 1 time short" by ldezem, https://freesound.org/s/386100/, CC0; "Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short v2" by ldezem, https://freesound.org/s/386114/, CC0
+clang3.ogg: "Anvil - Lokomo A 100 kg - Hammer on horn 1 time" by ldezem, https://freesound.org/s/386102/, CC0; "Pot6.wav" by egolessdub, https://freesound.org/s/97559/, CC0
+click.ogg: "Click" by michorvath, https://freesound.org/s/414763/, CC0
+click2.ogg: "pressing a light toggle switch" by hintringer, https://freesound.org/s/249931/, CC0
+drone.ogg: "Plane Loop.flac" by qubodup, https://freesound.org/s/184723/, CC0; "20071101.screech.01.wav" by dobroide, https://freesound.org/s/43426/, CC BY 3.0
+engine.ogg: "Diesel engine 1.WAV" by Sandermotions, https://freesound.org/s/328615/, CC0; "Engine, motor (loopable)" by Dominik_W, https://freesound.org/s/398675/, CC0
+explosion.ogg: "Explosion in the woods little further away, echoing" by YleArkisto, https://freesound.org/s/256296/, CC BY 3.0
+explosion2.ogg: "Explosion, hand grenade, an echoing explosion, exterior" by YleArkisto, https://freesound.org/s/256300/, CC BY 3.0
+explosion3.ogg: "Explosion, hollow, echoing, edit, interior" by YleArkisto, https://freesound.org/s/347758/, CC BY 3.0
+gather.ogg: "flamewind.wav" by scarbelly25, https://freesound.org/s/33943/, CC0; "Norris Black Growler" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/sounds-blackgrowler.htm, public domain
+genki.ogg: "Glass_Screech(loop).wav" by EverHeat, https://freesound.org/s/208741/, CC BY 3.0; "flamewind.wav" by scarbelly25, https://freesound.org/s/33943/, CC0
+glass.ogg: "Glass-Hit.wav" by romulofs, https://freesound.org/s/127543/, CC0
+glass2.ogg: "002.wav" by gevaroy, https://freesound.org/s/173559/, CC0
+glass3.ogg: "TV-screen blows up, a hammer is thrown and the monitor explodes, splinters chink" by YleArkisto, https://freesound.org/s/270811/, CC BY 3.0
+growl.ogg: "439280 schots angry-tiger" by schots, https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav, CC0
+growl2.ogg: "Grizzly Bear Vocalizations" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/grizzlysounds.htm, public domain
+growl3.ogg: "439280 schots angry-tiger" by schots, https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav, CC0
+haki.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Thunder, a strong lightning strike, boom, rumble, thunderstorm, edit" by YleArkisto, https://freesound.org/s/347816/, CC BY 3.0; "VSH-02-fist-slam-concrete wall-long.wav" by newagesoup, https://freesound.org/s/369075/, CC0; "Gong (gong_scrape_2.wav)" by Samulis, https://freesound.org/s/375551/, CC0; "Designed Fire - Swooshes - Bursts, evolving" by GregorQuendel, https://freesound.org/s/421879/, CC BY 3.0
+heartbeat.ogg: "Pulsacions del cor.wav" by flosicalcat59, https://freesound.org/s/238929/, CC BY 3.0
+hum.ogg: "Electricity 1" by PureAudioNinja, https://freesound.org/s/341609/, CC0
+laser.ogg: "Electricity 1" by PureAudioNinja, https://freesound.org/s/341609/, CC0; "Arc Welding.wav" by kev_durr, https://freesound.org/s/396511/, CC BY 3.0
+launcher.ogg: "tinymortar.wav" by j1987, https://freesound.org/s/140727/, CC0; "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0; "Air Explosion.wav" by 1histori, https://freesound.org/s/401609/, CC0
+menace.ogg: "BIG THUNDER recorded in stereo with rain fall and lightning" by rcroller, https://freesound.org/s/424136/, CC0; "Dragon's Mouth" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/sounds-dragonsmouth.htm, public domain
+nuke.ogg: "peal of thunder close" by bastipictures, https://freesound.org/s/243778/, CC0; "Explosion, hand grenade, an echoing explosion, exterior" by YleArkisto, https://freesound.org/s/256300/, CC BY 3.0; "BIG THUNDER recorded in stereo with rain fall and lightning" by rcroller, https://freesound.org/s/424136/, CC0
+pistol.ogg: "Pistol, Mauser 7.65, shot, two gunshots, interior" by YleArkisto, https://freesound.org/s/320135/, CC BY 3.0
+pistol2.ogg: "9mm pistol shot" by michorvath, https://freesound.org/s/427592/, CC0
+pistol3.ogg: "A revolver (pistol), Smith & Wesson 38, two echoing single shots, exterior" by YleArkisto, https://freesound.org/s/255272/, CC BY 3.0
+plasma.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Designed Fire - Impacts - Complex" by GregorQuendel, https://freesound.org/s/421881/, CC BY 3.0; "FX-metal cissor w_spring-090720.wav" by ra_gun, https://freesound.org/s/81265/, CC0
+plasma2.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Designed Fire - Impacts - Complex" by GregorQuendel, https://freesound.org/s/421881/, CC BY 3.0; "FX-metal cissor w_spring-090720.wav" by ra_gun, https://freesound.org/s/81265/, CC0
+purr.ogg: "Cat purring" by peridactyloptrix, https://freesound.org/s/213346/, CC0
+railgun.ogg: "Railgun - Extremely LOUD Cannon" by qubodup, https://freesound.org/s/162260/, CC0; "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0; "AR15 pistol shot" by michorvath, https://freesound.org/s/427598/, CC0
+rasengan.ogg: "Hairdryer" by organicmanpl, https://freesound.org/s/405525/, CC0; "Swosh Sword Swing" by qubodup, https://freesound.org/s/59992/, CC0; "swosh-08.flac - "stick cutting air"" by qubodup, https://freesound.org/s/59995/, CC0; "Swoosh 15 Windy" by qubodup, https://freesound.org/s/60002/, CC0
+rifle.ogg: "AR15 pistol shot" by michorvath, https://freesound.org/s/427598/, CC0
+rifle2.ogg: "M1 Garand Rifle" by nioczkus, https://freesound.org/s/386842/, CC0
+rifle3.ogg: "Sauer 404 close shot 3.wav" by moosegravy, https://freesound.org/s/431831/, CC0
+roar.ogg: "439280 schots angry-tiger" by schots, https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav, CC0; "Grizzly Bear Vocalizations" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/grizzlysounds.htm, public domain
+roar2.ogg: "439280 schots angry-tiger" by schots, https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav, CC0; "Grizzly Bear Vocalizations" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/grizzlysounds.htm, public domain
+rumble.ogg: "peal of thunder close" by bastipictures, https://freesound.org/s/243778/, CC0; "Thunder, a strong lightning strike, boom, rumble, thunderstorm, edit" by YleArkisto, https://freesound.org/s/347816/, CC BY 3.0
+screech.ogg: "fingernails won't save you.aif" by batchku, https://freesound.org/s/10362/, CC0; "MeoQuau.wav" by SieuAmThanh, https://freesound.org/s/400575/, CC0
+screech2.ogg: "fingernails won't save you 2.aif" by batchku, https://freesound.org/s/10360/, CC0; "Metallic Screech.wav" by astronaut_13579, https://freesound.org/s/117081/, CC BY 3.0; "Elk Bull and Cows" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/sounds-elk.htm, public domain
+scribble.ogg: "pencil.mp3" by 1477491, https://freesound.org/s/412041/, CC0
+scribble2.ogg: "pencil.mp3" by 1477491, https://freesound.org/s/412041/, CC0
+shotgun.ogg: "12gauge gunside.mp3" by cedarstudios, https://freesound.org/s/148836/, CC0
+shotgun2.ogg: "12gauge gunside.mp3" by cedarstudios, https://freesound.org/s/148836/, CC0
+shotgun3.ogg: "Shotgun Shots.flac" by qubodup, https://freesound.org/s/184418/, CC0
+shutter.ogg: "Nikon D800 single shot a.wav" by hmilleo, https://freesound.org/s/404846/, CC0
+slice.ogg: "metal slide zing" by Eelke, https://freesound.org/s/387197/, CC BY 3.0; "Small Knife Whoosh.wav" by meggiepie, https://freesound.org/s/389690/, CC0; "swosh-08.flac - "stick cutting air"" by qubodup, https://freesound.org/s/59995/, CC0
+slice2.ogg: "metal slide zing" by Eelke, https://freesound.org/s/387197/, CC BY 3.0; "Small Knife Whoosh.wav" by meggiepie, https://freesound.org/s/389690/, CC0; "Sword Movement Single 2" by deleted_user_6479820, https://freesound.org/s/395265/, CC0
+slice3.ogg: "metal slide zing" by Eelke, https://freesound.org/s/387197/, CC BY 3.0; "Small Knife Whoosh.wav" by meggiepie, https://freesound.org/s/389690/, CC0; "swosh-03.flac" by qubodup, https://freesound.org/s/59990/, CC0
+smg.ogg: "mp40 1 shot.wav" by eCo77, https://freesound.org/s/257875/, CC0
+smg2.ogg: "AR15 pistol shot" by michorvath, https://freesound.org/s/427598/, CC0
+smg3.ogg: "mp-40" by eCo77, https://freesound.org/s/257873/, CC0
+sniper.ogg: "A revolver (pistol), Smith & Wesson 38, two echoing single shots, exterior" by YleArkisto, https://freesound.org/s/255272/, CC BY 3.0; "M1 Garand Rifle" by nioczkus, https://freesound.org/s/386842/, CC0; "Sauer 404 close shot 3.wav" by moosegravy, https://freesound.org/s/431831/, CC0
+static.ogg: "Electricity 1" by PureAudioNinja, https://freesound.org/s/341609/, CC0; "Hairdryer" by organicmanpl, https://freesound.org/s/405525/, CC0; "Designed Fire - Textures - Glitch 01" by GregorQuendel, https://freesound.org/s/424994/, CC BY 3.0
+step.ogg: "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0; "Footsteps_Gravel_1.wav" by KieranKeegan, https://freesound.org/s/422743/, CC0
+step2.ogg: "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0; "Footsteps_Gravel_1.wav" by KieranKeegan, https://freesound.org/s/422743/, CC0
+step3.ogg: "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0; "Footsteps_Gravel_1.wav" by KieranKeegan, https://freesound.org/s/422743/, CC0
+stone.ogg: "chaise_glisse1.wav" by MaxDemianAGL, https://freesound.org/s/120178/, CC BY 3.0; "Concrete block hitting the ground.flac" by CGEffex, https://freesound.org/s/93959/, CC BY 3.0
+stone2.ogg: "chaise_glisse11.wav" by MaxDemianAGL, https://freesound.org/s/120180/, CC BY 3.0; "Concrete block hitting the ground.flac" by CGEffex, https://freesound.org/s/93959/, CC BY 3.0
+stretch.ogg: "Rubber squeeze 8.wav" by Adam_N, https://freesound.org/s/330247/, CC0
+swing.ogg: "Sword Movement Single 3" by deleted_user_6479820, https://freesound.org/s/395264/, CC0
+swing2.ogg: "Sword Movement Single 2" by deleted_user_6479820, https://freesound.org/s/395265/, CC0
+swing3.ogg: "Sword Movement Single 1" by deleted_user_6479820, https://freesound.org/s/395266/, CC0
+swing4.ogg: "Swosh Sword Swing" by qubodup, https://freesound.org/s/59992/, CC0
+teleport.ogg: "Single Swish" by deleted_user_6479820, https://freesound.org/s/388281/, CC0; "swing" by ssierra1202, https://freesound.org/s/391952/, CC0; "Tibetan bowl_center hit.wav" by dersinnsspace, https://freesound.org/s/421829/, CC0
+tesla.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0
+tesla2.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0
+tesla3.ogg: "JacobsLadderSingle2.flac" by Halleck, https://freesound.org/s/19487/, CC BY 3.0; "Arc Welding.wav" by kev_durr, https://freesound.org/s/396511/, CC BY 3.0
+thud.ogg: "Thump; close.wav" by TylerAM, https://freesound.org/s/389665/, CC0; "Deep Thumps.wav" by eardeer, https://freesound.org/s/400997/, CC0
+thud2.ogg: "AlmostThereThumps.wav" by eardeer, https://freesound.org/s/401126/, CC0; "Fist Hitting Hand" by Timmeh515, https://freesound.org/s/413292/, CC0
+thud3.ogg: "Various Slaps.wav" by BuddyGuyTrask, https://freesound.org/s/326954/, CC0; "found matress hit.wav" by apinasaundi, https://freesound.org/s/405705/, CC0
+twang.ogg: "toy_guitar_elastic_11.wav" by sergeeo, https://freesound.org/s/173054/, CC0
+twang2.ogg: "toy_guitar_elastic_08.wav" by sergeeo, https://freesound.org/s/173048/, CC0
+wail.ogg: "Wolves" by National Park Service, https://www.nps.gov/yell/learn/photosmultimedia/sounds-wolves.htm, public domain
+water.ogg: "Head dunk into bathtub_water splashes up at end.wav" by tlcolbe, https://freesound.org/s/406667/, CC0; "Water splash, emptying a bucket 8" by wormer2, https://freesound.org/s/417992/, CC0
+water2.ogg: "Head dunk into bathtub_big water splash.wav" by tlcolbe, https://freesound.org/s/406665/, CC0; "Water splash, emptying a bucket 6" by wormer2, https://freesound.org/s/417752/, CC0
+water3.ogg: "Head dunk into bathtub_deeper water splash.wav" by tlcolbe, https://freesound.org/s/406664/, CC0; "water baltic sea foley water run in fast splashes heavy mono.wav" by Soundholder, https://freesound.org/s/425873/, CC BY 3.0

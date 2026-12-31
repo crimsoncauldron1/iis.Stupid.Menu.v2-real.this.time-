@@ -43,7 +43,7 @@ namespace iiMenu.Modules.Classes
         private bool watched, lit, seenOnce;
 
         public override Color CatchColor => kind == ToyMonsterKind.Statue ? new Color(0.25f, 0.27f, 0.3f, 0.75f) : kind == ToyMonsterKind.Watcher ? new Color(0f, 0f, 0f, 0.75f) : new Color(0.35f, 0f, 0.02f, 0.75f);
-        public override AudioClip CatchSound => Sound(kind == ToyMonsterKind.Brute || kind == ToyMonsterKind.Zombies ? "roar" : kind == ToyMonsterKind.Statue ? "stone" : "screech");
+        public override string CatchSound => kind == ToyMonsterKind.Brute || kind == ToyMonsterKind.Zombies ? "roar" : kind == ToyMonsterKind.Statue ? "stone" : "screech";
         protected override bool CanCatch => act != Act.Cling && act != Act.Dazed && (kind != ToyMonsterKind.Statue || !frozen) && (kind != ToyMonsterKind.Watcher || seenOnce);
 
         public static void SpawnOrTell(ToyMonsterKind kind)
@@ -58,7 +58,7 @@ namespace iiMenu.Modules.Classes
             if (!ToyPlayer.Ready)
                 return null;
 
-            ToyWorld.Use(ToyHunters.User);
+            ToyHunters.Use();
             int wanted = kind == ToyMonsterKind.Zombies ? 4 : 1, made = 0;
             for (int i = 0; i < wanted && !ToyHunters.Full; i++)
             {
@@ -581,9 +581,9 @@ namespace iiMenu.Modules.Classes
         {
             if (kind == ToyMonsterKind.Watcher)
             {
-                if (!voice.isPlaying)
+                if (!voice.isPlaying && Sound("static") is AudioClip hiss)
                 {
-                    voice.clip = Sound("static");
+                    voice.clip = hiss;
                     voice.loop = true;
                     voice.Play();
                     SharedSounds.Share(voice, Share);

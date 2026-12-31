@@ -330,9 +330,7 @@ namespace iiMenu.Modules.Classes
             if (holeSound == null)
             {
                 holeSound = ToyWorld.Speaker("Black Hole", ToyWorld.Root);
-                holeSound.clip = ToyKit.Sound("blackhole");
-                holeSound.loop = true;
-                holeSound.Play();
+                ToyKit.Loop(holeSound, "blackhole");
                 SharedSounds.Share(holeSound, Share(shot));
             }
             holeSound.transform.position = shot.position;

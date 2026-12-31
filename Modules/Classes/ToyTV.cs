@@ -78,6 +78,7 @@ namespace iiMenu.Modules.Classes
         public static void Enable()
         {
             ToyWorld.Use(User);
+            ToyKit.Warm("click");
             typing = shift = false;
             mode = 0;
         }

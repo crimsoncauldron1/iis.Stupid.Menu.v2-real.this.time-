@@ -50,8 +50,7 @@ namespace iiMenu.Modules.Classes
             MakeModel(out hull, out turret, out barrel);
 
             engine = ToyWorld.Speaker("Engine", hull.transform);
-            engine.clip = Sound("engine");
-            engine.loop = true;
+            Loop(engine, "engine", false);
             SharedSounds.Share(engine, SharedSounds.Toys);
 
             Vector3 forward = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up);
@@ -115,7 +114,6 @@ namespace iiMenu.Modules.Classes
             if (!Driving && grip && !gripHeld && NearHatch())
             {
                 Driving = true;
-                engine.Play();
                 ToyWorld.Play("clang", position, 0.6f, 0.6f);
             }
             else if (Driving && exit && !exitHeld)
@@ -137,6 +135,8 @@ namespace iiMenu.Modules.Classes
             Quaternion facing = Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, up).normalized, up);
             hull.transform.SetPositionAndRotation(position, Quaternion.Slerp(hull.transform.rotation, facing, 1f - Mathf.Exp(-10f * delta)));
 
+            if (Driving && !engine.isPlaying)
+                engine.Play();
             if (engine.isPlaying)
             {
                 engine.volume = 0.5f * ToyWorld.Volume;

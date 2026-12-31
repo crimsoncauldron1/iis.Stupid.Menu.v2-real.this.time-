@@ -87,7 +87,7 @@ namespace iiMenu.Modules.Classes
         {
             if (drawing != null)
                 return;
-            ToyKit.Warm("gather", "blast", "rumble");
+            ToyKit.Warm("gather", "plasma", "railgun", "blast", "rumble");
             drawing = Task.Run(() => new Drawn
             {
                 swirl = Paint(CircleSize, Swirl),

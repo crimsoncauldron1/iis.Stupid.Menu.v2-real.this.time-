@@ -63,6 +63,21 @@ namespace iiMenu.Modules.Classes
             rotation = hand.rotation;
         }
 
+        /// <summary>Where Hand is for someone else, worked out from the rig everybody can see.</summary>
+        public static bool RigHand(VRRig rig, bool left, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            VRMap hand = rig == null ? null : left ? rig.leftHand : rig.rightHand;
+            if (hand == null || hand.rigTarget == null)
+                return false;
+            GorillaLocomotion.GTPlayer.HandState mine = left ? References.Player.LeftHand : References.Player.RightHand;
+            Quaternion controller = hand.rigTarget.rotation * Quaternion.Inverse(Quaternion.Euler(hand.trackingRotationOffset));
+            position = hand.GetExtrapolatedControllerPosition() + controller * (mine.handOffset * rig.scaleFactor);
+            rotation = controller * mine.handRotOffset;
+            return true;
+        }
+
         public static Vector3 Finger(bool left) =>
             (left ? References.Tagger.leftHandTriggerCollider : References.Tagger.rightHandTriggerCollider).transform.position;
 

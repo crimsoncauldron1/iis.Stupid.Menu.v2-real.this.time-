@@ -21,6 +21,7 @@
 
 using iiMenu.Libraries.Audio;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -87,14 +88,13 @@ namespace iiMenu.Modules.Classes
             public Transform transform;
             public MeshRenderer renderer;
             public float width, life, age;
-            public Color color;
         }
 
         private sealed class Pool
         {
             public Transform transform;
             public MeshRenderer renderer;
-            public float life, age, size;
+            public float life, age;
             public Color color;
         }
 
@@ -368,8 +368,29 @@ namespace iiMenu.Modules.Classes
                 instance.later.Add((Time.time + seconds, action));
         }
 
-        public static void Play(string sound, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys) =>
-            Play(ToyKit.Sound(sound), position, volume, pitch, share);
+        public static void Play(string sound, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys)
+        {
+            AudioClip clip = ToyKit.Sound(sound);
+            if (clip != null)
+                Play(clip, position, volume, pitch, share);
+            else
+                instance.StartCoroutine(PlayLate(sound, position, volume, pitch, share));
+        }
+
+        // Better silent than out of time with what is on screen
+        private static IEnumerator PlayLate(string sound, Vector3 position, float volume, float pitch, string share)
+        {
+            float until = Time.unscaledTime + 0.3f;
+            while (Time.unscaledTime < until)
+            {
+                yield return null;
+                AudioClip clip = ToyKit.Sound(sound);
+                if (clip == null)
+                    continue;
+                Play(clip, position, volume, pitch, share);
+                yield break;
+            }
+        }
 
         public static void Play(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys)
         {

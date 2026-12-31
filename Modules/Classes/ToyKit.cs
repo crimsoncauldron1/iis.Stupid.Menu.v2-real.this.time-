@@ -19,12 +19,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using System;
+using iiMenu.Libraries.Core;
+using System.Collections;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
 
 namespace iiMenu.Modules.Classes
 {
@@ -179,8 +180,7 @@ namespace iiMenu.Modules.Classes
     {
         private const int Colors = 256, Shades = 16;
         private static readonly Dictionary<int, int> colorIndex = new Dictionary<int, int>();
-        private static readonly Dictionary<string, AudioClip> sounds = new Dictionary<string, AudioClip>();
-        private static readonly Dictionary<string, Task<float[]>> warming = new Dictionary<string, Task<float[]>>();
+        private static readonly Dictionary<string, AudioClip[]> sounds = new Dictionary<string, AudioClip[]>();
         private static Texture2D palette, dot, rounded;
         private static Material solid, glow, soft, sprite;
         private static Sprite roundedSprite;
@@ -321,10 +321,10 @@ namespace iiMenu.Modules.Classes
 
         public static void Free()
         {
-            foreach (AudioClip clip in sounds.Values)
-                Object.Destroy(clip);
+            foreach (AudioClip[] clips in sounds.Values)
+                foreach (AudioClip clip in clips)
+                    Object.Destroy(clip);
             sounds.Clear();
-            warming.Clear();
             colorIndex.Clear();
             foreach (Object asset in new Object[] { roundedSprite, solid, glow, soft, sprite, palette, dot, rounded, quad })
                 if (asset != null)
@@ -338,145 +338,71 @@ namespace iiMenu.Modules.Classes
 
         #region Sounds
 
-        private struct Voice
+        // How many recordings there are of a sound, when it is more than one
+        private static readonly Dictionary<string, int> takes = new Dictionary<string, int>
         {
-            public float length, startPitch, endPitch, noise, muffle, decay, crunch, wobble, wobbleSpeed, attack, low, swell, swellAt;
-            public int shape;
-            public bool loop;
-        }
-
-        // shape: 0 sine, 1 saw, 2 square. muffle: 0 lets all noise through, 1 almost none.
-        // low: cuts the noise steeply above this many Hz instead of muffle. swell: how much louder it gets again around swellAt seconds.
-        private static readonly Dictionary<string, Voice> voices = new Dictionary<string, Voice>
-        {
-            ["pistol"] = new Voice { length = 0.32f, startPitch = 210, endPitch = 55, noise = 0.8f, muffle = 0.45f, decay = 15f, crunch = 2.5f },
-            ["smg"] = new Voice { length = 0.2f, startPitch = 260, endPitch = 80, noise = 0.8f, muffle = 0.35f, decay = 24f, crunch = 2f },
-            ["rifle"] = new Voice { length = 0.4f, startPitch = 170, endPitch = 45, noise = 0.85f, muffle = 0.5f, decay = 13f, crunch = 3f },
-            ["shotgun"] = new Voice { length = 0.6f, startPitch = 130, endPitch = 32, noise = 0.9f, muffle = 0.65f, decay = 8f, crunch = 4f },
-            ["sniper"] = new Voice { length = 1f, startPitch = 190, endPitch = 28, noise = 0.85f, muffle = 0.6f, decay = 5f, crunch = 4f },
-            ["launcher"] = new Voice { length = 0.55f, startPitch = 110, endPitch = 45, noise = 0.6f, muffle = 0.8f, decay = 8f, crunch = 2f },
-            ["explosion"] = new Voice { length = 1.6f, startPitch = 90, endPitch = 22, noise = 0.9f, muffle = 0.88f, decay = 3f, crunch = 5f },
-            ["nuke"] = new Voice { length = 6f, startPitch = 60, endPitch = 16, noise = 0.9f, muffle = 0.95f, decay = 0.7f, crunch = 6f },
-            ["laser"] = new Voice { length = 0.5f, startPitch = 420, endPitch = 420, shape = 1, noise = 0.05f, decay = 0f, wobble = 0.03f, wobbleSpeed = 24f, loop = true },
-            ["plasma"] = new Voice { length = 0.3f, startPitch = 900, endPitch = 140, shape = 2, noise = 0.1f, decay = 10f },
-            ["railgun"] = new Voice { length = 0.9f, startPitch = 1600, endPitch = 50, shape = 1, noise = 0.45f, muffle = 0.3f, decay = 5f, crunch = 3f },
-            ["tesla"] = new Voice { length = 0.25f, startPitch = 120, endPitch = 90, shape = 2, noise = 0.7f, decay = 9f, wobble = 0.5f, wobbleSpeed = 70f },
-            ["blackhole"] = new Voice { length = 1f, startPitch = 48, endPitch = 48, shape = 1, noise = 0.25f, muffle = 0.93f, wobble = 0.15f, wobbleSpeed = 5f, loop = true },
-            ["swing"] = new Voice { length = 0.22f, startPitch = 90, endPitch = 40, noise = 1f, muffle = 0.8f, decay = 9f, attack = 0.07f },
-            ["thud"] = new Voice { length = 0.25f, startPitch = 140, endPitch = 50, noise = 0.45f, muffle = 0.8f, decay = 16f, crunch = 2f },
-            ["clang"] = new Voice { length = 0.8f, startPitch = 1240, endPitch = 1190, noise = 0.05f, decay = 7f, wobble = 0.35f, wobbleSpeed = 370f },
-            ["hum"] = new Voice { length = 0.5f, startPitch = 96, endPitch = 96, shape = 1, muffle = 0.5f, wobble = 0.04f, wobbleSpeed = 8f, loop = true },
-            ["click"] = new Voice { length = 0.06f, startPitch = 900, endPitch = 400, shape = 2, noise = 0.3f, decay = 60f },
-            ["beep"] = new Voice { length = 0.12f, startPitch = 1300, endPitch = 1300, decay = 6f },
-            ["break"] = new Voice { length = 0.4f, startPitch = 300, endPitch = 90, noise = 0.95f, muffle = 0.3f, decay = 12f, wobble = 0.8f, wobbleSpeed = 37f, crunch = 2f },
-            ["bounce"] = new Voice { length = 0.12f, startPitch = 420, endPitch = 160, noise = 0.2f, decay = 25f },
-            ["shutter"] = new Voice { length = 0.14f, startPitch = 200, endPitch = 700, noise = 0.9f, decay = 22f, wobble = 0.9f, wobbleSpeed = 14f },
-            ["engine"] = new Voice { length = 1f, startPitch = 42, endPitch = 42, shape = 1, noise = 0.25f, muffle = 0.85f, wobble = 0.2f, wobbleSpeed = 21f, crunch = 2f, loop = true },
-            ["growl"] = new Voice { length = 1.2f, startPitch = 82, endPitch = 58, shape = 1, noise = 0.35f, muffle = 0.85f, decay = 1.2f, wobble = 0.35f, wobbleSpeed = 27f, crunch = 3f, attack = 0.15f },
-            ["roar"] = new Voice { length = 2f, startPitch = 120, endPitch = 42, shape = 1, noise = 0.55f, muffle = 0.75f, decay = 1f, wobble = 0.4f, wobbleSpeed = 33f, crunch = 5f, attack = 0.2f },
-            ["screech"] = new Voice { length = 1.1f, startPitch = 640, endPitch = 1250, shape = 1, noise = 0.4f, muffle = 0.2f, decay = 1.8f, wobble = 0.25f, wobbleSpeed = 41f, crunch = 4f, attack = 0.04f },
-            ["static"] = new Voice { length = 1f, startPitch = 60, endPitch = 60, noise = 0.9f, muffle = 0.25f, wobble = 0.5f, wobbleSpeed = 9f, loop = true },
-            ["drone"] = new Voice { length = 1f, startPitch = 151, endPitch = 151, shape = 1, noise = 0.15f, muffle = 0.5f, wobble = 0.3f, wobbleSpeed = 11f, crunch = 3f, loop = true },
-            ["wail"] = new Voice { length = 1f, startPitch = 388, endPitch = 388, noise = 0.1f, muffle = 0.3f, wobble = 0.45f, wobbleSpeed = 4f, crunch = 2f, loop = true },
-            ["stone"] = new Voice { length = 0.5f, startPitch = 70, endPitch = 45, noise = 1f, muffle = 0.7f, decay = 5f, wobble = 0.7f, wobbleSpeed = 31f },
-            ["step"] = new Voice { length = 0.5f, startPitch = 75, endPitch = 25, noise = 0.4f, muffle = 0.93f, decay = 9f, crunch = 3f },
-            ["purr"] = new Voice { length = 1.5f, startPitch = 54, endPitch = 48, shape = 1, noise = 0.6f, muffle = 0.93f, wobble = 0.8f, wobbleSpeed = 31f, crunch = 2f, attack = 0.25f },
-            ["blast"] = new Voice { length = 4f, startPitch = 62, endPitch = 30, noise = 0.74f, low = 1100f, decay = 0.75f, crunch = 4f, attack = 0.01f },
-            ["rumble"] = new Voice { length = 14f, startPitch = 46, endPitch = 36, noise = 0.86f, low = 150f, decay = 0.07f, crunch = 1.3f, attack = 0.05f, swell = 1f, swellAt = 4.5f },
-            ["rasengan"] = new Voice { length = 1.6f, startPitch = 237, endPitch = 237, shape = 1, noise = 0.72f, muffle = 0.32f, wobble = 0.3f, wobbleSpeed = 10f, crunch = 1.5f, loop = true },
-            ["chidori"] = new Voice { length = 1.7f, startPitch = 58, endPitch = 58, shape = 2, noise = 0.93f, wobble = 0.85f, wobbleSpeed = 17f, crunch = 2.5f, loop = true, muffle = 0.12f },
-            ["genki"] = new Voice { length = 2f, startPitch = 108, endPitch = 108, shape = 1, noise = 0.5f, muffle = 0.62f, wobble = 0.12f, wobbleSpeed = 3f, loop = true },
-            ["menace"] = new Voice { length = 1.6f, startPitch = 250, endPitch = 250, shape = 1, noise = 0.2f, muffle = 0.9f, wobble = 0.75f, wobbleSpeed = 0.49f, crunch = 3f, loop = true },
-            ["water"] = new Voice { length = 0.9f, startPitch = 180, endPitch = 90, noise = 0.95f, muffle = 0.45f, decay = 3f, wobble = 0.35f, wobbleSpeed = 7f, attack = 0.12f },
-            ["blackflash"] = new Voice { length = 3f, startPitch = 66, endPitch = 48, noise = 0.5f, muffle = 0.5f, decay = 1.4f, wobble = 0.2f, wobbleSpeed = 13f, crunch = 3f, attack = 0.02f },
-            ["slice"] = new Voice { length = 0.98f, startPitch = 1500, endPitch = 2600, noise = 0.75f, muffle = 0.45f, decay = 4.5f, attack = 0.05f },
-            ["haki"] = new Voice { length = 1.5f, startPitch = 820, endPitch = 560, shape = 0, noise = 0.25f, muffle = 0.8f, decay = 2.2f, wobble = 0.35f, wobbleSpeed = 19f, crunch = 4f, attack = 0.03f },
-            ["teleport"] = new Voice { length = 1.3f, startPitch = 1380, endPitch = 1500, noise = 0.04f, decay = 3.4f, wobble = 0.05f, wobbleSpeed = 28f, attack = 0.05f },
-            ["stretch"] = new Voice { length = 0.5f, startPitch = 420, endPitch = 1900, shape = 1, noise = 0.25f, muffle = 0.4f, decay = 3f, wobble = 0.12f, wobbleSpeed = 24f, attack = 0.02f },
-            ["scribble"] = new Voice { length = 0.8f, startPitch = 900, endPitch = 700, noise = 0.97f, muffle = 0.15f, decay = 1.2f, wobble = 0.95f, wobbleSpeed = 2.1f },
-            ["gather"] = new Voice { length = 2f, startPitch = 86, endPitch = 86, shape = 1, noise = 0.6f, low = 500f, wobble = 0.12f, wobbleSpeed = 3f, loop = true }
+            ["pistol"] = 3, ["smg"] = 3, ["rifle"] = 3, ["shotgun"] = 3, ["explosion"] = 3, ["plasma"] = 2, ["tesla"] = 3, ["swing"] = 4, ["slice"] = 3, ["thud"] = 3, ["clang"] = 3, ["click"] = 2,
+            ["break"] = 2, ["glass"] = 3, ["bounce"] = 2, ["twang"] = 2, ["scribble"] = 2, ["water"] = 3, ["growl"] = 3, ["roar"] = 2, ["screech"] = 2, ["stone"] = 2, ["step"] = 3
         };
 
-        public static IEnumerable<string> SoundNames => voices.Keys;
-
-        /// <summary>Samples for one sound, between -1 and 1.</summary>
-        public static float[] Synthesize(string name, int rate)
-        {
-            Voice voice = voices[name];
-            int count = (int)(voice.length * rate);
-            float[] samples = new float[count];
-            System.Random random = new System.Random(name.Length * 7919 + name[0]);
-            float phase = 0f, low = 0f, peak = 0.001f;
-            float cutoff = Mathf.Pow(1f - Mathf.Min(voice.muffle, 0.98f), 2f);
-            float steep = 1f - Mathf.Exp(-2f * Mathf.PI * voice.low / rate), floor = 1f - Mathf.Exp(-2f * Mathf.PI * 22f / rate), second = 0f, third = 0f;
-            // How much louder noise has to be made after losing everything above low
-            float lift = voice.low > 0f ? 0.7f / Mathf.Sqrt(steep / 4f) : 0f;
-
-            for (int i = 0; i < count; i++)
-            {
-                float t = i / (float)count, seconds = i / (float)rate;
-                float pitch = voice.startPitch * Mathf.Pow(voice.endPitch / voice.startPitch, Mathf.Sqrt(t));
-                pitch *= 1f + voice.wobble * 0.5f * Mathf.Sin(seconds * voice.wobbleSpeed * Mathf.PI * 2f);
-                phase = (phase + pitch / rate) % 1f;
-
-                float tone = voice.shape == 1 ? phase * 2f - 1f : voice.shape == 2 ? (phase < 0.5f ? 0.7f : -0.7f) : Mathf.Sin(phase * Mathf.PI * 2f);
-                low += ((float)random.NextDouble() * 2f - 1f - low) * (voice.low > 0f ? steep : cutoff);
-                float noise = low * (1f + voice.muffle * 5f);
-                if (voice.low > 0f)
-                {
-                    second += (low - second) * steep;
-                    third += (second - third) * floor;
-                    noise = (second - third) * lift;
-                }
-                float sample = tone * (1f - voice.noise) + noise * voice.noise;
-                sample *= 1f - voice.wobble * 0.5f * (1f + Mathf.Sin(seconds * voice.wobbleSpeed * 5.1f));
-                if (voice.crunch > 0f)
-                    sample = (float)Math.Tanh(sample * voice.crunch);
-
-                float shape = Mathf.Exp(-voice.decay * seconds);
-                if (voice.swell > 0f)
-                    shape += voice.swell * Mathf.Exp(-Mathf.Pow((seconds - voice.swellAt) / (voice.swellAt * 0.45f), 2f));
-                if (voice.attack > 0f)
-                    shape *= Mathf.Clamp01(seconds / voice.attack);
-                if (!voice.loop)
-                    shape *= Mathf.Clamp01((1f - t) * 12f);
-
-                samples[i] = sample * shape;
-            }
-
-            if (voice.loop)
-            {
-                int blend = count / 8;
-                for (int i = 0; i < blend; i++)
-                    samples[count - blend + i] = Mathf.Lerp(samples[count - blend + i], samples[blend - 1 - i], i / (float)blend);
-            }
-
-            foreach (float sample in samples)
-                peak = Mathf.Max(peak, Mathf.Abs(sample));
-            for (int i = 0; i < count; i++)
-                samples[i] = samples[i] / peak * 0.9f;
-            return samples;
-        }
-
-        private const int Rate = 24000;
-
-        /// <summary>Works out long sounds in the background, so the first time they play does not cause a hitch.</summary>
+        /// <summary>Loads sounds ahead of time, so the first one is not silent.</summary>
         public static void Warm(params string[] names)
         {
             foreach (string name in names)
-                if (!sounds.ContainsKey(name) && !warming.ContainsKey(name))
-                    warming[name] = Task.Run(() => Synthesize(name, Rate));
+                Load(name);
         }
 
+        private static AudioClip[] Load(string name)
+        {
+            if (sounds.TryGetValue(name, out AudioClip[] clips))
+                return clips;
+
+            clips = sounds[name] = new AudioClip[takes.TryGetValue(name, out int count) ? count : 1];
+            for (int i = 0; i < clips.Length; i++)
+            {
+                int take = i;
+                string file = $"Audio/Mods/Toys/{name}{(i == 0 ? "" : (i + 1).ToString())}.ogg";
+                Libraries.Core.Assets.LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/{file}", file, clip => clips[take] = clip);
+            }
+            return clips;
+        }
+
+        /// <summary>One of the recordings of a sound, or null while none is loaded.</summary>
         public static AudioClip Sound(string name)
         {
-            if (sounds.TryGetValue(name, out AudioClip clip) && clip != null)
-                return clip;
-            float[] samples = warming.TryGetValue(name, out Task<float[]> made) ? made.Result : Synthesize(name, Rate);
-            warming.Remove(name);
-            clip = AudioClip.Create("iiMenu_" + name, samples.Length, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return sounds[name] = clip;
+            AudioClip[] clips = Load(name);
+            int first = Random.Range(0, clips.Length);
+            for (int i = 0; i < clips.Length; i++)
+            {
+                AudioClip clip = clips[(first + i) % clips.Length];
+                if (clip != null)
+                    return clip;
+            }
+            return null;
+        }
+
+        /// <summary>Gives a speaker a sound that loops, as soon as it is loaded.</summary>
+        public static void Loop(AudioSource source, string name, bool play = true)
+        {
+            source.loop = true;
+            Coroutines.instance.StartCoroutine(Wait());
+
+            IEnumerator Wait()
+            {
+                AudioClip clip = Sound(name);
+                while (clip == null)
+                {
+                    yield return null;
+                    if (source == null)
+                        yield break;
+                    clip = Sound(name);
+                }
+                source.clip = clip;
+                if (!play)
+                    yield break;
+                source.time = Random.Range(0f, clip.length * 0.9f);
+                source.Play();
+            }
         }
 
         #endregion

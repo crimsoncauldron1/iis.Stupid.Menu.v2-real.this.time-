@@ -81,7 +81,11 @@ namespace iiMenu.Modules.Classes
         private string shownSong;
         private bool musicOpen;
 
-        public static void Enable() => ToyWorld.Use(User);
+        public static void Enable()
+        {
+            ToyWorld.Use(User);
+            ToyKit.Warm("click", "shutter");
+        }
 
         public static void UpdatePhone()
         {

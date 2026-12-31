@@ -74,6 +74,14 @@ namespace iiMenu.Modules.Classes
         {
             running = true;
             ToyWorld.Use(User);
+            Warm();
+        }
+
+        public static void Warm()
+        {
+            foreach (ToyWeapon weapon in ToyArsenal.All)
+                ToyKit.Warm(weapon.sound);
+            ToyKit.Warm("explosion", "nuke", "blackhole", "charge", "beep", "thud", "bounce", "break", "glass", "engine");
         }
 
         /// <summary>Turns the sandbox on if needed, then puts something in it.</summary>
@@ -149,8 +157,7 @@ namespace iiMenu.Modules.Classes
             if (weapon.fire != ToyFire.Beam && weapon.sound != "hum")
                 return;
             loop = ToyWorld.Speaker("Loop", model.transform);
-            loop.clip = ToyKit.Sound(weapon.sound);
-            loop.loop = true;
+            ToyKit.Loop(loop, weapon.sound, weapon.fire == ToyFire.Melee);
             SharedSounds.Share(loop, SharedSounds.Toys);
         }
 
@@ -361,7 +368,7 @@ namespace iiMenu.Modules.Classes
                     if (charging && Time.time > nextShot)
                     {
                         if (warm <= 0f)
-                            ToyWorld.Play("laser", muzzle, 0.35f, 1.8f);
+                            ToyWorld.Play("charge", muzzle, 0.35f);
                         warm += delta / weapon.warmup;
                         ToyWorld.Puff(muzzle + Random.insideUnitSphere * (0.12f * scale), Vector3.zero, weapon.color, 0.08f * scale * (1f + warm), 0.08f);
                         ToyPlayer.Vibrate(isLeft, warm * 0.4f, 0.03f);

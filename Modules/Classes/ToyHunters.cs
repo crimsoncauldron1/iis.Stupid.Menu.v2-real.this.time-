@@ -51,6 +51,12 @@ namespace iiMenu.Modules.Classes
         public static IReadOnlyList<ToyHunter> All => all;
         public static bool Full => all.Count >= MostHunters;
 
+        public static void Use()
+        {
+            ToyWorld.Use(User);
+            ToyKit.Warm("growl", "roar", "screech", "static", "stone", "step", "explosion", "break", "clang");
+        }
+
         public static void Add(ToyHunter hunter)
         {
             if (all.Count == 0)
@@ -355,7 +361,11 @@ namespace iiMenu.Modules.Classes
         private static ToyLamp lamp;
         private static bool triggerHeld, wasOn = true;
 
-        public static void Enable() => ToyWorld.Use(User);
+        public static void Enable()
+        {
+            ToyWorld.Use(User);
+            ToyKit.Warm("click");
+        }
 
         public static GameObject Model() => new ToyMesh().Tube(new Vector3(0f, 0f, -0.09f), new Vector3(0f, 0f, 0.07f), 0.017f, 0.017f, ToyKit.Rgb(44, 46, 52), 10).Tube(new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, 0.12f), 0.018f, 0.032f, ToyKit.Rgb(230, 170, 40), 12)
                 .Tube(new Vector3(0f, 0f, 0.12f), new Vector3(0f, 0f, 0.122f), 0.027f, 0.027f, ToyKit.Rgb(255, 250, 225), 12, true).Box(new Vector3(0f, 0.018f, 0.03f), new Vector3(0.01f, 0.006f, 0.02f), ToyKit.Rgb(214, 52, 46)).Make("iiMenu_Flashlight", ToyWorld.Root);

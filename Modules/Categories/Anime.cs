@@ -136,6 +136,7 @@ namespace iiMenu.Modules.Categories
         public static void AuraEnable()
         {
             ToyWorld.Use("Aura");
+            ToyKit.Warm("explosion");
             AnimeFx.Prepare(AnimeKind.AuraBlue);
         }
 
@@ -229,7 +230,7 @@ namespace iiMenu.Modules.Categories
         public static void BombEnable()
         {
             ToyWorld.Use("SpiritBomb");
-            ToyKit.Warm("genki");
+            ToyKit.Warm("genki", "launcher");
         }
 
         public static void SpiritBomb()
@@ -339,6 +340,7 @@ namespace iiMenu.Modules.Categories
         public static void DomainEnable()
         {
             ToyWorld.Use("Domain");
+            ToyKit.Warm("slice", "glass");
             AnimeFx.Prepare(AnimeKind.Void + (byte)domainIndex);
         }
 
@@ -550,7 +552,7 @@ namespace iiMenu.Modules.Categories
         public static void FlashEnable()
         {
             ToyWorld.Use("BlackFlash");
-            ToyKit.Warm("blackflash");
+            ToyKit.Warm("blackflash", "thud");
         }
 
         public static void BlackFlash()
@@ -585,7 +587,7 @@ namespace iiMenu.Modules.Categories
         public static void SlashEnable()
         {
             ToyWorld.Use("Slashes");
-            ToyKit.Warm("slice");
+            ToyKit.Warm("slice", "stone");
         }
 
         public static void Slashes()
@@ -681,7 +683,7 @@ namespace iiMenu.Modules.Categories
         {
             public AnimeThing thing;
             public Vector3 way, anchor;
-            public float length, holdUntil;
+            public float length;
             public int state;
         }
 
@@ -691,7 +693,7 @@ namespace iiMenu.Modules.Categories
         public static void RubberEnable()
         {
             ToyWorld.Use("Rubber");
-            ToyKit.Warm("stretch");
+            ToyKit.Warm("stretch", "thud", "twang");
         }
 
         public static void Rubber()
@@ -747,7 +749,7 @@ namespace iiMenu.Modules.Categories
                         if (ToyPlayer.Grip(left) && arm.length < 30f * Scale)
                             break;
                         ToyPlayer.Push(arm.way * Mathf.Clamp(arm.length * 1.6f, 4f, 18f) + Vector3.up * 2f);
-                        ToyWorld.Play("bounce", hand, 1f, 0.6f, share: SharedSounds.Anime);
+                        ToyWorld.Play("twang", hand, 1f, 0.6f, share: SharedSounds.Anime);
                         arm.state = 3;
                         break;
                     case 3:
@@ -757,7 +759,7 @@ namespace iiMenu.Modules.Categories
                             break;
                         arm.state = 0;
                         AnimeFx.Remove(ref arm.thing);
-                        ToyWorld.Play("bounce", hand, 0.6f, 1.2f, share: SharedSounds.Anime);
+                        ToyWorld.Play("twang", hand, 0.6f, 1.2f, share: SharedSounds.Anime);
                         ToyWorld.Puff(hand, Vector3.up * 0.3f, new Color(0.95f, 0.95f, 0.95f, 0.5f), 0.22f * Scale, 0.4f);
                         continue;
                 }
@@ -948,7 +950,7 @@ namespace iiMenu.Modules.Categories
         public static void NoteEnable()
         {
             ToyWorld.Use("DeathNote");
-            ToyKit.Warm("scribble");
+            ToyKit.Warm("scribble", "heartbeat", "growl");
         }
 
         public static void DeathNote()
@@ -1011,7 +1013,7 @@ namespace iiMenu.Modules.Categories
                     ToyWorld.Say(chest + Vector3.up * 1.5f, "Heart attack", new Color(0.8f, 0.05f, 0.05f), 1.2f);
                 }
                 else if (left < 5f && left > 0f && Mathf.Repeat(left, 1f) < Time.deltaTime)
-                    ToyWorld.Play("step", pair.Key.headMesh.transform.position, 0.8f, 1.2f, share: SharedSounds.Anime);
+                    ToyWorld.Play("heartbeat", pair.Key.headMesh.transform.position, 0.8f, 1f, share: SharedSounds.Anime);
             }
             foreach (VRRig rig in done)
                 victims.Remove(rig);
@@ -1024,7 +1026,7 @@ namespace iiMenu.Modules.Categories
             ToyPlayer.StyleText(text, content);
             text.fontSize = size;
             text.color = color;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             AnimeArt.Scrawl(text, mess);
         }
 
@@ -1192,7 +1194,11 @@ namespace iiMenu.Modules.Categories
             AnimeFx.Remove(ref gold);
         }
 
-        public static void PetEnable() => ToyWorld.Use("Pixiu");
+        public static void PetEnable()
+        {
+            ToyWorld.Use("Pixiu");
+            ToyKit.Warm("purr", "step", "clang");
+        }
 
         private static bool Ground(Vector3 from, float depth, out Vector3 floor)
         {

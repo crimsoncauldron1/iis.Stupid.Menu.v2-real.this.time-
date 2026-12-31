@@ -277,7 +277,7 @@ namespace iiMenu.Modules.Classes
                 return;
             }
             bool glass = kind == Kind.Bottle;
-            ToyWorld.Play("break", transform.position, 0.8f, glass ? 2.2f : 0f, share: Guest ? null : SharedSounds.Toys);
+            ToyWorld.Play(glass ? "glass" : "break", transform.position, 0.8f, share: Guest ? null : SharedSounds.Toys);
             ToyWorld.Sparks(transform.position, push * 0.06f, glass ? new Color(0.4f, 0.8f, 0.5f) : new Color(0.7f, 0.48f, 0.27f), glass ? 14 : 26, 3.5f, glass ? 0.03f : 0.08f, 1.1f);
         }
 

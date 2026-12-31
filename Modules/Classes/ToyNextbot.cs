@@ -35,12 +35,11 @@ namespace iiMenu.Modules.Classes
     /// <summary>A picture that hunts you. Any PNG, JPG or GIF in the Nextbots folder works, with a sound of the same name if there is one.</summary>
     public sealed class ToyNextbot : ToyHunter
     {
-        private sealed class Face
+        private sealed class Look
         {
-            public string name, imagePath, soundFile;
+            public string name, imagePath, soundFile, sound;
             public Texture texture;
             public GifImage gif;
-            public AudioClip sound;
             public Material material;
             public int users, updated = -1;
         }
@@ -49,18 +48,18 @@ namespace iiMenu.Modules.Classes
         public static string Folder => $"{PluginInfo.BaseDirectory}/{FolderName}";
         private static readonly string[] builtIn = { "Grinner", "Hollow", "Cyclops" };
         private static readonly string[] sounds = { "drone", "wail", "engine" };
-        private static readonly Dictionary<string, Face> faces = new Dictionary<string, Face>();
+        private static readonly Dictionary<string, Look> faces = new Dictionary<string, Look>();
 
         public static float Speed = 7.5f;
         public static int Chosen;
 
-        private Face face;
+        private Look face;
         private Transform picture;
         private AudioSource voice;
         private float size = 1.7f, hop;
 
         public override Texture Portrait => face.texture;
-        public override AudioClip CatchSound => ToyKit.Sound("screech");
+        public override string CatchSound => "screech";
 
         private static string[] names;
         private static float namesAt = -99f;
@@ -118,8 +117,8 @@ namespace iiMenu.Modules.Classes
             if (ToyHunters.Full)
                 return $"You already have {ToyHunters.MostHunters} hunters.";
 
-            ToyWorld.Use(ToyHunters.User);
-            Face loaded = null;
+            ToyHunters.Use();
+            Look loaded = null;
             try { loaded = Load(name); }
             catch (Exception exception) { Logs.LogError($"Could not load nextbot {name}: {exception.Message}"); }
 
@@ -137,7 +136,7 @@ namespace iiMenu.Modules.Classes
             return null;
         }
 
-        private static ToyNextbot Create(Face loaded)
+        private static ToyNextbot Create(Look loaded)
         {
             GameObject holder = new GameObject("iiMenu_Nextbot") { layer = ToyPlayer.PropLayer };
             holder.transform.SetParent(ToyWorld.Root, false);
@@ -162,7 +161,7 @@ namespace iiMenu.Modules.Classes
         public static ToyNextbot SpawnGuest(int name)
         {
             string found = Names().FirstOrDefault(file => Hash(file) == name) ?? builtIn[(name & 0x7fffffff) % builtIn.Length];
-            Face loaded;
+            Look loaded;
             try { loaded = Load(found); }
             catch (Exception exception)
             {
@@ -172,17 +171,17 @@ namespace iiMenu.Modules.Classes
             return Create(loaded);
         }
 
-        private static Face Load(string name)
+        private static Look Load(string name)
         {
-            if (faces.TryGetValue(name, out Face face))
+            if (faces.TryGetValue(name, out Look face))
                 return face;
 
-            face = new Face { name = name };
+            face = new Look { name = name };
             int own = Array.IndexOf(builtIn, name);
             if (own >= 0)
             {
                 face.texture = Draw(own);
-                face.sound = ToyKit.Sound(sounds[own]);
+                face.sound = sounds[own];
             }
             else
             {
@@ -205,7 +204,7 @@ namespace iiMenu.Modules.Classes
                     break;
                 }
                 if (face.soundFile == null)
-                    face.sound = ToyKit.Sound("drone");
+                    face.sound = "drone";
             }
 
             face.material = ToyKit.Blended(face.texture, false);
@@ -217,7 +216,7 @@ namespace iiMenu.Modules.Classes
             return face;
         }
 
-        private void Build(Face loaded)
+        private void Build(Look loaded)
         {
             face = loaded;
             face.users++;
@@ -248,9 +247,19 @@ namespace iiMenu.Modules.Classes
             else
                 MenuAssets.LoadSoundFromFile(face.soundFile, clip =>
                 {
-                    if (this != null)
-                        StartVoice(clip != null ? clip : ToyKit.Sound("drone"));
+                    if (this == null)
+                        return;
+                    if (clip != null)
+                        StartVoice(clip);
+                    else
+                        StartVoice("drone");
                 });
+        }
+
+        private void StartVoice(string sound)
+        {
+            ToyKit.Loop(voice, sound);
+            SharedSounds.Share(voice, Share);
         }
 
         private void StartVoice(AudioClip clip)

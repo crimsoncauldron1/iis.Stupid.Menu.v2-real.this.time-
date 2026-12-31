@@ -76,6 +76,7 @@ namespace iiMenu.Modules.Classes
                 standing[0].Remove();
 
             ToyWorld.Use(User);
+            ToyKit.Warm("thud");
             TestDummy dummy = made.Find(old => !standing.Contains(old));
             if (dummy == null)
                 dummy = Make();
