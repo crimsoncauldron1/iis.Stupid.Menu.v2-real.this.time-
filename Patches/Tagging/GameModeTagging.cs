@@ -39,9 +39,19 @@ namespace iiMenu.Patches.Tagging
         public static bool enabled;
         public static float tagDelay;
         public static int tagCount;
+        public static NetPlayer lastTagged;
+        public static float lastTaggedAt;
 
         private static void PlaySound(string name) =>
             LoadSoundFromURL($"{PluginInfo.ServerResourcePath}/Audio/Mods/Fun/TagSounds/{name}.ogg", $"Audio/Mods/Fun/TagSounds/{name}.ogg", clip => SharedSounds.Play(clip, Frontend.Settings.buttonClickVolume / 10f, SharedSounds.TagSounds));
+
+        public static void Prefix(NetPlayer player)
+        {
+            if (player == null || InfectedList().Contains(player))
+                return;
+            lastTagged = player;
+            lastTaggedAt = Time.time;
+        }
 
         public static void Postfix(NetPlayer player)
         {

@@ -798,6 +798,53 @@ namespace iiMenu.Modules.Classes
             }
         }
 
+        /// <summary>The portal that something without physics moves into with this step.</summary>
+        public static Portal Entered(Vector3 from, Vector3 to, float radius)
+        {
+            foreach (Portal portal in portals)
+            {
+                if (portal == null || !portal.Walkable)
+                    continue;
+                Vector3 before = portal.Local(from), after = portal.Local(to);
+                if (after.z < before.z - 0.00001f && before.z > -radius && after.z < radius && portal.InOpening(after))
+                    return portal;
+            }
+            return null;
+        }
+
+        /// <summary>The portal to walk into when that is a shorter way to the goal, and how far it is with it.</summary>
+        public static Portal Shortcut(Vector3 from, Vector3 goal, out float distance)
+        {
+            distance = Vector3.Distance(from, goal);
+            float most = distance * 0.8f;
+            Portal best = null;
+            foreach (Portal portal in portals)
+            {
+                if (portal == null || !portal.Walkable || Mathf.Abs(portal.position.y - from.y) > 1.4f * portal.scale)
+                    continue;
+                float way = Vector3.Distance(from, portal.position) + Vector3.Distance(portal.other.position, goal);
+                if (way > most)
+                    continue;
+                most = distance = way;
+                best = portal;
+            }
+            return best;
+        }
+
+        public static Vector3 Carry(Portal entry, Vector3 position, float radius, ref Vector3 velocity)
+        {
+            Portal exit = entry.other;
+            Vector3 target = entry.Through.MultiplyPoint3x4(position), local = exit.Local(target);
+            float wide = Mathf.Max(0f, HalfWidth * exit.scale - radius), tall = Mathf.Max(0f, HalfHeight * exit.scale - radius);
+            target = exit.toWorld.MultiplyPoint3x4(new Vector3(Mathf.Clamp(local.x, -wide, wide), Mathf.Clamp(local.y, -tall, tall), Mathf.Max(local.z, radius + 0.03f)));
+            velocity = entry.Turn * velocity;
+            float speed = Vector3.Dot(velocity, exit.Normal), least = exit.Normal.y > 0.7f ? FloorExitSpeed * Mathf.Sqrt(exit.scale) : exit.scale;
+            if (speed < least)
+                velocity += exit.Normal * (least - speed);
+            Play("portal_exit1", target, 0.4f);
+            return target;
+        }
+
         // 0 the map as it is, 1 nothing there, 2 what is on the other side
         private static int Where(Vector3 point, float radius)
         {

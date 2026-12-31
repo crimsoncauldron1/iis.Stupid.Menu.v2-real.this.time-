@@ -19,6 +19,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using GorillaLocomotion;
+using iiMenu.Core;
 using iiMenu.Libraries.Audio;
 using System;
 using System.Collections;
@@ -116,6 +118,7 @@ namespace iiMenu.Modules.Classes
         private readonly Pool[] pools = new Pool[10];
         private readonly Number[] numbers = new Number[10];
         private readonly AudioSource[] speakers = new AudioSource[20];
+        private readonly Transform[] follows = new Transform[20];
         private readonly List<Lamp> lamps = new List<Lamp>();
         private readonly List<(float at, Action action)> later = new List<(float, Action)>();
         private MaterialPropertyBlock block;
@@ -300,7 +303,13 @@ namespace iiMenu.Modules.Classes
             ToyKit.Flush();
         }
 
-        private void LateUpdate() => ToyKit.Flush();
+        private void LateUpdate()
+        {
+            for (int i = 0; i < follows.Length; i++)
+                if (follows[i] != null)
+                    speakers[i].transform.position = follows[i].position;
+            ToyKit.Flush();
+        }
 
         private void Paint(Renderer renderer, Color color)
         {
@@ -374,11 +383,54 @@ namespace iiMenu.Modules.Classes
             if (clip != null)
                 Play(clip, position, volume, pitch, share);
             else
-                instance.StartCoroutine(PlayLate(sound, position, volume, pitch, share));
+                instance.StartCoroutine(PlayLate(sound, loaded => Play(loaded, position, volume, pitch, share)));
+        }
+
+        /// <summary>A sound that moves with what makes it. Each transform has one voice, so a new sound cuts off its last one.</summary>
+        public static void PlayOn(Transform follow, string sound, float volume = 1f, float pitch = 1f, string share = SharedSounds.Toys)
+        {
+            if (follow == null)
+                return;
+            AudioClip clip = ToyKit.Sound(sound);
+            if (clip != null)
+                Start(clip);
+            else
+                instance.StartCoroutine(PlayLate(sound, Start));
+
+            void Start(AudioClip loaded)
+            {
+                if (follow == null)
+                    return;
+                for (int i = 0; i < instance.follows.Length; i++)
+                {
+                    if (instance.follows[i] != follow)
+                        continue;
+                    instance.follows[i] = null;
+                    instance.speakers[i].Stop();
+                    SharedSounds.Share(instance.speakers[i], null);
+                }
+                Play(loaded, follow.position, volume, pitch, share);
+                instance.follows[(instance.nextSpeaker - 1) % instance.speakers.Length] = follow;
+            }
+        }
+
+        public static bool Talking(Transform follow)
+        {
+            for (int i = 0; i < instance.follows.Length; i++)
+                if (instance.follows[i] == follow && instance.speakers[i].isPlaying)
+                    return true;
+            return false;
+        }
+
+        public static void Hush(Transform follow)
+        {
+            for (int i = 0; i < instance.follows.Length; i++)
+                if (instance.follows[i] == follow)
+                    instance.speakers[i].Stop();
         }
 
         // Better silent than out of time with what is on screen
-        private static IEnumerator PlayLate(string sound, Vector3 position, float volume, float pitch, string share)
+        private static IEnumerator PlayLate(string sound, Action<AudioClip> play)
         {
             float until = Time.unscaledTime + 0.3f;
             while (Time.unscaledTime < until)
@@ -387,20 +439,63 @@ namespace iiMenu.Modules.Classes
                 AudioClip clip = ToyKit.Sound(sound);
                 if (clip == null)
                     continue;
-                Play(clip, position, volume, pitch, share);
+                play(clip);
                 yield break;
             }
         }
 
         public static void Play(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 0f, string share = SharedSounds.Toys)
         {
-            AudioSource source = instance.speakers[instance.nextSpeaker++ % instance.speakers.Length];
+            int speaker = instance.nextSpeaker++ % instance.speakers.Length;
+            for (int i = 1; i < instance.speakers.Length && instance.follows[speaker] != null && instance.speakers[speaker].isPlaying; i++)
+                speaker = instance.nextSpeaker++ % instance.speakers.Length;
+            instance.follows[speaker] = null;
+            AudioSource source = instance.speakers[speaker];
             source.transform.position = position;
             source.pitch = pitch > 0f ? pitch : Random.Range(0.93f, 1.07f);
             source.clip = clip;
             source.volume = volume * Volume;
             source.Play();
             SharedSounds.Share(source, share);
+        }
+
+        /// <summary>The sound of the surface at a point, for something heavy landing on it.</summary>
+        public static void Thud(Vector3 point, Vector3 normal, float volume = 1f, string share = SharedSounds.Toys)
+        {
+            float pitch = Random.Range(0.8f, 0.9f);
+            AudioClip clip = Physics.Raycast(point + normal * 0.2f, -normal, out RaycastHit hit, 0.4f, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore) ? SurfaceSound(hit) : null;
+            if (clip != null)
+                Play(clip, point, volume, pitch, share);
+            else
+                Play("thud", point, volume, pitch, share);
+        }
+
+        // The same pick as a hand tap. GTPlayer.GetSlidePercentage does it too, but it also changes what the player is standing on
+        private static AudioClip SurfaceSound(RaycastHit hit)
+        {
+            List<GTPlayer.MaterialData> surfaces = References.Player.materialData;
+            int index = 0;
+            if (hit.collider.TryGetComponent(out GorillaSurfaceOverride surface))
+                index = surface.overrideIndex;
+            else if (hit.collider is MeshCollider { convex: false } collider && collider.sharedMesh != null && collider.TryGetComponent(out Renderer renderer))
+            {
+                Material[] materials = renderer.sharedMaterials;
+                long left = hit.triangleIndex * 3L;
+                for (int i = 0; i < materials.Length && i < collider.sharedMesh.subMeshCount; i++)
+                {
+                    left -= collider.sharedMesh.GetIndexCount(i);
+                    if (left >= 0)
+                        continue;
+                    string name = materials[i] != null ? materials[i].name : "";
+                    if (name.EndsWith("Uber"))
+                        name = name[..^4];
+                    index = surfaces.FindIndex(entry => entry.matName == name);
+                    break;
+                }
+            }
+            if (index < 0 || index >= surfaces.Count)
+                index = 0;
+            return surfaces[index].overrideAudio ? surfaces[index].audio : surfaces[0].audio;
         }
 
         public static void Trace(Vector3 from, Vector3 to, Color color, float width, float life)

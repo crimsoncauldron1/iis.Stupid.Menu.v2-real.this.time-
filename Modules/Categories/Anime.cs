@@ -19,12 +19,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using iiMenu.Core;
+using iiMenu.Extensions;
 using iiMenu.Libraries.Audio;
+using iiMenu.Libraries.Networking;
 using iiMenu.Modules.Classes;
+using iiMenu.Patches.Tagging;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using Random = UnityEngine.Random;
+using TextMeshPro = TMPro.TextMeshPro;
 
 namespace iiMenu.Modules.Categories
 {
@@ -1179,8 +1185,8 @@ namespace iiMenu.Modules.Categories
 
         #region Fabulous Beasts
 
-        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley" };
-        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley };
+        public static readonly string[] PetNames = { "Tianlu", "Bixie", "Chomusuke", "Wheatley", "Space Core" };
+        private static readonly AnimeKind[] petKinds = { AnimeKind.Tianlu, AnimeKind.Bixie, AnimeKind.Chomusuke, AnimeKind.Wheatley, AnimeKind.SpaceCore };
         private static AnimeThing pet, gold;
         private static int petIndex;
         private static float petStuck, petLoveAt, petFacing, petGrip;
@@ -1230,7 +1236,7 @@ namespace iiMenu.Modules.Categories
             Vector3 head = ToyPlayer.Head, way = Vector3.ProjectOnPlane(ToyPlayer.Forward, Vector3.up).normalized;
             float size = PetSize, near = Mathf.Max(Scale, size);
             Vector3 beside = head + (way * 0.8f + Vector3.Cross(Vector3.up, way) * 0.6f) * (PetDistance * Scale + near - Scale);
-            if (pet == null || !pet.Alive || !petHeld && PetHabit != 2 && Vector3.Distance(pet.Position, head) > (10f + 2f * PetDistance) * near || petStuck > 1.5f)
+            if (pet == null || !pet.Alive || !petHeld && PetHabit != 2 && PetAway(head) > (10f + 2f * PetDistance) * near || petStuck > 1.5f)
             {
                 petStuck = 0f;
                 if (!Ground(beside, 8f * Scale, out Vector3 spot) && !Ground(head, 8f * Scale, out spot))
@@ -1250,6 +1256,11 @@ namespace iiMenu.Modules.Categories
             petHands[0].Track();
             petHands[1].Track();
             ThrowGold();
+            WatchPlayer();
+            if (KnockedOut())
+                return;
+            CallFromAbove(head);
+            CallAfter(head);
             if (CarryPet() || DropPet())
                 return;
 
@@ -1261,21 +1272,28 @@ namespace iiMenu.Modules.Categories
                 petRoamAt = Time.time + Random.Range(4f, 10f);
                 petStuck = 0f;
             }
-            Vector3 goal = hungry ? gold.Position : PetHabit == 2 ? pet.Position : PetHabit == 1 ? petRoam : beside, flat = Vector3.ProjectOnPlane(goal - pet.Position, Vector3.up);
+            Vector3 goal = hungry ? gold.Position : PetHabit == 2 ? pet.Position : PetHabit == 1 ? petRoam : beside;
+            Portals.Portal portal = Portals.Shortcut(pet.Position, goal, out _);
+            if (portal != null)
+                goal = portal.position;
+            Vector3 flat = Vector3.ProjectOnPlane(goal - pet.Position, Vector3.up);
             float away = flat.magnitude / Scale;
             Vector3 at = pet.Position, middle = at + Vector3.up * (0.2f * size);
             bool reached = !hungry && Mathf.Min(Vector3.Distance(HandAt(true), middle), Vector3.Distance(HandAt(false), middle)) < 0.45f * near;
             Vector3 look = Vector3.ProjectOnPlane(head - at, Vector3.up);
-            if (hungry && away < 0.22f)
+            if (hungry && portal == null && away < 0.22f)
             {
                 AnimeFx.Play(AnimeMoment.Love, at + Vector3.up * (0.45f * size), Quaternion.identity, near);
                 AnimeFx.Remove(ref gold);
             }
-            else if (!reached && (away > (hungry ? 0.2f : 1.1f) || petMoves && away > 0.25f))
+            else if (!reached && (portal != null || away > (hungry ? 0.2f : 1.1f) || petMoves && away > 0.25f))
             {
                 petMoves = true;
                 look = flat;
                 Vector3 step = flat.normalized * (Mathf.Min(away * 1.6f + 0.8f, PetHabit == 1 && !hungry ? 1.2f : 7f) * PetSpeed * Scale * Time.deltaTime);
+                petWay = step / Mathf.Max(Time.deltaTime, 0.001f);
+                if (PetThroughPortal(step + Vector3.down * 0.01f, 0.25f * size, portal != null && away < 0.35f * size / Scale ? portal : null))
+                    return;
                 bool wall = Physics.Raycast(at + Vector3.up * (0.25f * size), step, 0.2f * size, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
                 if (!wall && Ground(at + step + Vector3.up * (0.5f * near), 2.5f * near, out Vector3 floor))
                 {
@@ -1308,6 +1326,176 @@ namespace iiMenu.Modules.Categories
             }
         }
 
+        private static float PetAway(Vector3 head)
+        {
+            Portals.Shortcut(pet.Position, head, out float distance);
+            return distance;
+        }
+
+        private static bool PetThroughPortal(Vector3 step, float radius, Portals.Portal into = null)
+        {
+            float size = PetSize;
+            Vector3 up = Vector3.up * (0.13f * size), middle = pet.Position + up;
+            Portals.Portal entry = into ?? Portals.Entered(middle, middle + step, radius);
+            if (entry == null)
+                return false;
+            bool fainted = Time.time < petWakeAt;
+            Vector3 at = Portals.Carry(entry, middle, 0.16f * size, ref petWay);
+            // Straight up out of a floor would drop right back in
+            if (!petTossed && !fainted && entry.other.Normal.y > 0.7f)
+                petWay += Vector3.ProjectOnPlane(ToyPlayer.Head - at, Vector3.up).normalized * (1.6f * entry.other.scale);
+            petWay = Vector3.ClampMagnitude(petWay, 14f * Scale);
+            Vector3 way = Vector3.ProjectOnPlane(entry.Turn * pet.Rotation * Vector3.forward, Vector3.up);
+            pet.Set(at - up, way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : pet.Rotation, size);
+            petStuck = 0f;
+            petMoves = false;
+            petFalls = !fainted;
+            petScreams &= petWay.y <= 0f;
+            return true;
+        }
+
+        private static bool petTossed, petScreams;
+        private static float petWakeAt, petHidden, petSearched, petCallAt, petFled;
+        private static Vector3 petLooked;
+
+        private static void KnockOut(Vector3 floor, float size)
+        {
+            petTossed = false;
+            petWakeAt = Time.time + Wheatley.FaintSeconds;
+            Vector3 normal = Physics.Raycast(floor + Vector3.up * (0.1f * size), Vector3.down, out RaycastHit hit, 0.3f * size, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore) ? hit.normal : Vector3.up;
+            AnimeFx.Play(AnimeMoment.CoreLand, floor, Quaternion.FromToRotation(Vector3.up, normal), size);
+            Vector3 flat = Vector3.ProjectOnPlane(petWay, Vector3.up), any = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+            petWay = (flat.magnitude < 0.8f * Scale ? any * Random.Range(0.8f, 1.4f) * Scale : flat * 0.8f) - Vector3.up * (petWay.y * 0.25f);
+        }
+
+        private static bool KnockedOut()
+        {
+            if (Time.time > petWakeAt)
+                return false;
+            float size = PetSize, delta = Time.deltaTime;
+            for (int i = 0; i < 2; i++)
+                petGrips[i] = ToyPlayer.Grip(i == 0);
+            petStuck = 0f;
+            petWay += Physics.gravity * delta;
+            if (PetThroughPortal(petWay * delta, 0.16f * size))
+                return true;
+            Vector3 at = pet.Position, middle = at + Vector3.up * (0.13f * size), flat = Vector3.ProjectOnPlane(petWay, Vector3.up) * delta;
+            if (HitsMap(middle, middle + flat, 0.09f * size, out RaycastHit wall) && wall.normal.y < 0.5f)
+            {
+                petWay = Vector3.Reflect(petWay, Vector3.ProjectOnPlane(wall.normal, Vector3.up).normalized) * 0.5f;
+                flat = Vector3.zero;
+            }
+            at += flat;
+            if (petWay.y <= 0f && Physics.Raycast(at + Vector3.up * (0.3f * size), Vector3.down, out RaycastHit floor, 0.33f * size - petWay.y * delta, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.3f)
+            {
+                at = floor.point;
+                petWay = Vector3.ProjectOnPlane(petWay, floor.normal) * Mathf.Exp(-0.7f * delta);
+            }
+            else
+                at += Vector3.up * (petWay.y * delta);
+            Vector3 way = Vector3.ProjectOnPlane(petWay, Vector3.up);
+            pet.Set(at, way.magnitude > 0.1f * Scale ? Quaternion.Slerp(pet.Rotation, Quaternion.LookRotation(way), 1f - Mathf.Exp(-6f * delta)) : pet.Rotation, size);
+            return true;
+        }
+
+        private static bool? petSawTagged;
+        private static float petDrop, petFellAt = float.MaxValue, petChased, petLookAt;
+        private static bool petThreat;
+
+        private static void Call(AnimeMoment moment, float quiet)
+        {
+            if (petKinds[petIndex] != AnimeKind.Wheatley || Time.time < petWakeAt)
+                return;
+            petCallAt = Time.time + quiet;
+            AnimeFx.Play(moment, pet.Position, pet.Rotation, PetSize);
+        }
+
+        private static void WatchPlayer()
+        {
+            float speed = ToyPlayer.Velocity.y;
+            petDrop = Mathf.Min(petDrop, speed);
+            if (speed > -2f * Scale)
+            {
+                if (petDrop < -10f * Scale && Portals.Passing == null && Ground(ToyPlayer.Head, 2.5f * Scale, out _))
+                    petFellAt = Time.time + 0.35f;
+                petDrop = 0f;
+            }
+            if (Time.time > petFellAt)
+            {
+                petFellAt = float.MaxValue;
+                Call(AnimeMoment.CoreFell, 5f);
+            }
+
+            bool tagged = References.LocalRig.IsTagged();
+            if (tagged && petSawTagged == false)
+                Call(AnimeMoment.CoreTagged, 6f);
+            petSawTagged = tagged;
+
+            if (GameModeTagging.lastTagged != null && GameModes.InfectedList().Contains(GameModeTagging.lastTagged))
+            {
+                if (Time.time < GameModeTagging.lastTaggedAt + 2f)
+                    Call(AnimeMoment.CoreTag, 6f);
+                GameModeTagging.lastTagged = null;
+            }
+
+            if (Time.time > petLookAt)
+            {
+                petLookAt = Time.time + 0.2f;
+                petThreat = !tagged && Players.ActiveRigs.Any(Chases);
+            }
+            petChased = petThreat ? petChased + Time.deltaTime : 0f;
+            if (petChased < 0.6f || Time.time < petCallAt)
+                return;
+            petChased = 0f;
+            Call(AnimeMoment.CoreChased, Random.Range(8f, 13f));
+
+            static bool Chases(VRRig rig)
+            {
+                if (rig == null || rig.IsLocal() || !rig.IsTagged())
+                    return false;
+                Vector3 way = ToyPlayer.Head - rig.transform.position;
+                return way.magnitude < 9f * Scale && Vector3.Dot(rig.LatestVelocity(), way.normalized) > 1.5f * Scale;
+            }
+        }
+
+        private static void CallAfter(Vector3 head)
+        {
+            Vector3 way = Vector3.ProjectOnPlane(head - pet.Position, Vector3.up);
+            bool flees = petKinds[petIndex] == AnimeKind.Wheatley && !petHeld && !petFalls && way.magnitude > 2.5f * Scale && Vector3.Dot(ToyPlayer.Velocity, way.normalized) > 2f * Scale;
+            petFled = Mathf.Clamp(petFled + (flees ? Time.deltaTime : -Time.deltaTime), 0f, 1.5f);
+            if (petFled < 1f || Time.time < petCallAt)
+                return;
+            petFled = 0f;
+            petCallAt = Time.time + Random.Range(9f, 14f);
+            AnimeFx.Play(AnimeMoment.CoreNag, pet.Position, pet.Rotation, PetSize);
+        }
+
+        // He calls when he is above you, out of sight for 10 seconds, and you turned your head a lot in that time
+        private static void CallFromAbove(Vector3 head)
+        {
+            Vector3 middle = pet.Position + Vector3.up * (0.13f * PetSize), way = middle - head;
+            bool seen = Vector3.Angle(ToyPlayer.Forward, way) < 40f && !Physics.Linecast(head, middle, ToyPlayer.MapMask, QueryTriggerInteraction.Ignore);
+            if (petKinds[petIndex] != AnimeKind.Wheatley || petHeld || petFalls || seen || way.y < Scale)
+            {
+                petHidden = petSearched = 0f;
+                petLooked = ToyPlayer.Forward;
+                return;
+            }
+            petHidden += Time.deltaTime;
+            petSearched = Mathf.Max(0f, petSearched - 12f * Time.deltaTime);
+            float turned = Vector3.Angle(petLooked, ToyPlayer.Forward);
+            if (turned > 15f)
+            {
+                petSearched += turned;
+                petLooked = ToyPlayer.Forward;
+            }
+            if (petHidden < 10f || petSearched < 180f || Time.time < petCallAt)
+                return;
+            petCallAt = Time.time + 20f;
+            petHidden = petSearched = 0f;
+            AnimeFx.Play(AnimeMoment.CoreLookUp, pet.Position, pet.Rotation, PetSize);
+        }
+
         private static readonly bool[] petHolding = new bool[2];
         private static readonly Vector3[] petHolds = new Vector3[2];
         private static readonly Quaternion[] petWrists = new Quaternion[2];
@@ -1328,12 +1516,15 @@ namespace iiMenu.Modules.Categories
                     petHolding[i] = false;
                     changed = true;
                 }
-                else if (pressed && pet.Pet.Grab(spots[i], Mathf.Max(0.07f * size, 0.1f * Scale), out Vector3 held, out Quaternion pose))
+                else if (pressed && pet.Pet.Grab(spots[i], petFalls ? Mathf.Max(0.16f * size, 0.18f * Scale) : Mathf.Max(0.07f * size, 0.1f * Scale), out Vector3 held, out Quaternion pose))
                 {
                     if (!petHeld)
                     {
                         PickUp(i + 1);
                         petTurn = pose;
+                        petTossed = false;
+                        petCallAt = Time.time + 5f;
+                        AnimeFx.Play(AnimeMoment.CoreHello, pet.Position, pet.Rotation, size);
                     }
                     else
                         ToyPlayer.Vibrate(isLeft, 0.4f, 0.08f);
@@ -1351,6 +1542,10 @@ namespace iiMenu.Modules.Categories
                 petFalls = true;
                 petStuck = 0f;
                 petWay = Vector3.ClampMagnitude(petSwing, 6f * Scale);
+                petTossed = petWay.y > 1.5f * Scale;
+                petScreams = false;
+                if (petTossed && petKinds[petIndex] == AnimeKind.SpaceCore)
+                    AnimeFx.Play(AnimeMoment.CoreThrown, pet.Position, pet.Rotation, size);
                 return false;
             }
             if (changed)
@@ -1475,7 +1670,14 @@ namespace iiMenu.Modules.Categories
                 return false;
             float size = PetSize;
             petWay += Physics.gravity * Time.deltaTime;
+            if (petTossed && !petScreams && petWay.y <= 0f)
+            {
+                petScreams = true;
+                AnimeFx.Play(AnimeMoment.CoreFall, pet.Position, pet.Rotation, size);
+            }
             petStuck += Time.deltaTime * 0.4f;
+            if (PetThroughPortal(petWay * Time.deltaTime, 0.16f * size))
+                return true;
             Vector3 at = pet.Position, step = petWay * Time.deltaTime, lift = Vector3.up * (0.2f * size);
             Vector3 way = Vector3.ProjectOnPlane(pet.Rotation * Vector3.forward, Vector3.up);
             Quaternion turn = Quaternion.Slerp(pet.Rotation, Quaternion.LookRotation(way.sqrMagnitude > 0.0001f ? way : Vector3.forward), 1f - Mathf.Exp(-10f * Time.deltaTime));
@@ -1484,7 +1686,10 @@ namespace iiMenu.Modules.Categories
                 petFalls = false;
                 petStuck = 0f;
                 at = floor;
-                ToyWorld.Play("step", floor, 0.25f, 2f, share: SharedSounds.Anime);
+                if (petTossed)
+                    KnockOut(floor, size);
+                else
+                    ToyWorld.Play("step", floor, 0.25f * AnimeFx.PetVolume, 2f, share: SharedSounds.Anime);
             }
             else if (HitsMap(at + lift, at + lift + step, 0.08f * size, out RaycastHit hit))
                 petWay = Vector3.ProjectOnPlane(petWay, hit.normal);
@@ -1504,7 +1709,7 @@ namespace iiMenu.Modules.Categories
             if (held)
             {
                 if (gold == null)
-                    gold = AnimeFx.Spawn(petKinds[petIndex] == AnimeKind.Chomusuke ? AnimeKind.Fish : petKinds[petIndex] == AnimeKind.Wheatley ? AnimeKind.Battery : AnimeKind.Gold, hand, Quaternion.identity, Scale);
+                    gold = AnimeFx.Spawn(petKinds[petIndex] == AnimeKind.Chomusuke ? AnimeKind.Fish : petKinds[petIndex] == AnimeKind.Wheatley || petKinds[petIndex] == AnimeKind.SpaceCore ? AnimeKind.Battery : AnimeKind.Gold, hand, Quaternion.identity, Scale);
                 gold.Set(hand, gold.Rotation, Scale);
                 goldWay = Vector3.up;
             }
@@ -1531,7 +1736,10 @@ namespace iiMenu.Modules.Categories
         {
             AnimeFx.Remove(ref pet);
             AnimeFx.Remove(ref gold);
-            goldHeld = petMoves = petHeld = petFalls = petHolding[0] = petHolding[1] = false;
+            goldHeld = petMoves = petHeld = petFalls = petHolding[0] = petHolding[1] = petTossed = false;
+            petWakeAt = petHidden = petSearched = petDrop = petChased = 0f;
+            petFellAt = float.MaxValue;
+            petSawTagged = null;
             petStuck = 0f;
             ToyWorld.Drop("Pixiu");
         }

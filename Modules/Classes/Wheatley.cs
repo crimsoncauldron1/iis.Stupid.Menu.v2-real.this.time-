@@ -28,10 +28,10 @@ using Random = UnityEngine.Random;
 
 namespace iiMenu.Modules.Classes
 {
-    /// <summary>Wheatley from Portal 2, the round core with the blue eye. He rolls around, and his eyelids and handles show how he feels.</summary>
+    /// <summary>Wheatley from Portal 2, the round core with the blue eye, or the Space Core, which has the same body and a yellow eye. He rolls around, and his eyelids and handles show how he feels.</summary>
     public sealed class Wheatley : AnimePet
     {
-        private const int Shell = 0, Face = 1, Eye = 2, Lid = 3, Bar = 4, Arm = 5, Knob = 6;
+        private const int Shell = 0, Face = 1, Eye = 2, Lid = 3, Bar = 4, Arm = 5, Knob = 6, SpaceEye = 7;
         private const float Wide = 0.13f, High = 0.112f, Deep = 0.115f, Radius = 0.117f, LidHigh = 0.055f, LidTop = 0.053f, EyeSize = 0.036f;
         private static readonly Vector3 Middle = V(0f, 0.2f, 0f), Pivot = V(0.112f, 0.066f, 0.022f), Grip = V(0.121f, 0.058f, 0.006f);
         private static Task<Part[]> model;
@@ -45,6 +45,13 @@ namespace iiMenu.Modules.Classes
         private static readonly string[] drops = { "Still in one piece! I think.", "Right. Ground's down there.", "Bit of warning next time?" };
         private static readonly string[] pets = { "Oh! That's... actually nice.", "Aw, cheers, mate.", "Mind the eye!" };
 
+        private static readonly string[] spaceLifts = { "Liftoff! Liftoff!", "Higher! Higher!", "Is this space? Almost!", "Countdown! Ten! Nine! One!" };
+        private static readonly string[] spaceDrops = { "Gravity! Boo, gravity!", "Landed. Wrong planet.", "Again! Throw me higher!" };
+        private static readonly string[] spacePets = { "Hi! Hi! You like stars?", "Friend! Rocket friend!", "Best astronaut!" };
+
+        public const float FaintSeconds = 3.5f;
+
+        private readonly bool space;
         private readonly Transform holder;
         private Transform body, eye;
         private readonly Transform[] lids = new Transform[2], handles = new Transform[2];
@@ -57,6 +64,10 @@ namespace iiMenu.Modules.Classes
         private float rolling, height = 0.13f;
         private Quaternion spin;
         private bool carried;
+        private float hushUntil, faintUntil, groanAt = float.MaxValue, limp;
+        private string groanShare;
+        private readonly string voiceShare;
+        private float babbleAt, thrownAt = float.MinValue;
 
         public override bool Purrs => false;
         public override bool HasHandles => true;
@@ -79,13 +90,19 @@ namespace iiMenu.Modules.Classes
             return nearest < reach;
         }
 
-        public Wheatley(Transform holder)
+        public Wheatley(Transform holder, bool space = false, string share = null)
         {
+            this.space = space;
             this.holder = holder;
+            voiceShare = share;
             last = holder.position;
             spin = holder.rotation;
             talkAt = Time.time + Random.Range(6f, 15f);
             model ??= Task.Run(Sculpt);
+            if (space)
+                ToyKit.Warm("corethrown", "corespace", "corebabble");
+            else
+                ToyKit.Warm("corefall", "corethud", "coregroan", "corehello", "corelookup", "corenag", "coreland", "coretagged", "coretag", "corechased");
         }
 
         public override void Paint(Color color)
@@ -108,7 +125,7 @@ namespace iiMenu.Modules.Classes
             happyUntil = Time.time + 1.6f;
             rest = Mathf.Min(rest, 3f);
             if (body != null && Time.time > quietUntil)
-                Talk(pets);
+                Talk(space ? spacePets : pets);
         }
 
         public override void Touch(Vector3 hand)
@@ -118,12 +135,50 @@ namespace iiMenu.Modules.Classes
             rest = Mathf.Min(rest, 3f);
         }
 
+        /// <summary>Says one of Wheatley's voice lines. The Space Core babbles by itself.</summary>
+        public void Speak(string sound, string share)
+        {
+            if (space || body == null)
+                return;
+            hushUntil = Time.time + 3f;
+            quietUntil = Mathf.Max(quietUntil, hushUntil);
+            talkAt = Mathf.Max(talkAt, Time.time + 8f);
+            ToyWorld.PlayOn(body, sound, AnimeFx.PetVolume, 1f, share);
+        }
+
+        public void Launch()
+        {
+            if (!space || body == null)
+                return;
+            thrownAt = Time.time;
+            Babble("corethrown");
+        }
+
+        private void Babble(string sound)
+        {
+            babbleAt = Time.time + 0.5f;
+            ToyWorld.PlayOn(body, sound, AnimeFx.PetVolume, 1f, voiceShare);
+        }
+
+        public void Faint(string share)
+        {
+            if (space && body != null)
+                ToyWorld.Hush(body);
+            faintUntil = Time.time + FaintSeconds;
+            happyUntil = 0f;
+            Speak("corethud", share);
+            groanAt = Time.time + Random.Range(1f, 1.5f);
+            groanShare = share;
+        }
+
         private void Talk(string[] lines)
         {
+            if (Time.time < hushUntil || Time.time < faintUntil)
+                return;
             quietUntil = Time.time + 15f;
             talkAt = Time.time + Random.Range(22f, 40f);
             float size = holder.lossyScale.y;
-            ToyWorld.Say(holder.position + Vector3.up * (0.5f * size), lines[Random.Range(0, lines.Length)], C(170, 220, 255), 0.3f * Mathf.Clamp(size, 0.6f, 3f), 2.2f);
+            ToyWorld.Say(holder.position + Vector3.up * (0.5f * size), lines[Random.Range(0, lines.Length)], space ? C(255, 232, 110) : C(170, 220, 255), 0.3f * Mathf.Clamp(size, 0.6f, 3f), 2.2f);
         }
 
         #region Model
@@ -340,6 +395,17 @@ namespace iiMenu.Modules.Classes
                 return Color.Lerp(color, C(10, 40, 190), Mathf.Clamp01((Hexagon(p.x, p.y, 0.0019f) - 0.36f) * 9f) * 0.42f * Mathf.Clamp01(from * 2.6f - 0.25f));
             };
 
+            Part stars = new Part { name = "SpaceEye", columns = 40, rows = 28, size = 512, line = C(30, 12, 0) };
+            stars.shape = ball.shape;
+            stars.paint = (p, n) =>
+            {
+                float from = new Vector2(p.x, p.y).magnitude / EyeSize, turn = (Mathf.Repeat(Mathf.Atan2(p.y, p.x) / (Mathf.PI * 2f) * 24f, 1f) - 0.5f) * Mathf.PI / 12f;
+                float bar = Mathf.Max(Mathf.Abs(Mathf.Sin(turn)) * from - 0.036f, Mathf.Abs(from - 0.765f) - 0.185f) * EyeSize;
+                Color color = from < 0.58f ? Color.Lerp(C(3, 1, 0), C(74, 29, 0), from / 0.58f) : Color.Lerp(C(112, 50, 0), C(44, 20, 0), Mathf.Clamp01((from - 0.8f) * 5f));
+                color = Color.Lerp(color, C(190, 96, 4), Mathf.Clamp01(1f - bar / 0.0012f) * 0.6f);
+                return Color.Lerp(color, C(255, 236, 48), Fill(bar));
+            };
+
             Part lid = new Part { name = "Lid", columns = 4, rows = 2, size = 256, line = ink };
             lid.surface = (u, v) =>
             {
@@ -360,7 +426,7 @@ namespace iiMenu.Modules.Classes
             knob.surface = Lathe(new Vector2(0.0095f, -0.012f), new Vector2(0.0095f, 0.005f), new Vector2(0.0078f, 0.0075f), new Vector2(0.004f, 0.0075f), new Vector2(0.004f, 0.006f), new Vector2(0.002f, 0.006f), new Vector2(0f, 0.006f));
             knob.paint = (p, n) => Light(new Vector2(p.x, p.z).magnitude < 0.0042f ? black : silver, n);
 
-            Part[] parts = { shell, face, ball, lid, bar, arm, knob };
+            Part[] parts = { shell, face, ball, lid, bar, arm, knob, stars };
             foreach (Part part in parts)
                 Shape(part);
             return parts;
@@ -372,7 +438,7 @@ namespace iiMenu.Modules.Classes
             painted.Add(Assemble(parts[Shell], body));
             painted.Add(Assemble(parts[Face], body));
             eye = Joint("Eye", body, Vector3.zero);
-            lit.Add(Assemble(parts[Eye], eye));
+            lit.Add(Assemble(parts[space ? SpaceEye : Eye], eye));
             for (int i = 0; i < 2; i++)
             {
                 float way = i == 0 ? 1f : -1f;
@@ -424,22 +490,35 @@ namespace iiMenu.Modules.Classes
             if (carried ? held < 0.15f : held > 0.85f)
             {
                 carried = !carried;
-                Talk(carried ? lifts : drops);
+                Talk(carried ? space ? spaceLifts : lifts : space ? spaceDrops : drops);
+                if (space && carried && Time.time > thrownAt + 0.4f)
+                    ToyWorld.Hush(body);
+            }
+            bool faint = Time.time < faintUntil;
+            limp = Mathf.Lerp(limp, faint ? 1f : 0f, Ease(faint ? 20f : 5f));
+            if (space && ToyWorld.Talking(body))
+                babbleAt = Time.time + Random.Range(0.3f, 0.7f);
+            else if (space && !faint && held < 0.5f && Time.time > babbleAt)
+                Babble(ToyPlayer.InSpace ? "corespace" : "corebabble");
+            if (Time.time > groanAt)
+            {
+                groanAt = float.MaxValue;
+                Speak("coregroan", groanShare);
             }
             float pace = flow.magnitude;
-            scared = Mathf.Lerp(scared, Mathf.Clamp01(Mathf.Max((pace - 3f) * 0.6f, (-flow.y - 1.5f) * 0.8f)), Ease(scared > 0.5f ? 2f : 12f));
-            rest = pace > 0.15f || held > 0.2f ? 0f : Mathf.Min(rest + delta, Naps ? 60f : 20f);
+            scared = Mathf.Lerp(scared, Mathf.Clamp01(Mathf.Max((pace - 3f) * 0.6f, (-flow.y - 1.5f) * 0.8f)), Ease(scared > 0.5f ? 2f : 12f)) * (1f - limp);
+            rest = faint || pace > 0.15f || held > 0.2f ? 0f : Mathf.Min(rest + delta, Naps && !space ? 60f : 20f);
             touched = Mathf.Lerp(touched, Time.time < touchUntil ? lean : 0f, Ease(8f));
             float drowsy = Mathf.SmoothStep(0f, 1f, (rest - 21f) * 0.3f), sleep = Mathf.SmoothStep(0f, 1f, (rest - 25f) * 0.7f), awake = 1f - sleep;
             bool happy = Time.time < happyUntil && scared < 0.5f;
 
             if (age > gazeAt)
             {
-                gazeAt = age + Random.Range(0.6f, 2.4f);
+                gazeAt = age + (space ? Random.Range(0.15f, 0.8f) : Random.Range(0.6f, 2.4f));
                 wantGaze = Random.value < 0.4f ? Vector3.zero : V(Random.Range(-1f, 1f), Random.Range(-0.8f, 0.8f), 0f);
                 wantCock = Random.value < 0.5f ? 0f : Random.Range(-1f, 1f);
             }
-            gaze = Vector3.Lerp(gaze, scared > 0.5f || happy || rolling > 0.5f ? Vector3.zero : wantGaze, Ease(16f));
+            gaze = Vector3.Lerp(gaze, faint || scared > 0.5f || happy || rolling > 0.5f ? Vector3.zero : wantGaze, Ease(16f));
             cock = Mathf.Lerp(cock, happy || scared > 0.5f ? 0f : wantCock * awake, Ease(5f));
 
             Vector3 along = moved.magnitude > 20f ? Vector3.zero : Vector3.ProjectOnPlane(moved, Vector3.up) * delta;
@@ -449,7 +528,7 @@ namespace iiMenu.Modules.Classes
             spin = Quaternion.AngleAxis(along.magnitude / Radius * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, along)) * spin;
             // Turns his sides toward the axis he rolls on, so his face goes over the top
             spin = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(spin * Vector3.right, holder.right), Ease(9f) * rolling) * spin;
-            spin = Quaternion.Slerp(spin, holder.rotation * pose, Ease(6f) * (1f - rolling));
+            spin = Quaternion.Slerp(spin, holder.rotation * pose, Ease(6f) * (1f - rolling) * (1f - limp));
             spin = Quaternion.Slerp(spin, holder.rotation, held);
             body.rotation = spin;
 
@@ -462,8 +541,11 @@ namespace iiMenu.Modules.Classes
             Vector3 shake = V(Mathf.Sin(age * 47f), Mathf.Sin(age * 59f), 0f) * (0.0025f * scared);
             body.localPosition = Vector3.Lerp(Vector3.up * (height + (happy ? Mathf.Abs(Mathf.Sin(age * 9f)) * 0.03f : 0f)), Middle, held);
 
-            bool blink = Mathf.Repeat(age, 3.7f) < 0.13f && scared < 0.5f;
+            float dazed = 0.004f + Mathf.Max(0f, Mathf.Sin(age * 5f)) * 0.006f;
+            bool blink = !faint && Mathf.Repeat(age, 3.7f) < 0.13f && scared < 0.5f;
             float top = blink ? 0.001f : happy ? 0.03f : Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(0.031f, 0.012f, drowsy), -0.004f, sleep), 0.047f, scared), bottom = blink ? 0.001f : happy ? 0.006f : Mathf.Lerp(Mathf.Lerp(0.031f, 0.008f, sleep), 0.047f, scared);
+            top = Mathf.Lerp(top, dazed, limp);
+            bottom = Mathf.Lerp(bottom, dazed * 0.6f, limp);
             upper = Mathf.Lerp(upper, top + gaze.y * 0.004f * awake, Ease(blink ? 60f : 22f));
             lower = Mathf.Lerp(lower, bottom - gaze.y * 0.004f * awake, Ease(blink ? 60f : 22f));
             for (int i = 0; i < 2; i++)
@@ -473,11 +555,11 @@ namespace iiMenu.Modules.Classes
             }
             eye.localPosition = V(gaze.x * 0.0065f, gaze.y * 0.006f, 0.061f) + shake * 0.6f;
             eye.localScale = Vector3.one * (1f - scared * 0.24f + (happy ? 0.06f : 0f) + Mathf.Sin(age * 3f) * 0.012f);
-            Dye(lit, Color.Lerp(Color.white, C(74, 84, 120), sleep));
+            Dye(lit, Color.Lerp(Color.white, C(74, 84, 120), Mathf.Max(sleep, limp * (Mathf.PerlinNoise(age * 14f, 3f) > 0.62f ? 0.2f : 0.9f))));
 
             float grip = Ease(held > 0.3f ? 20f : 9f);
-            upperSwing = Mathf.Lerp(upperSwing, held > 0.3f ? 0f : happy ? -12f + Mathf.Sin(age * 11f) * 14f : Mathf.Lerp(8f - gaze.y * 13f, 38f, drowsy) - scared * 34f, grip);
-            lowerSwing = Mathf.Lerp(lowerSwing, held > 0.3f ? 0f : happy ? Mathf.Sin(age * 11f + 1.5f) * 14f : Mathf.Lerp(8f + gaze.y * 13f, 24f, drowsy) - scared * 30f, grip);
+            upperSwing = Mathf.Lerp(upperSwing, held > 0.3f ? 0f : happy ? -12f + Mathf.Sin(age * 11f) * 14f : Mathf.Lerp(8f - gaze.y * 13f, 38f, drowsy) - scared * 34f + limp * 30f, grip);
+            lowerSwing = Mathf.Lerp(lowerSwing, held > 0.3f ? 0f : happy ? Mathf.Sin(age * 11f + 1.5f) * 14f : Mathf.Lerp(8f + gaze.y * 13f, 24f, drowsy) - scared * 30f + limp * 24f, grip);
             handles[0].localRotation = Quaternion.Euler(upperSwing, 0f, 0f);
             handles[1].localRotation = Quaternion.Euler(0f, 0f, 180f) * Quaternion.Euler(lowerSwing, 0f, 0f);
 
@@ -486,7 +568,7 @@ namespace iiMenu.Modules.Classes
                 snoreAt = Time.time + 2.2f;
                 ToyWorld.Say(body.position + Vector3.up * (0.25f * size), "z", Color.white, 0.5f);
             }
-            if (Time.time > talkAt && sleep <= 0f)
+            if (!space && Time.time > talkAt && !faint && sleep <= 0f)
                 Talk(chats);
         }
 

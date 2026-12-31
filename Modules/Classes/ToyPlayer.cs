@@ -45,6 +45,7 @@ namespace iiMenu.Modules.Classes
         public static Vector3 Head => References.HeadCollider.transform.position;
         public static Vector3 Forward => References.HeadCollider.transform.forward;
         public static Vector3 Velocity => References.Rigidbody.linearVelocity;
+        public static bool InSpace => References.LocalRig.zoneEntity != null && References.LocalRig.zoneEntity.currentZone == GTZone.spaceMap;
         public static int MapMask => References.Player.locomotionEnabledLayers.value & ~(1 << PropLayer);
         public static int PropLayer => References.PhysicsLayer;
         public static int PropMask => 1 << PropLayer;

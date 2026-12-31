@@ -39,10 +39,10 @@ namespace iiMenu.Modules.Classes
         KameCharge, KameBeam, BlackCharge, BlackBeam, SpecialCharge, SpecialBeam,
         Blue, Red, Purple, PurpleShot, Void, Shrine, Mahito,
         Rasengan, Chidori, SpiritBomb, Rubber, Circles, Menacing, Water,
-        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery
+        Tianlu, Bixie, Gold, Staff, Chomusuke, Fish, Wheatley, Battery, SpaceCore
     }
 
-    public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion }
+    public enum AnimeMoment : byte { BlackFlash, Slash, Haki, DomainOpen, DomainClose, Vanish, Death, Burst, Love, Explosion, CoreHello, CoreFall, CoreLand, CoreLookUp, CoreNag, CoreFell, CoreTagged, CoreTag, CoreChased, CoreThrown }
 
     /// <summary>One effect that stays for a while. Yours are moved by a mod, and the ones of friends follow what they send.</summary>
     public sealed class AnimeThing
@@ -192,7 +192,8 @@ namespace iiMenu.Modules.Classes
                     Pet = new Pixiu(holder.transform, Kind == AnimeKind.Chomusuke ? 2 : Kind - AnimeKind.Tianlu);
                     return;
                 case AnimeKind.Wheatley:
-                    Pet = new Wheatley(holder.transform);
+                case AnimeKind.SpaceCore:
+                    Pet = new Wheatley(holder.transform, Kind == AnimeKind.SpaceCore, AnimeFx.Share(Guest));
                     return;
                 case AnimeKind.Fish:
                     Color32 scales = ToyKit.Rgb(150, 178, 190), fin = ToyKit.Rgb(108, 138, 152);
@@ -284,6 +285,7 @@ namespace iiMenu.Modules.Classes
                 case AnimeKind.Bixie:
                 case AnimeKind.Chomusuke:
                 case AnimeKind.Wheatley:
+                case AnimeKind.SpaceCore:
                     Pet.Animate(delta, Size);
                     return;
                 case AnimeKind.Water:
@@ -399,7 +401,7 @@ namespace iiMenu.Modules.Classes
         private static Mesh crescent;
         private static bool mapHidden;
 
-        public static float PurrVolume = 1f;
+        public static float PurrVolume = 1f, PetVolume = 1f;
         public static bool Music = true;
         public static string Share(bool guest) => guest ? null : SharedSounds.Anime;
         public static IReadOnlyList<AnimeThing> Own => own;
@@ -791,13 +793,52 @@ namespace iiMenu.Modules.Classes
                         ToyWorld.Puff(position + Random.insideUnitSphere * 0.12f, Vector3.up * 0.5f, new Color(1f, 0.5f, 0.7f, 0.8f), 0.05f, 0.7f);
                     if (!purrs)
                     {
-                        ToyWorld.Play("click", position, 0.3f, 1.8f, share: Share(guest));
+                        ToyWorld.Play("click", position, 0.3f * PetVolume, 1.8f, share: Share(guest));
                         return;
                     }
                     if (Time.time < purrEnds)
                         return;
                     purrEnds = Time.time + PurrSeconds;
-                    ToyWorld.Play("purr", position, 0.6f * PurrVolume, 1f, share: Share(guest));
+                    ToyWorld.Play("purr", position, 0.6f * PurrVolume * PetVolume, 1f, share: Share(guest));
+                    return;
+                case AnimeMoment.CoreHello:
+                case AnimeMoment.CoreFall:
+                case AnimeMoment.CoreLand:
+                case AnimeMoment.CoreLookUp:
+                case AnimeMoment.CoreNag:
+                case AnimeMoment.CoreFell:
+                case AnimeMoment.CoreTagged:
+                case AnimeMoment.CoreTag:
+                case AnimeMoment.CoreChased:
+                case AnimeMoment.CoreThrown:
+                    if (moment == AnimeMoment.CoreLand)
+                        ToyWorld.Thud(position, rotation * Vector3.up, PetVolume, Share(guest));
+                    Wheatley core = null;
+                    float nearest = float.MaxValue;
+                    foreach (AnimeThing thing in guest ? guests : own)
+                    {
+                        float away = (thing.Position - position).sqrMagnitude;
+                        if (!(thing.Pet is Wheatley one) || away > nearest)
+                            continue;
+                        nearest = away;
+                        core = one;
+                    }
+                    if (moment == AnimeMoment.CoreLand)
+                        core?.Faint(Share(guest));
+                    else if (moment == AnimeMoment.CoreThrown)
+                        core?.Launch();
+                    else
+                        core?.Speak(moment switch
+                        {
+                            AnimeMoment.CoreHello => "corehello",
+                            AnimeMoment.CoreFall => "corefall",
+                            AnimeMoment.CoreNag => "corenag",
+                            AnimeMoment.CoreFell => "coreland",
+                            AnimeMoment.CoreTagged => "coretagged",
+                            AnimeMoment.CoreTag => "coretag",
+                            AnimeMoment.CoreChased => "corechased",
+                            _ => "corelookup"
+                        }, Share(guest));
                     return;
                 case AnimeMoment.Explosion:
                     ExplosionFx.Begin(position, size, ExplosionFx.Unpack(rotation), guest);
