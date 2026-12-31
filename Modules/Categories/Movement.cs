@@ -2732,6 +2732,7 @@ namespace iiMenu.Modules.Categories
             buttons.AddRange(new[]
             {
                 new Module { name = $"Record {Strings.Bracket("green", "LT")}", method = RecordMacro, toolTip = "Record your macros with your <color=green>left trigger</color>." },
+                Manager.GetIndex("Target Macro Record Gun"),
                 new Module { name = "Open Macros Folder", method = OpenMacrosFolder, isTogglable = false, toolTip = "Opens the folder in which your plugins are located." },
                 new Module { name = "Reload Macros", method = LoadMacros, isTogglable = false, toolTip = "Reloads your macros." },
                 new Module
