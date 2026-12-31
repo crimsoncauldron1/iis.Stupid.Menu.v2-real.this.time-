@@ -44,7 +44,7 @@ namespace iiMenu.Libraries.Interface
         public void Awake()
         {
             instance = this;
-            SceneManager.sceneLoaded += SceneLoaded;
+            SceneManager.sceneUnloaded += SceneUnloaded;
         }
 
         private static bool _customBoardsEnabled = true;
@@ -66,62 +66,7 @@ namespace iiMenu.Libraries.Interface
                 }
                 else
                 {
-                    foreach (GorillaNetworkJoinTrigger joinTrigger in ManagerRegistry.PhotonNetworkController.allJoinTriggers)
-                    {
-                        try
-                        {
-                            JoinTriggerUI ui = joinTrigger.ui;
-                            JoinTriggerUITemplate temp = ui.template;
-
-                            if (_screenRed == null)
-                            {
-                                _screenRed = new Material(GameObj.FindShader("GorillaTag/UberShader"))
-                                {
-                                    color = new Color32(226, 73, 41, 255)
-                                };
-                            }
-
-                            if (_screenBlack == null)
-                            {
-                                _screenBlack = new Material(GameObj.FindShader("GorillaTag/UberShader"))
-                                {
-                                    color = new Color32(39, 34, 28, 255)
-                                };
-                            }
-
-                            temp.ScreenBG_AbandonPartyAndSoloJoin = _screenRed;
-                            temp.ScreenBG_AlreadyInRoom = _screenBlack;
-                            temp.ScreenBG_Error = _screenRed;
-                        }
-                        catch (Exception swallowed) { Logs.Debug(swallowed); }
-                    }
-
-                    var stumpChildren = ChildrenOf("Environment Objects/LocalObjects_Prefab/TreeRoom")
-                                   .Where(x => x != null && x.name.Contains("UnityTempFile"))
-                                   .ToList();
-
-                    if (StumpLeaderboardIndex >= 0 && StumpLeaderboardIndex < stumpChildren.Count)
-                    {
-                        var stumpBoard = stumpChildren[StumpLeaderboardIndex];
-                        if (stumpBoard != null && instance.stumpMaterial != null)
-                            stumpBoard.GetComponent<Renderer>().material = instance.stumpMaterial;
-                    }
-
-                    var forestChildren = ChildrenOf("Environment Objects/LocalObjects_Prefab/Forest")
-                        .Where(x => x != null && x.name.Contains("UnityTempFile"))
-                        .ToList();
-
-                    if (ForestLeaderboardIndex >= 0 && ForestLeaderboardIndex < forestChildren.Count)
-                    {
-                        var forestBoard = forestChildren[ForestLeaderboardIndex];
-                        if (forestBoard != null && instance.forestMaterial != null)
-                            forestBoard.GetComponent<Renderer>().material = instance.forestMaterial;
-                    }
-
-                    foreach (GameObject board in instance.objectBoards.Values)
-                        Destroy(board);
-
-                    instance.objectBoards.Clear();
+                    instance.RestoreBoards();
 
                     instance.motdTitle.SetActive(false);
                     instance.motdText.SetActive(false);
@@ -171,9 +116,6 @@ namespace iiMenu.Libraries.Interface
                 localized.enabled = enabled;
         }
 
-        private static Material _screenRed;
-        private static Material _screenBlack;
-
         public static bool CustomBoardTextEnabled = true;
         private static Material _boardMaterial = new Material(GameObj.FindShader("GorillaTag/UberShader"));
         public static Material BoardMaterial
@@ -190,9 +132,6 @@ namespace iiMenu.Libraries.Interface
         }
 
         #region Game Boards
-        public const int StumpLeaderboardIndex = 8;
-        public const int ForestLeaderboardIndex = 7;
-
         public static bool motdTextDirty = true;
         public static string motdTemplate = "You are using build {0}. This menu was created by iiDk (@crimsoncauldron) on Discord. " +
             "This menu is completely free and open sourced, if you paid for this menu you have been scammed. " +
@@ -202,9 +141,6 @@ namespace iiMenu.Libraries.Interface
             "\n\nCurrent menu status: <b>Loading...</b> - {4} users online" +
             "\nMade with <3 by the community." +
             "\n\n<alpha=128>{2} {0} {3}<alpha=255>";
-
-        public Material forestMaterial;
-        public Material stumpMaterial;
 
         public GameObject motdTitle;
         public GameObject motdText;
@@ -411,11 +347,6 @@ namespace iiMenu.Libraries.Interface
         private string cachedMotdHeading;
         private string cachedMotdBody;
         private bool hasFoundAllBoards;
-        private static List<GameObject> ChildrenOf(string path)
-        {
-            GameObject parent = GetObject(path);
-            return parent == null ? new List<GameObject>() : parent.transform.Children().ToList();
-        }
 
         public void ReloadBoards() =>
             hasFoundAllBoards = false;
@@ -433,43 +364,6 @@ namespace iiMenu.Libraries.Interface
             {
                 try
                 {
-                    foreach (GameObject board in objectBoards.Values)
-                        Destroy(board);
-
-                    objectBoards.Clear();
-
-                    var stumpChildren = ChildrenOf("Environment Objects/LocalObjects_Prefab/TreeRoom")
-                       .Where(x => x != null && x.name.Contains("UnityTempFile"))
-                       .ToList();
-
-                    if (StumpLeaderboardIndex >= 0 && StumpLeaderboardIndex < stumpChildren.Count)
-                    {
-                        var stumpBoard = stumpChildren[StumpLeaderboardIndex];
-                        if (stumpBoard != null)
-                        {
-                            if (stumpMaterial == null)
-                                stumpMaterial = stumpBoard.GetComponent<Renderer>().material;
-
-                            stumpBoard.GetComponent<Renderer>().sharedMaterial = BoardMaterial;
-                        }
-                    }
-
-                    var forestChildren = ChildrenOf("Environment Objects/LocalObjects_Prefab/Forest")
-                        .Where(x => x != null && x.name.Contains("UnityTempFile"))
-                        .ToList();
-
-                    if (ForestLeaderboardIndex >= 0 && ForestLeaderboardIndex < forestChildren.Count)
-                    {
-                        var forestBoard = forestChildren[ForestLeaderboardIndex];
-                        if (forestBoard != null)
-                        {
-                            if (forestMaterial == null)
-                                forestMaterial = forestBoard.GetComponent<Renderer>().material;
-
-                            forestBoard.GetComponent<Renderer>().sharedMaterial = BoardMaterial;
-                        }
-                    }
-
                     foreach (GorillaNetworkJoinTrigger joinTrigger in ManagerRegistry.PhotonNetworkController.allJoinTriggers)
                     {
                         try
@@ -478,14 +372,8 @@ namespace iiMenu.Libraries.Interface
                             JoinTriggerUITemplate temp = ui?.template;
                             if (temp == null) continue; // some triggers have no UI yet
 
-                            temp.ScreenBG_AbandonPartyAndSoloJoin = BoardMaterial;
-                            temp.ScreenBG_AlreadyInRoom = BoardMaterial;
-                            temp.ScreenBG_ChangingGameModeSoloJoin = BoardMaterial;
-                            temp.ScreenBG_Error = BoardMaterial;
-                            temp.ScreenBG_InPrivateRoom = BoardMaterial;
-                            temp.ScreenBG_LeaveRoomAndGroupJoin = BoardMaterial;
-                            temp.ScreenBG_LeaveRoomAndSoloJoin = BoardMaterial;
-                            temp.ScreenBG_NotConnectedSoloJoin = BoardMaterial;
+                            if (CustomBoardsEnabled)
+                                ColorJoinScreens(temp);
 
                             TextMeshPro text = ui.screenText;
                             if (text != null && !textMeshPro.Contains(text))
@@ -528,6 +416,9 @@ namespace iiMenu.Libraries.Interface
                             textMeshPro.Add(text);
                     }
 
+                    if (CustomBoardsEnabled)
+                        ColorBoards();
+
                     hasFoundAllBoards = true;
                 }
                 catch (Exception exc)
@@ -537,15 +428,8 @@ namespace iiMenu.Libraries.Interface
                 }
             }
 
-            if (computerMonitor == null)
-                computerMonitor = GetObject("Environment Objects/LocalObjects_Prefab/TreeRoom/TreeRoomInteractables/GorillaComputerObject/ComputerUI/monitor/monitorScreen");
-
-            if (computerMonitor != null)
-            {
-                Renderer monitorRenderer = computerMonitor.GetComponent<Renderer>();
-                if (monitorRenderer != null)
-                    monitorRenderer.sharedMaterial = BoardMaterial;
-            }
+            if (CustomBoardsEnabled && pendingBoards.Count > 0)
+                CreateObjectBoard(pendingBoards.Dequeue());
 
             try
             {
@@ -583,6 +467,8 @@ namespace iiMenu.Libraries.Interface
                 {
                     GameObject motdObject = GetObject("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText");
                     if (motdObject == null) break;
+                    if (CustomBoardsEnabled)
+                        ColorBoardBehind("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText");
                     motdText = CloneBoardText("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText");
                     motdObject.SetActive(false);
                 }
@@ -651,140 +537,211 @@ namespace iiMenu.Libraries.Interface
         #endregion
 
         #region Object Boards
-        public readonly Dictionary<string, GameObject> objectBoards = new Dictionary<string, GameObject>();
+        private static readonly Queue<GorillaScoreBoard> pendingBoards = new Queue<GorillaScoreBoard>();
+        private readonly Dictionary<GorillaScoreBoard, Renderer> objectBoards = new Dictionary<GorillaScoreBoard, Renderer>();
+        private readonly Dictionary<Renderer, Material[]> originalMaterials = new Dictionary<Renderer, Material[]>();
+        private readonly Dictionary<JoinTriggerUITemplate, Material[]> originalScreens = new Dictionary<JoinTriggerUITemplate, Material[]>();
         public List<GorillaNetworkJoinTrigger> triggers = new List<GorillaNetworkJoinTrigger>();
         public readonly List<TextMeshPro> textMeshPro = new List<TextMeshPro>();
-        public GameObject computerMonitor;
 
-        public void SceneLoaded(Scene scene, LoadSceneMode mode)
+        private void SceneUnloaded(Scene scene)
         {
-            if (!CustomBoardsEnabled) return;
-            if (!BoardInformations.TryGetValue(scene.name, out var config)) return;
+            foreach (GorillaScoreBoard board in objectBoards.Keys.Where(board => board == null).ToArray())
+                objectBoards.Remove(board);
 
-            CreateObjectBoard(scene.name, config.GameObjectPath, config.Position, config.Rotation, config.Scale);
+            foreach (Renderer board in originalMaterials.Keys.Where(board => board == null).ToArray())
+                originalMaterials.Remove(board);
         }
 
-        public void CreateObjectBoard(string scene, string gameObject, Vector3? position = null, Vector3? rotation = null, Vector3? scale = null)
+        private void ColorBoards()
         {
-            try
+            foreach (Renderer board in objectBoards.Values.Concat(originalMaterials.Keys))
             {
-                if (objectBoards.TryGetValue(scene, out GameObject existingBoard))
+                if (board != null)
+                    board.sharedMaterial = BoardMaterial;
+            }
+
+            foreach (GorillaScoreBoard scoreboard in GorillaScoreboardTotalUpdater.allScoreboards)
+                AddScoreboard(scoreboard);
+
+            foreach (GorillaComputerTerminal terminal in FindObjectsByType<GorillaComputerTerminal>(FindObjectsSortMode.None))
+                AddMonitor(terminal);
+
+            ColorBoardBehind("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText");
+            ColorBoardBehind(WelcomeBody);
+        }
+
+        private void RestoreBoards()
+        {
+            foreach (KeyValuePair<JoinTriggerUITemplate, Material[]> screens in originalScreens)
+                SetJoinScreens(screens.Key, screens.Value);
+
+            originalScreens.Clear();
+
+            foreach (KeyValuePair<Renderer, Material[]> board in originalMaterials)
+            {
+                if (board.Key != null)
+                    board.Key.sharedMaterials = board.Value;
+            }
+
+            originalMaterials.Clear();
+
+            foreach (Renderer board in objectBoards.Values)
+            {
+                if (board != null)
+                    Destroy(board.gameObject);
+            }
+
+            objectBoards.Clear();
+            pendingBoards.Clear();
+            ManagerRegistry.PhotonNetworkController.UpdateTriggerScreens();
+        }
+
+        private void ColorJoinScreens(JoinTriggerUITemplate template)
+        {
+            if (!originalScreens.ContainsKey(template))
+                originalScreens[template] = new[]
                 {
-                    if (existingBoard != null)
-                        Destroy(existingBoard);
+                    template.ScreenBG_AbandonPartyAndSoloJoin,
+                    template.ScreenBG_AlreadyInRoom,
+                    template.ScreenBG_ChangingGameModeSoloJoin,
+                    template.ScreenBG_Error,
+                    template.ScreenBG_InPrivateRoom,
+                    template.ScreenBG_LeaveRoomAndGroupJoin,
+                    template.ScreenBG_LeaveRoomAndSoloJoin,
+                    template.ScreenBG_NotConnectedSoloJoin
+                };
 
-                    objectBoards.Remove(scene);
-                }
-
-                GameObject board = GameObject.CreatePrimitive(PrimitiveType.Plane);
-                GameObject boardParent = GetObject(gameObject);
-                if (boardParent == null)
-                {
-                    Destroy(board);
-                    return;
-                }
-
-                board.transform.parent = boardParent.transform;
-                board.transform.localPosition = position ?? new Vector3(-22.1964f, -34.9f, 0.57f);
-                board.transform.localRotation = Quaternion.Euler(rotation ?? new Vector3(270f, 0f, 0f));
-                board.transform.localScale = scale ?? new Vector3(21.6f, 2.4f, 22f);
-
-                Destroy(board.GetComponent<Collider>());
-                board.GetComponent<Renderer>().sharedMaterial = BoardMaterial;
-
-                objectBoards.Add(scene, board);
-            }
-            catch (Exception e)
-            {
-                Logs.LogError($"Failed to create object board for scene {scene}: {e}");
-            }
+            SetJoinScreens(template, Enumerable.Repeat(BoardMaterial, 8).ToArray());
         }
 
-        private readonly struct BoardInformation
+        private static void SetJoinScreens(JoinTriggerUITemplate template, Material[] materials)
         {
-            public readonly string GameObjectPath;
-            public readonly Vector3 Position;
-            public readonly Vector3 Rotation;
-            public readonly Vector3 Scale;
-
-            public BoardInformation(string path, Vector3 pos, Vector3 rot, Vector3 scale)
-            {
-                GameObjectPath = path;
-                Position = pos;
-                Rotation = rot;
-                Scale = scale;
-            }
+            template.ScreenBG_AbandonPartyAndSoloJoin = materials[0];
+            template.ScreenBG_AlreadyInRoom = materials[1];
+            template.ScreenBG_ChangingGameModeSoloJoin = materials[2];
+            template.ScreenBG_Error = materials[3];
+            template.ScreenBG_InPrivateRoom = materials[4];
+            template.ScreenBG_LeaveRoomAndGroupJoin = materials[5];
+            template.ScreenBG_LeaveRoomAndSoloJoin = materials[6];
+            template.ScreenBG_NotConnectedSoloJoin = materials[7];
         }
 
-        private static readonly Dictionary<string, BoardInformation> BoardInformations = new Dictionary<string, BoardInformation>
+        public static void AddScoreboard(GorillaScoreBoard scoreboard)
         {
-            ["Canyon2"] = new BoardInformation(
-                "Canyon/CanyonScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-24.5019f, -28.7746f, 0.1f),
-                new Vector3(270f, 0f, 0f),
-                new Vector3(21.5946f, 1f, 22.1782f)
-            ),
-            ["Skyjungle"] = new BoardInformation(
-                "skyjungle/UI/Scoreboard/GorillaScoreBoard",
-                new Vector3(-21.2764f, -32.1928f, 0f),
-                new Vector3(270.2987f, 0.2f, 359.9f),
-                new Vector3(21.6f, 0.1f, 20.4909f)
-            ),
-            ["Mountain"] = new BoardInformation(
-                "Mountain/MountainScoreboardAnchor/GorillaScoreBoard",
-                Vector3.zero,
-                Vector3.zero,
-                Vector3.one
-            ),
-            ["Metropolis"] = new BoardInformation(
-                "MetroMain/ComputerArea/Scoreboard/GorillaScoreBoard",
-                new Vector3(-25.1f, -31f, 0.1502f),
-                new Vector3(270.1958f, 0.2086f, 0f),
-                new Vector3(21f, 102.9727f, 21.4f)
-            ),
-            ["Bayou"] = new BoardInformation(
-                "BayouMain/ComputerArea/GorillaScoreBoardPhysical",
-                new Vector3(-28.3419f, -26.851f, 0.3f),
-                new Vector3(270f, 0f, 0f),
-                new Vector3(21.3636f, 38f, 21f)
-            ),
-            ["Beach"] = new BoardInformation(
-                "BeachScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-22.1964f, -33.7126f, 0.1f),
-                new Vector3(270.056f, 0f, 0f),
-                new Vector3(21.2f, 2f, 21.6f)
-            ),
-            ["Cave"] = new BoardInformation(
-                "Cave_Main_Prefab/CrystalCaveScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-22.1964f, -33.7126f, 0.1f),
-                new Vector3(270.056f, 0f, 0f),
-                new Vector3(21.2f, 2f, 21.6f)
-            ),
-            ["Rotating"] = new BoardInformation(
-                "RotatingPermanentEntrance/UI (1)/RotatingScoreboard/RotatingScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-22.1964f, -33.7126f, 0.1f),
-                new Vector3(270.056f, 0f, 0f),
-                new Vector3(21.2f, 2f, 21.6f)
-            ),
-            ["MonkeBlocks"] = new BoardInformation(
-                "Environment Objects/MonkeBlocksRoomPersistent/AtticScoreBoard/AtticScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-22.1964f, -24.5091f, 0.57f),
-                new Vector3(270.1856f, 0.1f, 0f),
-                new Vector3(21.6f, 1.2f, 20.8f)
-            ),
-            ["Basement"] = new BoardInformation(
-                "Basement/BasementScoreboardAnchor/GorillaScoreBoard/",
-                new Vector3(-22.1964f, -24.5091f, 0.57f),
-                new Vector3(270.1856f, 0.1f, 0f),
-                new Vector3(21.6f, 1.2f, 20.8f)
-            ),
-            ["City"] = new BoardInformation(
-                "City_Pretty/CosmeticsScoreboardAnchor/GorillaScoreBoard",
-                new Vector3(-22.1964f, -34.9f, 0.57f),
-                new Vector3(270f, 0f, 0f),
-                new Vector3(21.6f, 2.4f, 22f)
-            )
-        };
+            if (CustomBoardsEnabled)
+                pendingBoards.Enqueue(scoreboard);
+        }
+
+        public static void AddMonitor(GorillaComputerTerminal terminal)
+        {
+            if (CustomBoardsEnabled && instance != null && terminal.monitorMesh != null)
+                instance.ColorRenderer(terminal.monitorMesh);
+        }
+
+        private void ColorRenderer(Renderer board)
+        {
+            if (board.sharedMaterial == BoardMaterial)
+                return;
+
+            originalMaterials[board] = board.sharedMaterials;
+            board.sharedMaterial = BoardMaterial;
+        }
+
+        private void ColorBoardBehind(string textPath)
+        {
+            TextMeshPro text = GetObject(textPath)?.GetComponent<TextMeshPro>();
+            if (text == null)
+                return;
+
+            Vector3 center = text.transform.TransformPoint(text.rectTransform.rect.center);
+            Renderer board = null;
+            float smallest = float.MaxValue;
+            foreach (Transform sibling in text.transform.parent)
+            {
+                if (!sibling.TryGetComponent(out MeshRenderer renderer) || sibling.TryGetComponent(out TMP_Text _))
+                    continue;
+
+                Bounds bounds = renderer.bounds;
+                float volume = bounds.size.x * bounds.size.y * bounds.size.z;
+                if (volume >= smallest || !bounds.Contains(center))
+                    continue;
+
+                board = renderer;
+                smallest = volume;
+            }
+
+            if (board != null)
+                ColorRenderer(board);
+        }
+
+        private void CreateObjectBoard(GorillaScoreBoard scoreboard)
+        {
+            if (scoreboard == null || objectBoards.ContainsKey(scoreboard) || scoreboard.GetComponentInParent<GorillaMetaReport>(true) != null)
+                return;
+
+            Rect rect = FindScreen(scoreboard.transform);
+            GameObject board = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            Destroy(board.GetComponent<Collider>());
+
+            board.transform.SetParent(scoreboard.transform, false);
+            board.transform.localPosition = new Vector3(rect.center.x, rect.center.y, 0.1f);
+            board.transform.localRotation = Quaternion.Euler(270f, 0f, 0f);
+            board.transform.localScale = new Vector3(rect.width / 10f, 1f, rect.height / 10f);
+
+            Renderer renderer = board.GetComponent<Renderer>();
+            renderer.sharedMaterial = BoardMaterial;
+            objectBoards[scoreboard] = renderer;
+        }
+
+        private static Rect FindScreen(Transform scoreboard)
+        {
+            Transform searched = null;
+            Transform parent = scoreboard;
+            for (int i = 0; i < 4 && parent != null; i++)
+            {
+                if (FindScreen(scoreboard, parent, searched, 3, out Rect rect))
+                    return rect;
+
+                searched = parent;
+                parent = parent.parent;
+            }
+
+            // Most screens are merged into the map mesh, this one fits inside the frame of all of them
+            return Rect.MinMaxRect(-130f, -140f, 86f, 75.4f);
+        }
+
+        private static bool FindScreen(Transform scoreboard, Transform parent, Transform searched, int depth, out Rect rect)
+        {
+            if (parent.TryGetComponent(out MeshRenderer renderer) && !renderer.isPartOfStaticBatch && parent.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
+            {
+                Bounds mesh = filter.sharedMesh.bounds;
+                Matrix4x4 matrix = scoreboard.worldToLocalMatrix * parent.localToWorldMatrix;
+                Vector3 center = matrix.MultiplyPoint3x4(mesh.center);
+                Vector3 x = matrix.GetColumn(0) * mesh.size.x;
+                Vector3 y = matrix.GetColumn(1) * mesh.size.y;
+                Vector3 z = matrix.GetColumn(2) * mesh.size.z;
+                Vector3 size = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+
+                rect = new Rect(center.x - size.x / 2f, center.y - size.y / 2f, size.x, size.y);
+                if (Mathf.Abs(center.x + 22f) < 15f && Mathf.Abs(center.y + 31f) < 15f && Mathf.Abs(center.z) < 4f &&
+                    size.x > 180f && size.x < 250f && size.y > 180f && size.y < 250f && size.z < 8f)
+                    return true;
+            }
+
+            rect = default;
+            if (depth == 0)
+                return false;
+
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                Transform child = parent.GetChild(i);
+                if (child != searched && FindScreen(scoreboard, child, null, depth - 1, out rect))
+                    return true;
+            }
+
+            return false;
+        }
         #endregion
     }
 }
