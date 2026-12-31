@@ -4587,27 +4587,6 @@ namespace iiMenu.Modules.Categories
             else Notifications.SendFormat("red", "ERROR", "You are not master client.");
         }
 
-        public static void BecomeLucy()
-        {
-            if (!Networking.IsMasterClient)
-            {
-                Notifications.SendFormat("red", "ERROR", "You are not master client.");
-                return;
-            }
-
-            if (Overpowered.Lucy != null)
-            {
-                References.LocalRig.enabled = false;
-                References.LocalRig.transform.position = References.BodyCollider.transform.position - Vector3.up * 99999f;
-
-                Overpowered.Lucy.transform.position = References.BodyCollider.transform.position;
-                Overpowered.Lucy.transform.rotation = References.HeadCollider.transform.rotation;
-
-                Overpowered.Lucy.currentState = HalloweenGhostChaser.ChaseState.Chasing;
-                Overpowered.Lucy.targetPlayer = null;
-            }
-        }
-
         public static void MoveLucyGun()
         {
             GunLibrary.Point(NewPointer =>

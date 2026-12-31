@@ -1746,6 +1746,8 @@ namespace iiMenu.Modules.Categories
 
         public static void WASDFly()
         {
+            if (LucyGhost.Floating) return;
+
             bool stationary = !Manager.GetIndex("Disable Stationary WASD Fly").enabled;
             bool keys = !menu;
 

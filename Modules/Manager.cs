@@ -2242,7 +2242,7 @@ namespace iiMenu.Modules
                 new Module { name = "Spaz Lucy", method = Fun.SpazLucy, toolTip = "Gives lucy a seizure." },
                 new Module { name = "Break Lucy", method =() => { Fun.SpazLucy(); Fun.lucyDelay = 0f; }, toolTip = "Breaks lucy." },
                 new Module { name = "Annoying Lucy", method = Fun.AnnoyingLucy, toolTip = "Makes lucy really annoying, by attacking everyone and making sounds of the bells." },
-                new Module { name = "Become Lucy", method = Fun.BecomeLucy, disableMethod = Rig.EnableRig, toolTip = "Turns you into the bug." },
+                new Module { name = LucyGhost.Name, enableMethod = LucyGhost.Enable, method = LucyGhost.Update, disableMethod = LucyGhost.Disable, toolTip = "Turns you into Lucy, with her sounds played through your microphone. Fly where you look with your <color=green>left joystick</color> or <color=green>WASD</color>, you get faster the longer you chase. Anyone you touch gets grabbed. Press <color=green>A</color> or <color=green>E</color> to vanish and rise again, press <color=green>X</color> or <color=green>F</color> to ring the bells and rise red." },
                 new Module { name = "Fast Lucy", method = Fun.FastLucy, toolTip = "Makes lucy become really fast." },
                 new Module { name = "Slow Lucy", method = Fun.SlowLucy, toolTip = "Makes lucy become really slow." },
                 new Module { name = "Freeze Lucy", method = Fun.FreezeLucy, toolTip = "Makes lucy stop moving." },
