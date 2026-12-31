@@ -5,6 +5,7 @@ Shader "iiMenu/PlayerOutline"
     {
         _Color ("Color", Color) = (1,1,1,1)
         _Width ("Width", Float) = 1.5
+        [HideInInspector] _GradientAxis ("Gradient Axis", Vector) = (0,0,0,0)
     }
 
     SubShader
@@ -51,12 +52,13 @@ Shader "iiMenu/PlayerOutline"
 
             half4 _Color;
             float _Width;
+            float4 _GradientAxis;
+            float4 _GradientColors[32];
 
             struct appdata
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
-                half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -111,7 +113,8 @@ Shader "iiMenu/PlayerOutline"
                 }
 
                 o.vertex = clipPosition;
-                o.color = v.color * _Color;
+                float height = dot(_GradientAxis, float4(positionWS, 1.0));
+                o.color = _GradientColors[clamp((int)(height * 31.0), 0, 31)] * _Color;
 
                 return o;
             }

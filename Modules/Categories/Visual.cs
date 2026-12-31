@@ -1110,13 +1110,28 @@ namespace iiMenu.Modules.Categories
             visualizeRenderer.material.color = clr;
         }
 
+        private static (bool active, bool script, bool particles)? normalSnow;
+
         public static void ToggleSnow(bool enable)
         {
+            if (!enable && normalSnow == null)
+                return;
+
             GameObject snowObject = GetObject("Environment Objects/LocalObjects_Prefab/Forest/Environment/WeatherDayNight").transform.Find("snow").gameObject;
-            snowObject.SetActive(enable);
+            TimeOfDayDependentAudio script = snowObject.GetComponent<TimeOfDayDependentAudio>();
+            GameObject particles = snowObject.transform.Find("snow partic").gameObject;
+
+            if (enable)
+                normalSnow ??= (snowObject.activeSelf, script.enabled, particles.activeSelf);
+
+            var (active, scriptOn, particlesOn) = enable ? (true, false, true) : normalSnow.Value;
+            snowObject.SetActive(active);
             snowObject.transform.position += Vector3.one * (enable ? 0.001f : -0.001f);
-            snowObject.GetComponent<TimeOfDayDependentAudio>().enabled = !enable;
-            snowObject.transform.Find("snow partic").gameObject.SetActive(enable);
+            script.enabled = scriptOn;
+            particles.SetActive(particlesOn);
+
+            if (!enable)
+                normalSnow = null;
         }
 
         private static BetterDayNightManager.WeatherType[] normalWeather;
@@ -7102,221 +7117,154 @@ namespace iiMenu.Modules.Categories
         public static class PlayerOutlines
         {
             public static float Thickness = 1f;
-            private static readonly Dictionary<VRRig, PlayerOutlineRenderer> outlines = new Dictionary<VRRig, PlayerOutlineRenderer>();
+            private static readonly Dictionary<VRRig, GameObject> outlines = new Dictionary<VRRig, GameObject>();
+            private static readonly Dictionary<Mesh, Mesh> silhouettes = new Dictionary<Mesh, Mesh>();
+            private static readonly Material[] materials = new Material[2];
+            private static readonly Vector4[] gradientColors = new Vector4[32];
+            private static MaterialPropertyBlock properties;
 
             public static void Update()
             {
-                foreach (VRRig rig in outlines.Keys.Where(rig => rig == null || !Players.SeenRigs.Contains(rig)).ToArray())
+                PruneRigObjects(outlines);
+
+                if (materials[0] == null)
                 {
-                    if (outlines[rig] != null)
-                    {
-                        outlines[rig].enabled = false;
-                        Object.Destroy(outlines[rig]);
-                    }
-                    outlines.Remove(rig);
+                    materials[0] = new Material(LoadAsset<Shader>("PlayerOutlineMask"));
+                    materials[1] = new Material(LoadAsset<Shader>("PlayerOutline"));
+                    properties = new MaterialPropertyBlock();
+                    RenderPipelineManager.beginCameraRendering += SetStereoKeywords;
                 }
 
+                Material border = materials[1];
+                border.SetFloat("_Width", 1.5f * Thickness);
+                bool gradient = ThemeFollowed && Frontend.Settings.dynamicGradients && !backgroundColor.IsFlat() && border.HasProperty("_GradientAxis");
+                for (int i = 0; i < gradientColors.Length; i++)
+                    gradientColors[i] = gradient ? backgroundColor.GetCurrentColor(1f - i / (float)(gradientColors.Length - 1)) : Color.white;
+                border.SetVectorArray("_GradientColors", gradientColors);
+
+                int layer = Manager.GetIndex("Hidden on Camera").enabled ? 19 : 0;
                 foreach (VRRig rig in Players.SeenRigs)
                 {
                     if (rig == null || rig.isLocal || rig.mainSkin == null)
                         continue;
 
-                    if (!outlines.TryGetValue(rig, out PlayerOutlineRenderer outline) || outline == null)
+                    SkinnedMeshRenderer skin = rig.mainSkin;
+                    if (!outlines.TryGetValue(rig, out GameObject obj) || obj == null)
+                        outlines[rig] = obj = CreateOutline(skin.transform);
+
+                    SkinnedMeshRenderer outline = obj.GetComponent<SkinnedMeshRenderer>();
+                    Mesh source = skin.sharedMesh;
+                    outline.enabled = skin.enabled && source != null;
+                    if (!outline.enabled)
+                        continue;
+
+                    obj.layer = layer;
+                    if (!silhouettes.TryGetValue(source, out Mesh silhouette))
+                        silhouettes[source] = silhouette = CreateSilhouette(source);
+                    if (outline.sharedMesh != silhouette)
                     {
-                        outline = rig.mainSkin.gameObject.AddComponent<PlayerOutlineRenderer>();
-                        outlines[rig] = outline;
+                        outline.sharedMesh = silhouette;
+                        outline.bones = skin.bones;
+                        outline.rootBone = skin.rootBone;
+                        Bounds bounds = skin.localBounds;
+                        bounds.Expand(1f);
+                        outline.localBounds = bounds;
                     }
-                    outline.rig = rig;
+
+                    Color color = ThemedColor(rig.GetColor(), rig.transform.position.y);
+                    properties.SetColor("_Color", gradient ? new Color(1f, 1f, 1f, color.a) : color);
+                    if (gradient)
+                        properties.SetVector("_GradientAxis", GetGradientAxis(skin));
+                    outline.SetPropertyBlock(properties);
                 }
             }
 
-            public static void Disable()
+            // Dot product with a world position gives 0 at the lower end of the body and 1 at the upper end.
+            private static Vector4 GetGradientAxis(SkinnedMeshRenderer skin)
             {
-                foreach (PlayerOutlineRenderer outline in outlines.Values)
-                    if (outline != null)
-                    {
-                        outline.enabled = false;
-                        Object.Destroy(outline);
-                    }
-                outlines.Clear();
-            }
-        }
-
-        public class PlayerOutlineRenderer : MonoBehaviour
-        {
-            public VRRig rig;
-            private SkinnedMeshRenderer skin;
-            private Mesh sourceMesh;
-            private Mesh mesh;
-            private Mesh bakedMesh;
-            private Material maskMaterial;
-            private Material outlineMaterial;
-            private GameObject root;
-            private int[] normalGroups;
-            private Vector3[] normalSums;
-            private readonly List<Vector3> vertices = new List<Vector3>();
-            private readonly List<Vector3> normals = new List<Vector3>();
-            private readonly List<Color32> colors = new List<Color32>();
-            private readonly Color32[] gradientColors = new Color32[32];
-
-            private void Awake()
-            {
-                skin = GetComponent<SkinnedMeshRenderer>();
-
-                mesh = new Mesh
-                {
-                    name = "Player Outline Silhouette"
-                };
-
-                bakedMesh = new Mesh
-                {
-                    name = "Player Outline Baked Mesh"
-                };
-
-                mesh.MarkDynamic();
-                bakedMesh.MarkDynamic();
-
-                maskMaterial = new Material(LoadAsset<Shader>("PlayerOutlineMask"));
-                outlineMaterial = new Material(LoadAsset<Shader>("PlayerOutline"));
-
-                root = new GameObject("Player Outline");
-                root.transform.SetParent(transform, false);
-
-                CreateRenderer("Silhouette Mask", maskMaterial);
-                CreateRenderer("Outer Border", outlineMaterial);
-
-                root.SetActive(false);
+                Transform root = skin.rootBone;
+                Vector3 up = skin.transform.up;
+                Vector3 local = root.InverseTransformDirection(up);
+                Bounds bounds = skin.localBounds;
+                float height = root.lossyScale.y * (Mathf.Abs(local.x) * bounds.size.x + Mathf.Abs(local.y) * bounds.size.y + Mathf.Abs(local.z) * bounds.size.z);
+                Vector4 axis = up / height;
+                axis.w = 0.5f - Vector3.Dot(axis, root.TransformPoint(bounds.center));
+                return axis;
             }
 
-            private void CreateRenderer(string name, Material material)
+            private static GameObject CreateOutline(Transform parent)
             {
-                GameObject obj = new GameObject(name);
-                obj.transform.SetParent(root.transform, false);
-                obj.AddComponent<MeshFilter>().sharedMesh = mesh;
-                MeshRenderer renderer = obj.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
+                GameObject obj = new GameObject("Player Outline");
+                obj.transform.SetParent(parent, false);
+                SkinnedMeshRenderer renderer = obj.AddComponent<SkinnedMeshRenderer>();
+                renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 renderer.lightProbeUsage = LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 renderer.allowOcclusionWhenDynamic = false;
+                renderer.skinnedMotionVectors = false;
+                return obj;
             }
 
-            private void BuildNormalGroups()
+            // One submesh, so both materials draw all of it, and one vertex per position, so the border has no gaps at hard edges.
+            private static Mesh CreateSilhouette(Mesh source)
             {
-                sourceMesh = skin.sharedMesh;
-                Vector3[] positions = sourceMesh.vertices;
-                normalGroups = new int[positions.Length];
+                Vector3[] positions = source.vertices;
+                Vector3[] sourceNormals = source.normals;
+                BoneWeight[] sourceWeights = source.boneWeights;
+                int[] welded = new int[positions.Length];
                 var groups = new Dictionary<Vector3Int, int>();
+                var vertices = new List<Vector3>();
+                var normals = new List<Vector3>();
+                var weights = new List<BoneWeight>();
                 for (int i = 0; i < positions.Length; i++)
                 {
                     Vector3Int key = Vector3Int.RoundToInt(positions[i] * 100000f);
                     if (!groups.TryGetValue(key, out int group))
-                        groups[key] = group = groups.Count;
-                    normalGroups[i] = group;
-                }
-                normalSums = new Vector3[groups.Count];
-                Material[] masks = Enumerable.Repeat(maskMaterial, sourceMesh.subMeshCount).ToArray();
-                Material[] borders = Enumerable.Repeat(outlineMaterial, sourceMesh.subMeshCount).ToArray();
-                root.transform.GetChild(0).GetComponent<MeshRenderer>().sharedMaterials = masks;
-                root.transform.GetChild(1).GetComponent<MeshRenderer>().sharedMaterials = borders;
-            }
-
-            private void LateUpdate()
-            {
-                bool visible = rig != null && skin != null && skin.sharedMesh != null && skin.enabled && skin.gameObject.activeInHierarchy;
-                root.SetActive(visible);
-                if (!visible) return;
-
-                int layer = Manager.GetIndex("Hidden on Camera").enabled ? 19 : 0;
-                root.layer = layer;
-                for (int i = 0; i < root.transform.childCount; i++)
-                    root.transform.GetChild(i).gameObject.layer = layer;
-
-                if (sourceMesh != skin.sharedMesh)
-                    BuildNormalGroups();
-
-                skin.BakeMesh(mesh);
-                mesh.GetVertices(vertices);
-                mesh.GetNormals(normals);
-                Array.Clear(normalSums, 0, normalSums.Length);
-                for (int i = 0; i < normals.Count; i++)
-                    normalSums[normalGroups[i]] += normals[i];
-                for (int i = 0; i < normals.Count; i++)
-                    normals[i] = normalSums[normalGroups[i]].normalized;
-                mesh.SetNormals(normals);
-
-                Color color = ThemedColor(rig.GetColor(), rig.transform.position.y);
-                bool gradient = ThemeFollowed && Frontend.Settings.dynamicGradients && !backgroundColor.IsFlat();
-                outlineMaterial.color = gradient ? Color.white : color;
-                outlineMaterial.SetFloat("_Width", 1.5f * PlayerOutlines.Thickness);
-                colors.Clear();
-                float minY = mesh.bounds.min.y;
-                float height = Mathf.Max(mesh.bounds.size.y, 0.001f);
-                if (gradient)
-                    for (int i = 0; i < gradientColors.Length; i++)
                     {
-                        Color sample = backgroundColor.GetCurrentColor(1f - i / (float)(gradientColors.Length - 1));
-                        sample.a = color.a;
-                        gradientColors[i] = sample;
+                        groups[key] = group = groups.Count;
+                        vertices.Add(positions[i]);
+                        normals.Add(Vector3.zero);
+                        weights.Add(sourceWeights[i]);
                     }
-                foreach (Vector3 vertex in vertices)
-                    colors.Add(gradient
-                        ? gradientColors[Mathf.Clamp((int)((vertex.y - minY) / height * (gradientColors.Length - 1)), 0, gradientColors.Length - 1)]
-                        : new Color32(255, 255, 255, 255));
-                mesh.SetColors(colors);
-                Bounds bounds = mesh.bounds;
-                bounds.Expand(0.15f);
-                mesh.bounds = bounds;
+                    normals[group] += sourceNormals[i];
+                    welded[i] = group;
+                }
+
+                return new Mesh
+                {
+                    name = "Player Outline Silhouette",
+                    vertices = vertices.ToArray(),
+                    normals = normals.Select(normal => normal.normalized).ToArray(),
+                    boneWeights = weights.ToArray(),
+                    bindposes = source.bindposes,
+                    triangles = source.triangles.Select(index => welded[index]).ToArray()
+                };
             }
 
-            private void OnEnable()
+            private static void SetStereoKeywords(ScriptableRenderContext context, Camera camera)
             {
-                RenderPipelineManager.beginCameraRendering += BeginOutlineCamera;
-                Camera.onPreCull += BeginBuiltinOutlineCamera;
-            }
-
-            private void BeginOutlineCamera(ScriptableRenderContext context, Camera camera)
-            {
-                if (camera == null || maskMaterial == null || outlineMaterial == null) return;
-                bool stereo = camera.stereoEnabled;
                 var mode = UnityEngine.XR.XRSettings.stereoRenderingMode;
-                SetStereoKeywords(maskMaterial, stereo, mode);
-                SetStereoKeywords(outlineMaterial, stereo, mode);
+                foreach (Material material in materials)
+                {
+                    CoreUtils.SetKeyword(material, "IIMENU_STEREO_INSTANCING", camera.stereoEnabled && mode == UnityEngine.XR.XRSettings.StereoRenderingMode.SinglePassInstanced);
+                    CoreUtils.SetKeyword(material, "IIMENU_STEREO_MULTIVIEW", camera.stereoEnabled && mode == UnityEngine.XR.XRSettings.StereoRenderingMode.SinglePassMultiview);
+                }
             }
 
-            private void BeginBuiltinOutlineCamera(Camera camera)
+            public static void Disable()
             {
-                if (GraphicsSettings.currentRenderPipeline == null)
-                    BeginOutlineCamera(default, camera);
-            }
-
-            private static void SetStereoKeywords(Material material, bool stereo, UnityEngine.XR.XRSettings.StereoRenderingMode mode)
-            {
-                if (stereo && mode == UnityEngine.XR.XRSettings.StereoRenderingMode.SinglePassInstanced)
-                    material.EnableKeyword("IIMENU_STEREO_INSTANCING");
-                else
-                    material.DisableKeyword("IIMENU_STEREO_INSTANCING");
-                if (stereo && mode == UnityEngine.XR.XRSettings.StereoRenderingMode.SinglePassMultiview)
-                    material.EnableKeyword("IIMENU_STEREO_MULTIVIEW");
-                else
-                    material.DisableKeyword("IIMENU_STEREO_MULTIVIEW");
-            }
-
-            private void OnDisable()
-            {
-                RenderPipelineManager.beginCameraRendering -= BeginOutlineCamera;
-                Camera.onPreCull -= BeginBuiltinOutlineCamera;
-                if (root != null) root.SetActive(false);
-            }
-
-            private void OnDestroy()
-            {
-                Object.Destroy(root);
-                Object.Destroy(maskMaterial);
-                Object.Destroy(outlineMaterial);
-                Object.Destroy(mesh);
-                Object.Destroy(bakedMesh);
+                RenderPipelineManager.beginCameraRendering -= SetStereoKeywords;
+                foreach (GameObject outline in outlines.Values)
+                    Object.Destroy(outline);
+                outlines.Clear();
+                foreach (Mesh silhouette in silhouettes.Values)
+                    Object.Destroy(silhouette);
+                silhouettes.Clear();
+                foreach (Material material in materials)
+                    Object.Destroy(material);
+                Array.Clear(materials, 0, materials.Length);
             }
         }
         public static class StarOfDavidESP
@@ -8838,6 +8786,9 @@ namespace iiMenu.Modules.Categories
                 backup.renderer.bones = backup.bones;
                 backup.renderer.rootBone = backup.rootBone;
             }
+
+            // Outlines made while the hands were swapped still use the proxies destroyed below, so let them be made again.
+            Visual.PlayerOutlines.Disable();
 
             foreach (HandProxy hand in state.hands)
                 if (hand.proxy != null)
