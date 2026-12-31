@@ -208,6 +208,13 @@ namespace iiMenu.Modules.Classes
                 SpawnAhead(Kind.Bottle, -0.9f + i * 0.6f, 4f);
         }
 
+        public static void Clear(Kind only)
+        {
+            foreach (ToyProp prop in all.ToArray())
+                if (prop != null && prop.kind == only)
+                    prop.Remove();
+        }
+
         public static void Clear()
         {
             foreach (ToyProp prop in all.ToArray())

@@ -26,7 +26,9 @@ using iiMenu.Core;
 using iiMenu.Extensions;
 using iiMenu.Patches.Safety.RPC;
 using Photon.Pun;
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace iiMenu.Modules.Classes
@@ -61,6 +63,7 @@ namespace iiMenu.Modules.Classes
             VRRig local = References.LocalRig;
             VRRig rig = holder.AddComponent<VRRig>();
             rig.enabled = false;
+            FillIn(rig);
 
             Dictionary<Transform, Transform> copies = new Dictionary<Transform, Transform> { [local.transform] = holder.transform };
             Transform Copy(Transform source)
@@ -133,10 +136,28 @@ namespace iiMenu.Modules.Classes
             rig.cosmeticSet = new CosmeticsController.CosmeticSet();
             rig.tryOnSet = new CosmeticsController.CosmeticSet();
 
+            foreach (MonoBehaviour part in parts.GetComponents<MonoBehaviour>())
+                FillIn(part);
+
             int actor = DummyGuard.FirstActor + number;
             rig.creator = DummyGuard.Add(actor, "DUMMY " + number);
             Players.creationDateCache[rig.creator.UserId] = "Test Dummy";
             return rig;
+        }
+
+        // Outside the editor, a component that is added by code has nothing in the fields a prefab would fill in
+        private static void FillIn(MonoBehaviour part)
+        {
+            foreach (FieldInfo field in part.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                Type type = field.FieldType;
+                if (type.IsValueType || field.IsNotSerialized || field.IsInitOnly || !(field.IsPublic || field.IsDefined(typeof(SerializeField), false)) || field.GetValue(part) != null)
+                    continue;
+                if (type.IsArray && type.GetArrayRank() == 1)
+                    field.SetValue(part, Array.CreateInstance(type.GetElementType(), 0));
+                else if (type.IsGenericType ? type.GetGenericTypeDefinition() == typeof(List<>) : type.IsSerializable && !type.IsAbstract && !typeof(Delegate).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null)
+                    field.SetValue(part, Activator.CreateInstance(type));
+            }
         }
 
         /// <summary>Runs a mod that is aimed at a dummy. Nothing it sends leaves this PC, and it may expect things only a real player has.</summary>

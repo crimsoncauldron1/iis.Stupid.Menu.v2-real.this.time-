@@ -1801,6 +1801,12 @@ namespace iiMenu.Modules
 
                 new Module { name = "Show Pointers", method = Visual.ShowButtonColliders, disableMethod = Visual.HideButtonColliders, toolTip = "Shows dots near your hands, such as when you open the menu."},
 
+                new Module { name = "Spawn Test Dummy", method =() => { if (ToyPlayer.Ready) TestDummy.SpawnAhead(); }, isTogglable = false, toolTip = "Puts a gorilla on a stick in front of you. Hit it, or aim any gun mod at it as if it was a player. Only you see it.", settings = "Change Test Dummy Limit", legal = true},
+                new Module { name = "Spawn Test Dummy Gun", method = Fun.SpawnTestDummyGun, toolTip = "Puts a test dummy wherever your hand desires.", legal = true},
+                new Module { name = "Remove Test Dummy Gun", method = Fun.RemoveTestDummyGun, toolTip = "Removes whichever test dummy your hand desires.", legal = true},
+                new Module { name = "Remove Test Dummies", method =() => TestDummy.ClearAll(true), isTogglable = false, toolTip = "Removes every test dummy.", legal = true},
+                new Module { name = "Reset Test Dummies", method =() => TestDummy.ClearAll(false), isTogglable = false, toolTip = "Makes every test dummy untagged and gives it all its lives back.", legal = true},
+
                 new Module { name = "Info Watch Menu Name", enableMethod =() => Visual.infoWatchMenuName = true, disableMethod =() => Visual.infoWatchMenuName = false, toolTip = "Shows the menu name on the Info Watch mod."},
                 new Module { name = "Info Watch FPS", enableMethod =() => Visual.infoWatchFPS = true, disableMethod =() => Visual.infoWatchFPS = false, toolTip = "Shows your framerate on the Info Watch mod."},
                 new Module { name = "Info Watch Time", enableMethod =() => Visual.infoWatchTime = true, disableMethod =() => Visual.infoWatchTime = false, toolTip = "Shows the current time on the Info Watch mod."},
@@ -2042,11 +2048,7 @@ namespace iiMenu.Modules
                 new Module { name = "Spawn Shooting Range", method =() => ToyHolder.Place(ToyProp.SpawnRange), isTogglable = false, toolTip = "Puts targets, dummies and bottles in front of you. The targets give points.", legal = true},
                 new Module { name = "Spawn Target", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Target)), isTogglable = false, toolTip = "Puts a target in front of you that gives points.", legal = true},
                 new Module { name = "Spawn Dummy", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Dummy)), isTogglable = false, toolTip = "Puts a training dummy in front of you.", legal = true},
-                new Module { name = "Spawn Test Dummy", method =() => ToyHolder.Place(TestDummy.SpawnAhead), isTogglable = false, toolTip = "Puts a gorilla on a stick in front of you. Hit it, or aim any gun mod at it as if it was a player. Only you see it.", settings = "Change Test Dummy Limit", legal = true},
-                new Module { name = "Spawn Test Dummy Gun", method = Fun.SpawnTestDummyGun, toolTip = "Puts a test dummy wherever your hand desires.", legal = true},
-                new Module { name = "Remove Test Dummy Gun", method = Fun.RemoveTestDummyGun, toolTip = "Removes whichever test dummy your hand desires.", legal = true},
-                new Module { name = "Remove Test Dummies", method =() => TestDummy.ClearAll(true), isTogglable = false, toolTip = "Removes every test dummy.", legal = true},
-                new Module { name = "Reset Test Dummies", method =() => TestDummy.ClearAll(false), isTogglable = false, toolTip = "Makes every test dummy untagged and gives it all its lives back.", legal = true},
+                new Module { name = "Remove Dummies", method =() => ToyProp.Clear(ToyProp.Kind.Dummy), isTogglable = false, toolTip = "Removes every training dummy.", legal = true},
                 new Module { name = "Spawn Crate", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Crate)), isTogglable = false, toolTip = "Puts a wooden crate in front of you.", legal = true},
                 new Module { name = "Spawn Barrel", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Barrel)), isTogglable = false, toolTip = "Puts an explosive barrel in front of you.", legal = true},
                 new Module { name = "Spawn Bottle", method =() => ToyHolder.Place(() => ToyProp.SpawnAhead(ToyProp.Kind.Bottle)), isTogglable = false, toolTip = "Puts a glass bottle in front of you.", legal = true},
@@ -3464,6 +3466,9 @@ namespace iiMenu.Modules
                 new Module { name = "Match Settings", aliases = new[] { "Scoreboard Settings", "Auto-Ref Settings" }, method =() => CurrentCategoryName = "Match Settings", isTogglable = false, toolTip = "Opens the controls and settings for Match Scoreboard and Auto-Ref.", legal = true},
                 ButtonHelper.CreateNumeric("Change Proximity Alert Range", 1, 10, 3, v => Visual.proximityAlertRange = v, v => v + "m", "Changes how close someone has to be for Proximity Alert."),
 
+                ButtonHelper.CreateNumeric("Change Test Dummy Limit", 1, TestDummy.MostEver, 5, v => TestDummy.Limit = v, v => v.ToString(), "Changes how many test dummies can be there at once. The oldest one makes room.", legal: true),
+                new Module { name = "Test Dummies Never Tag Back", enableMethod =() => TestDummy.TagsBack = false, disableMethod =() => TestDummy.TagsBack = true, toolTip = "Stops tagged test dummies from pretending to tag you when you touch them.", legal = true},
+
                 new Module { name = "Global Scale", enableMethod =() => GlobalScale.Enabled = true, disableMethod =() => GlobalScale.Enabled = false, toolTip = "Scales visual mods up the further away they are, so they always stay the same size to you.", legal = true},
                 ButtonHelper.Create("Change FPS Boost Power", () => Visual.FPSBoostPowers, Visual.FPSBoostPower, Visual.SetFPSBoostPower, "Changes how far FPS Boost goes. Low only changes things you can't see, apart from anti-aliasing. High hides tiny decorations. Extreme blurs everything and hides everyone's cosmetics. Potato also paints every object in one flat color and halves the resolution."),
                 ButtonHelper.CreateNumeric("Change Performance Visual Step", 0, 10, Visual.PerformanceModeStepIndex, Visual.ApplyPerformanceModeVisualStep, v => (v / 10f).ToString(), "Changes the time between rendering visual mods.", legal: true),
@@ -4066,8 +4071,6 @@ namespace iiMenu.Modules
                 new Module { name = SharedSounds.Jumpscare, toolTip = "Also sends the sound of your jumpscares to other players through your microphone, mixed in with your voice."},
                 new Module { name = "No Explosion Shake", enableMethod =() => ToyWorld.CameraShake = false, disableMethod =() => ToyWorld.CameraShake = true, toolTip = "Stops explosions and hits from shaking your view.", legal = true},
                 new Module { name = "Explosions Push You", enableMethod =() => ToyWorld.PushPlayer = true, disableMethod =() => ToyWorld.PushPlayer = false, toolTip = "Makes explosions from the Weapon Sandbox throw you around. Others see you move."},
-                ButtonHelper.CreateNumeric("Change Test Dummy Limit", 1, TestDummy.MostEver, 5, v => TestDummy.Limit = v, v => v.ToString(), "Changes how many test dummies can be there at once. The oldest one makes room.", legal: true),
-                new Module { name = "Test Dummies Never Tag Back", enableMethod =() => TestDummy.TagsBack = false, disableMethod =() => TestDummy.TagsBack = true, toolTip = "Stops tagged test dummies from pretending to tag you when you touch them.", legal = true},
                 ButtonHelper.CreateNumeric("Change Nextbot Speed", 3, 20, 8, v => ToyNextbot.Speed = v, v => v + " m/s", "Changes how fast nextbots run.", legal: true),
                 ButtonHelper.CreateNumeric("Change Monster Limit", 1, 20, 12, v => ToyHunters.MostHunters = v, v => v.ToString(), "Changes how many nextbots and monsters can be there at once.", legal: true),
                 new Module { name = "Ragdoll When Caught", enableMethod =() => { ToyHunters.CatchRagdoll = true; Ragdoll.PrepareFall(); }, disableMethod =() => ToyHunters.CatchRagdoll = false, toolTip = "Makes you fall over when a nextbot or monster catches you. Others see your gorilla fall. Downloads the files of the Ragdoll Rig mod."},

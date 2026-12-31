@@ -170,7 +170,6 @@ namespace iiMenu.Modules.Classes
 
             TestDummy dummy = root.AddComponent<TestDummy>();
             dummy.Number = made.Count + 1;
-            made.Add(dummy);
 
             dummy.stick = Child("Stick", root.transform, Vector3.up * 0.06f);
             dummy.gorilla = Child("Gorilla", dummy.stick, Vector3.up * (StickTop - 0.06f));
@@ -206,6 +205,7 @@ namespace iiMenu.Modules.Classes
             body.centerOfMass = Vector3.up * 0.05f;
             body.inertiaTensor = new Vector3(2.4f, 1.2f, 2.4f);
             body.inertiaTensorRotation = Quaternion.identity;
+            made.Add(dummy);
             return dummy;
         }
 
